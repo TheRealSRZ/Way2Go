@@ -54,6 +54,8 @@ const PROGRESS_STEP: u64 = 1 << 20;
 const MAX_PIN_FAILURES: u32 = 5;
 /// How long offers are refused after too many wrong PINs.
 const PIN_LOCKOUT: Duration = Duration::from_secs(60);
+/// Most bytes of a refused upload read before answering, see [`discard_small_body`].
+const REFUSED_BODY_LIMIT: usize = 64 * 1024;
 /// Name suffix of files still being received.
 pub(crate) const PART_SUFFIX: &str = ".way2go-part";
 
@@ -811,7 +813,10 @@ async fn upload(
     });
     let (path, size, cancel, save_dir) = match started {
         Ok(v) => v,
-        Err(reply) => return reply,
+        Err(reply) => {
+            discard_small_body(body).await;
+            return reply;
+        }
     };
 
     let mut guard = UploadGuard {
@@ -918,6 +923,25 @@ impl Drop for OfferGuard<'_> {
             });
         }
     }
+}
+
+/// Reads and throws away the start of a refused upload before answering.
+///
+/// Closing a connection with unread request data makes the operating system reset it, and on
+/// Windows that reset can reach the sender before the refusal does, so it sees "connection
+/// aborted" instead of the real answer. Reading up to [`REFUSED_BODY_LIMIT`] lets small refused
+/// uploads get a clean reply; anything larger is cut off as before.
+async fn discard_small_body(mut body: Incoming) {
+    let drain = async {
+        let mut seen = 0usize;
+        while let Some(Ok(frame)) = body.frame().await {
+            seen += frame.data_ref().map_or(0, Bytes::len);
+            if seen > REFUSED_BODY_LIMIT {
+                break;
+            }
+        }
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(2), drain).await;
 }
 
 async fn write_body(
