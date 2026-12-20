@@ -163,7 +163,7 @@ jobs:
         run: |
           foreach ($file in "way2go.exe", "way2go_bridge.dll") {
             $info = (Get-Item "$env:RELEASE_DIR\$file").VersionInfo
-            Write-Host "${file}: $($info.ProductName) $($info.ProductVersion)"
+            Write-Host "${file}: [$($info.ProductName)] [$($info.ProductVersion)]"
             if ($info.ProductName -ne "Way2Go" -or $info.ProductVersion -ne $env:FULL_VERSION) {
               Write-Error "$file should say Way2Go $env:FULL_VERSION."
               exit 1
@@ -240,8 +240,8 @@ jobs:
             "/DOutputDir=$PWD\dist" app\windows\installer\way2go.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $info = (Get-Item "dist\Way2Go-Setup-x64.exe").VersionInfo
-          Write-Host "Installer: $($info.ProductName) $($info.ProductVersion)"
-          if ($info.ProductName -ne "Way2Go" -or $info.ProductVersion -ne $env:FULL_VERSION) {
+          Write-Host "Installer: [$($info.ProductName)] [$($info.ProductVersion)]"
+          if ($info.ProductName.Trim() -ne "Way2Go" -or $info.ProductVersion.Trim() -ne $env:FULL_VERSION) {
             Write-Error "The installer should say Way2Go $env:FULL_VERSION."
             exit 1
           }
