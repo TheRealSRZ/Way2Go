@@ -1,0 +1,17 @@
+// Cloudflare Worker that serves the built site (dist/) as static assets on way2go.fyi.
+// Deployed by .github/workflows/website-deploy.yml on every push to main.
+// Static asset requests are free and don't count towards the Workers request quota.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "way2go-website",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  // Custom Domains create and manage the DNS record and certificate themselves.
+  "routes": [{ "pattern": "way2go.fyi", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
