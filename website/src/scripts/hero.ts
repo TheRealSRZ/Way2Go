@@ -27,7 +27,11 @@ function init(container: HTMLElement) {
     flat.width = Math.round(SCREEN_W * ratio * 0.9);
     flat.height = Math.round((flat.width * SCREEN_H) / SCREEN_W);
     paintFlat();
-    if (!reducedMotion) flatTimer = window.setInterval(paintFlat, 120);
+    if (!reducedMotion) {
+      let onScreen = true;
+      new IntersectionObserver(([e]) => (onScreen = e.isIntersecting)).observe(flat);
+      flatTimer = window.setInterval(() => onScreen && !document.hidden && paintFlat(), 120);
+    }
     // Tilt toward the pointer.
     if (!reducedMotion) {
       hero.addEventListener('pointermove', (e) => {
@@ -41,6 +45,8 @@ function init(container: HTMLElement) {
       });
     }
   }
+
+  scheme.addEventListener('change', paintFlat);
 
   // The wordmark on the screen uses Montserrat: repaint once it has loaded.
   document.fonts?.load('700 21px Montserrat').then(paintFlat, () => {});
@@ -75,8 +81,6 @@ function init(container: HTMLElement) {
         container.classList.remove('is-3d');
       });
   };
-
-  scheme.addEventListener('change', paintFlat);
 
   // Load after the page has settled, so the 3D work never delays the text, and only once
   // the phone is near the screen (on phones it sits below the headline).
