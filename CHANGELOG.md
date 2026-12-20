@@ -4,6 +4,12 @@ All notable changes are documented here. This file is updated from Conventional 
 
 ## Unreleased
 
+- Windows releases are ready to be signed through the SignPath Foundation once the project is
+  accepted. See the [code signing policy](https://way2go.fyi/code-signing-policy).
+- The Windows installer now asks before it adds the firewall rule for private networks.
+- `way2go_bridge.dll` and the installer now report the product name and version, like
+  `way2go.exe`.
+
 ## 0.1.0
 
 First public release.

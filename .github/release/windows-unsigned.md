@@ -1,0 +1,1 @@
+- **Windows:** this release is not code-signed, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**. The installer asks before it lets Way2Go receive on private networks.

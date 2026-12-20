@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "app": the Windows release folder, zipped by GitHub Actions.
+     Signs only Way2Go's own binaries. Every other file (Flutter engine, plugins, Visual C++
+     runtime, data) passes through unchanged. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="way2go.exe" product-name="Way2Go" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="way2go_bridge.dll" product-name="Way2Go" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
