@@ -1,4 +1,4 @@
-package io.github.therealsrz.way2go
+package fyi.way2go.app
 
 import io.flutter.embedding.android.FlutterActivity
 

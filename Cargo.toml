@@ -5,7 +5,7 @@ members = ["core", "app/rust"]
 [workspace.package]
 edition = "2024"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/TheRealSRZ/way2go"
+repository = "https://github.com/TheRealSRZ/Way2Go"
 rust-version = "1.85"
 
 [workspace.lints.rust]

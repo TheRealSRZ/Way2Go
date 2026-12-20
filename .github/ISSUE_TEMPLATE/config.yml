@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/TheRealSRZ/way2go/security/advisories/new
+    url: https://github.com/TheRealSRZ/Way2Go/security/advisories/new
     about: Please report security problems privately, not as a public issue.
   - name: Ask a question
-    url: https://github.com/TheRealSRZ/way2go/discussions
+    url: https://github.com/TheRealSRZ/Way2Go/discussions
     about: Questions and ideas are welcome in Discussions.

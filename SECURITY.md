@@ -6,7 +6,7 @@ contribution you can make.
 ## Reporting a vulnerability
 
 Please **do not** open a public issue. Use GitHub's
-[private vulnerability reporting](https://github.com/TheRealSRZ/way2go/security/advisories/new)
+[private vulnerability reporting](https://github.com/TheRealSRZ/Way2Go/security/advisories/new)
 instead. Include what you found, how to reproduce it, and the impact you expect.
 
 You can expect an acknowledgement within 7 days. Fixes for confirmed issues are released as soon

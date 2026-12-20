@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "io.github.therealsrz" "\0"
-            VALUE "FileDescription", "way2go" "\0"
+            VALUE "CompanyName", "Way2Go" "\0"
+            VALUE "FileDescription", "Way2Go" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "way2go" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 io.github.therealsrz. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 The Way2Go contributors. GPL-3.0-or-later." "\0"
             VALUE "OriginalFilename", "way2go.exe" "\0"
-            VALUE "ProductName", "way2go" "\0"
+            VALUE "ProductName", "Way2Go" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
