@@ -1,0 +1,48 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:way2go/src/format.dart';
+import 'package:way2go/src/state/progress.dart';
+
+void main() {
+  test('groupFingerprint handles short input', () {
+    expect(groupFingerprint('abcdef'), 'ABCD EF');
+  });
+
+  test('codes and short fingerprints are grouped', () {
+    expect(groupCode('ABCD1234WXYZ'), 'ABCD 1234 WXYZ');
+    expect(shortFingerprint('0123456789abcdef'), '0123 4567');
+  });
+
+  test('bytes are formatted in binary units', () {
+    expect(formatBytes(0), '0 B');
+    expect(formatBytes(1023), '1023 B');
+    expect(formatBytes(1536), '2 KB');
+    expect(formatBytes(5 * 1024 * 1024 + 300 * 1024), '5.3 MB');
+    expect(formatBytes(150 * 1024 * 1024), '150 MB');
+    expect(formatBytes(3 * 1024 * 1024 * 1024), '3.0 GB');
+  });
+
+  test('durations read naturally', () {
+    expect(formatDuration(const Duration(milliseconds: 200)), '1 s');
+    expect(formatDuration(const Duration(seconds: 42)), '42 s');
+    expect(formatDuration(const Duration(minutes: 3, seconds: 20)), '3 min');
+    expect(formatDuration(const Duration(hours: 1, minutes: 20)), '1 h 20 min');
+    expect(formatDuration(const Duration(hours: 2)), '2 h');
+  });
+
+  test('rate meter measures over its window', () {
+    var now = DateTime(2026);
+    final meter = RateMeter(clock: () => now);
+    expect(meter.bytesPerSecond, isNull);
+    meter.record(0);
+    now = now.add(const Duration(seconds: 1));
+    meter.record(1000);
+    expect(meter.bytesPerSecond, 1000);
+    expect(meter.timeLeft(3000), const Duration(seconds: 2));
+    // Old samples drop out of the window.
+    now = now.add(const Duration(seconds: 5));
+    meter.record(11000);
+    now = now.add(const Duration(seconds: 1));
+    meter.record(13000);
+    expect(meter.bytesPerSecond, 2000);
+  });
+}

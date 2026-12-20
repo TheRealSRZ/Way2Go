@@ -4,6 +4,8 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/device.dart';
+import 'api/node.dart';
+import 'api/types.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -69,7 +71,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 948398237;
+  int get rustContentHash => -483416551;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -81,6 +83,55 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  bool crateApiNodeWay2GoNodeCancelIncoming({
+    required Way2GoNode that,
+    required String session,
+  });
+
+  bool crateApiNodeWay2GoNodeCancelSend({
+    required Way2GoNode that,
+    required int id,
+  });
+
+  Stream<NodeEvent> crateApiNodeWay2GoNodeEvents({required Way2GoNode that});
+
+  String crateApiNodeWay2GoNodeFingerprint({required Way2GoNode that});
+
+  Future<NearbyDevice> crateApiNodeWay2GoNodeLookup({
+    required Way2GoNode that,
+    required String address,
+  });
+
+  List<NearbyDevice> crateApiNodeWay2GoNodeNearby({required Way2GoNode that});
+
+  List<PairingLink> crateApiNodeWay2GoNodePairingLinks({
+    required Way2GoNode that,
+  });
+
+  int crateApiNodeWay2GoNodePort({required Way2GoNode that});
+
+  void crateApiNodeWay2GoNodeRefresh({required Way2GoNode that});
+
+  bool crateApiNodeWay2GoNodeRespondToOffer({
+    required Way2GoNode that,
+    required String session,
+    required bool accept,
+  });
+
+  Future<List<NearbyDevice>> crateApiNodeWay2GoNodeScan({
+    required Way2GoNode that,
+  });
+
+  Stream<SendUpdate> crateApiNodeWay2GoNodeSend({
+    required Way2GoNode that,
+    required int id,
+    required SendTarget target,
+    required List<String> paths,
+    String? pin,
+  });
+
+  Future<Way2GoNode> crateApiNodeWay2GoNodeStart({required NodeConfig config});
+
   Future<DeviceIdentity> crateApiDeviceCreateIdentity();
 
   String crateApiDeviceCryptoSuiteSummary();
@@ -89,10 +140,20 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiDeviceInitApp();
 
+  SendTarget crateApiNodeParsePairingLink({required String link});
+
   String crateApiDeviceVerificationCodeFor({
     required String mine,
     required String theirs,
   });
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_Way2GoNode;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_Way2GoNode;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_Way2GoNodePtr;
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -104,6 +165,432 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  bool crateApiNodeWay2GoNodeCancelIncoming({
+    required Way2GoNode that,
+    required String session,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+            that,
+            serializer,
+          );
+          sse_encode_String(session, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodeCancelIncomingConstMeta,
+        argValues: [that, session],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeCancelIncomingConstMeta =>
+      const TaskConstMeta(
+        debugName: "Way2GoNode_cancel_incoming",
+        argNames: ["that", "session"],
+      );
+
+  @override
+  bool crateApiNodeWay2GoNodeCancelSend({
+    required Way2GoNode that,
+    required int id,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(id, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodeCancelSendConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeCancelSendConstMeta =>
+      const TaskConstMeta(
+        debugName: "Way2GoNode_cancel_send",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Stream<NodeEvent> crateApiNodeWay2GoNodeEvents({required Way2GoNode that}) {
+    final sink = RustStreamSink<NodeEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_node_event_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 3,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiNodeWay2GoNodeEventsConstMeta,
+          argValues: [that, sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeEventsConstMeta =>
+      const TaskConstMeta(
+        debugName: "Way2GoNode_events",
+        argNames: ["that", "sink"],
+      );
+
+  @override
+  String crateApiNodeWay2GoNodeFingerprint({required Way2GoNode that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodeFingerprintConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeFingerprintConstMeta =>
+      const TaskConstMeta(
+        debugName: "Way2GoNode_fingerprint",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<NearbyDevice> crateApiNodeWay2GoNodeLookup({
+    required Way2GoNode that,
+    required String address,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+            that,
+            serializer,
+          );
+          sse_encode_String(address, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_nearby_device,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodeLookupConstMeta,
+        argValues: [that, address],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeLookupConstMeta =>
+      const TaskConstMeta(
+        debugName: "Way2GoNode_lookup",
+        argNames: ["that", "address"],
+      );
+
+  @override
+  List<NearbyDevice> crateApiNodeWay2GoNodeNearby({required Way2GoNode that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_nearby_device,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodeNearbyConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeNearbyConstMeta =>
+      const TaskConstMeta(debugName: "Way2GoNode_nearby", argNames: ["that"]);
+
+  @override
+  List<PairingLink> crateApiNodeWay2GoNodePairingLinks({
+    required Way2GoNode that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_pairing_link,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodePairingLinksConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodePairingLinksConstMeta =>
+      const TaskConstMeta(
+        debugName: "Way2GoNode_pairing_links",
+        argNames: ["that"],
+      );
+
+  @override
+  int crateApiNodeWay2GoNodePort({required Way2GoNode that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_16,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodePortConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodePortConstMeta =>
+      const TaskConstMeta(debugName: "Way2GoNode_port", argNames: ["that"]);
+
+  @override
+  void crateApiNodeWay2GoNodeRefresh({required Way2GoNode that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodeRefreshConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeRefreshConstMeta =>
+      const TaskConstMeta(debugName: "Way2GoNode_refresh", argNames: ["that"]);
+
+  @override
+  bool crateApiNodeWay2GoNodeRespondToOffer({
+    required Way2GoNode that,
+    required String session,
+    required bool accept,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+            that,
+            serializer,
+          );
+          sse_encode_String(session, serializer);
+          sse_encode_bool(accept, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodeRespondToOfferConstMeta,
+        argValues: [that, session, accept],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeRespondToOfferConstMeta =>
+      const TaskConstMeta(
+        debugName: "Way2GoNode_respond_to_offer",
+        argNames: ["that", "session", "accept"],
+      );
+
+  @override
+  Future<List<NearbyDevice>> crateApiNodeWay2GoNodeScan({
+    required Way2GoNode that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_nearby_device,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodeScanConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeScanConstMeta =>
+      const TaskConstMeta(debugName: "Way2GoNode_scan", argNames: ["that"]);
+
+  @override
+  Stream<SendUpdate> crateApiNodeWay2GoNodeSend({
+    required Way2GoNode that,
+    required int id,
+    required SendTarget target,
+    required List<String> paths,
+    String? pin,
+  }) {
+    final updates = RustStreamSink<SendUpdate>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+              that,
+              serializer,
+            );
+            sse_encode_u_32(id, serializer);
+            sse_encode_box_autoadd_send_target(target, serializer);
+            sse_encode_list_String(paths, serializer);
+            sse_encode_opt_String(pin, serializer);
+            sse_encode_StreamSink_send_update_Sse(updates, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 12,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiNodeWay2GoNodeSendConstMeta,
+          argValues: [that, id, target, paths, pin, updates],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return updates.stream;
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeSendConstMeta => const TaskConstMeta(
+    debugName: "Way2GoNode_send",
+    argNames: ["that", "id", "target", "paths", "pin", "updates"],
+  );
+
+  @override
+  Future<Way2GoNode> crateApiNodeWay2GoNodeStart({required NodeConfig config}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_node_config(config, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodeStartConstMeta,
+        argValues: [config],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeStartConstMeta =>
+      const TaskConstMeta(debugName: "Way2GoNode_start", argNames: ["config"]);
+
+  @override
   Future<DeviceIdentity> crateApiDeviceCreateIdentity() {
     return handler.executeNormal(
       NormalTask(
@@ -112,7 +599,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 1,
+            funcId: 14,
             port: port_,
           );
         },
@@ -136,7 +623,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -164,7 +651,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 16,
             port: port_,
           );
         },
@@ -194,7 +681,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 17,
             port: port_,
           );
         },
@@ -213,6 +700,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "init_app", argNames: []);
 
   @override
+  SendTarget crateApiNodeParsePairingLink({required String link}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(link, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_send_target,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiNodeParsePairingLinkConstMeta,
+        argValues: [link],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeParsePairingLinkConstMeta =>
+      const TaskConstMeta(debugName: "parse_pairing_link", argNames: ["link"]);
+
+  @override
   String crateApiDeviceVerificationCodeFor({
     required String mine,
     required String theirs,
@@ -223,7 +733,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(mine, serializer);
           sse_encode_String(theirs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -242,6 +752,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         argNames: ["mine", "theirs"],
       );
 
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_Way2GoNode => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_Way2GoNode => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode;
+
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -249,9 +767,74 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Way2GoNode
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Way2GoNodeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  Way2GoNode
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Way2GoNodeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  Way2GoNode
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Way2GoNodeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  RustStreamSink<NodeEvent> dco_decode_StreamSink_node_event_Sse(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
+  RustStreamSink<SendUpdate> dco_decode_StreamSink_send_update_Sse(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
+  }
+
+  @protected
+  bool dco_decode_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
+  NearbyDevice dco_decode_box_autoadd_nearby_device(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_nearby_device(raw);
+  }
+
+  @protected
+  NodeConfig dco_decode_box_autoadd_node_config(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_node_config(raw);
+  }
+
+  @protected
+  SendTarget dco_decode_box_autoadd_send_target(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_send_target(raw);
   }
 
   @protected
@@ -267,6 +850,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DeviceKind dco_decode_device_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return DeviceKind.values[raw as int];
+  }
+
+  @protected
+  int dco_decode_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_String).toList();
+  }
+
+  @protected
+  List<NearbyDevice> dco_decode_list_nearby_device(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_nearby_device).toList();
+  }
+
+  @protected
+  List<PairingLink> dco_decode_list_pairing_link(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_pairing_link).toList();
+  }
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as List<int>;
@@ -276,6 +889,208 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  List<TransferFile> dco_decode_list_transfer_file(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_transfer_file).toList();
+  }
+
+  @protected
+  NearbyDevice dco_decode_nearby_device(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return NearbyDevice(
+      fingerprint: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      kind: dco_decode_device_kind(arr[2]),
+      ip: dco_decode_String(arr[3]),
+      port: dco_decode_u_16(arr[4]),
+    );
+  }
+
+  @protected
+  NodeConfig dco_decode_node_config(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return NodeConfig(
+      secret: dco_decode_list_prim_u_8_strict(arr[0]),
+      deviceName: dco_decode_String(arr[1]),
+      deviceKind: dco_decode_device_kind(arr[2]),
+      saveDir: dco_decode_String(arr[3]),
+      port: dco_decode_u_16(arr[4]),
+      pin: dco_decode_opt_String(arr[5]),
+    );
+  }
+
+  @protected
+  NodeEvent dco_decode_node_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return NodeEvent_DeviceFound(
+          device: dco_decode_box_autoadd_nearby_device(raw[1]),
+        );
+      case 1:
+        return NodeEvent_DeviceLost(fingerprint: dco_decode_String(raw[1]));
+      case 2:
+        return NodeEvent_DeviceIncompatible(
+          ip: dco_decode_String(raw[1]),
+          name: dco_decode_String(raw[2]),
+          version: dco_decode_u_32(raw[3]),
+        );
+      case 3:
+        return NodeEvent_IncomingOffer(
+          session: dco_decode_String(raw[1]),
+          fingerprint: dco_decode_String(raw[2]),
+          senderName: dco_decode_String(raw[3]),
+          senderKind: dco_decode_device_kind(raw[4]),
+          verificationCode: dco_decode_String(raw[5]),
+          files: dco_decode_list_transfer_file(raw[6]),
+          totalSize: dco_decode_u_64(raw[7]),
+        );
+      case 4:
+        return NodeEvent_IncomingProgress(
+          session: dco_decode_String(raw[1]),
+          fileId: dco_decode_String(raw[2]),
+          received: dco_decode_u_64(raw[3]),
+          size: dco_decode_u_64(raw[4]),
+        );
+      case 5:
+        return NodeEvent_FileReceived(
+          session: dco_decode_String(raw[1]),
+          fileId: dco_decode_String(raw[2]),
+          path: dco_decode_String(raw[3]),
+        );
+      case 6:
+        return NodeEvent_FileFailed(
+          session: dco_decode_String(raw[1]),
+          fileId: dco_decode_String(raw[2]),
+          error: dco_decode_String(raw[3]),
+        );
+      case 7:
+        return NodeEvent_IncomingFinished(session: dco_decode_String(raw[1]));
+      case 8:
+        return NodeEvent_IncomingCancelled(
+          session: dco_decode_String(raw[1]),
+          byPeer: dco_decode_bool(raw[2]),
+        );
+      default:
+        throw Exception("unreachable");
+    }
+  }
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  PairingLink dco_decode_pairing_link(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return PairingLink(
+      interfaceName: dco_decode_String(arr[0]),
+      ip: dco_decode_String(arr[1]),
+      link: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  SendFailure dco_decode_send_failure(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SendFailure.values[raw as int];
+  }
+
+  @protected
+  SendTarget dco_decode_send_target(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SendTarget(
+      ip: dco_decode_String(arr[0]),
+      port: dco_decode_u_16(arr[1]),
+      fingerprint: dco_decode_opt_String(arr[2]),
+    );
+  }
+
+  @protected
+  SendUpdate dco_decode_send_update(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return SendUpdate_Prepared(
+          files: dco_decode_list_transfer_file(raw[1]),
+          totalSize: dco_decode_u_64(raw[2]),
+        );
+      case 1:
+        return SendUpdate_Connected(
+          fingerprint: dco_decode_String(raw[1]),
+          verificationCode: dco_decode_String(raw[2]),
+        );
+      case 2:
+        return SendUpdate_Accepted();
+      case 3:
+        return SendUpdate_Progress(
+          fileId: dco_decode_String(raw[1]),
+          sent: dco_decode_u_64(raw[2]),
+          size: dco_decode_u_64(raw[3]),
+        );
+      case 4:
+        return SendUpdate_FileSent(fileId: dco_decode_String(raw[1]));
+      case 5:
+        return SendUpdate_Done();
+      case 6:
+        return SendUpdate_Cancelled();
+      case 7:
+        return SendUpdate_Failed(
+          reason: dco_decode_send_failure(raw[1]),
+          message: dco_decode_String(raw[2]),
+        );
+      default:
+        throw Exception("unreachable");
+    }
+  }
+
+  @protected
+  TransferFile dco_decode_transfer_file(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return TransferFile(
+      id: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      folder: dco_decode_opt_String(arr[2]),
+      size: dco_decode_u_64(arr[3]),
+    );
+  }
+
+  @protected
+  int dco_decode_u_16(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
+  int dco_decode_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeU64(raw);
   }
 
   @protected
@@ -291,10 +1106,68 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt dco_decode_usize(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeU64(raw);
+  }
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_String(deserializer);
     return AnyhowException(inner);
+  }
+
+  @protected
+  Way2GoNode
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return Way2GoNodeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  Way2GoNode
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return Way2GoNodeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  Way2GoNode
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return Way2GoNodeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  RustStreamSink<NodeEvent> sse_decode_StreamSink_node_event_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
+  RustStreamSink<SendUpdate> sse_decode_StreamSink_send_update_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
   }
 
   @protected
@@ -305,11 +1178,88 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool sse_decode_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  NearbyDevice sse_decode_box_autoadd_nearby_device(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_nearby_device(deserializer));
+  }
+
+  @protected
+  NodeConfig sse_decode_box_autoadd_node_config(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_node_config(deserializer));
+  }
+
+  @protected
+  SendTarget sse_decode_box_autoadd_send_target(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_send_target(deserializer));
+  }
+
+  @protected
   DeviceIdentity sse_decode_device_identity(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_secret = sse_decode_list_prim_u_8_strict(deserializer);
     var var_fingerprint = sse_decode_String(deserializer);
     return DeviceIdentity(secret: var_secret, fingerprint: var_fingerprint);
+  }
+
+  @protected
+  DeviceKind sse_decode_device_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return DeviceKind.values[inner];
+  }
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getInt32();
+  }
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <String>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<NearbyDevice> sse_decode_list_nearby_device(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <NearbyDevice>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_nearby_device(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<PairingLink> sse_decode_list_pairing_link(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <PairingLink>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_pairing_link(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -327,6 +1277,255 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TransferFile> sse_decode_list_transfer_file(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TransferFile>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_transfer_file(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  NearbyDevice sse_decode_nearby_device(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_fingerprint = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_kind = sse_decode_device_kind(deserializer);
+    var var_ip = sse_decode_String(deserializer);
+    var var_port = sse_decode_u_16(deserializer);
+    return NearbyDevice(
+      fingerprint: var_fingerprint,
+      name: var_name,
+      kind: var_kind,
+      ip: var_ip,
+      port: var_port,
+    );
+  }
+
+  @protected
+  NodeConfig sse_decode_node_config(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_secret = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_deviceName = sse_decode_String(deserializer);
+    var var_deviceKind = sse_decode_device_kind(deserializer);
+    var var_saveDir = sse_decode_String(deserializer);
+    var var_port = sse_decode_u_16(deserializer);
+    var var_pin = sse_decode_opt_String(deserializer);
+    return NodeConfig(
+      secret: var_secret,
+      deviceName: var_deviceName,
+      deviceKind: var_deviceKind,
+      saveDir: var_saveDir,
+      port: var_port,
+      pin: var_pin,
+    );
+  }
+
+  @protected
+  NodeEvent sse_decode_node_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_device = sse_decode_box_autoadd_nearby_device(deserializer);
+        return NodeEvent_DeviceFound(device: var_device);
+      case 1:
+        var var_fingerprint = sse_decode_String(deserializer);
+        return NodeEvent_DeviceLost(fingerprint: var_fingerprint);
+      case 2:
+        var var_ip = sse_decode_String(deserializer);
+        var var_name = sse_decode_String(deserializer);
+        var var_version = sse_decode_u_32(deserializer);
+        return NodeEvent_DeviceIncompatible(
+          ip: var_ip,
+          name: var_name,
+          version: var_version,
+        );
+      case 3:
+        var var_session = sse_decode_String(deserializer);
+        var var_fingerprint = sse_decode_String(deserializer);
+        var var_senderName = sse_decode_String(deserializer);
+        var var_senderKind = sse_decode_device_kind(deserializer);
+        var var_verificationCode = sse_decode_String(deserializer);
+        var var_files = sse_decode_list_transfer_file(deserializer);
+        var var_totalSize = sse_decode_u_64(deserializer);
+        return NodeEvent_IncomingOffer(
+          session: var_session,
+          fingerprint: var_fingerprint,
+          senderName: var_senderName,
+          senderKind: var_senderKind,
+          verificationCode: var_verificationCode,
+          files: var_files,
+          totalSize: var_totalSize,
+        );
+      case 4:
+        var var_session = sse_decode_String(deserializer);
+        var var_fileId = sse_decode_String(deserializer);
+        var var_received = sse_decode_u_64(deserializer);
+        var var_size = sse_decode_u_64(deserializer);
+        return NodeEvent_IncomingProgress(
+          session: var_session,
+          fileId: var_fileId,
+          received: var_received,
+          size: var_size,
+        );
+      case 5:
+        var var_session = sse_decode_String(deserializer);
+        var var_fileId = sse_decode_String(deserializer);
+        var var_path = sse_decode_String(deserializer);
+        return NodeEvent_FileReceived(
+          session: var_session,
+          fileId: var_fileId,
+          path: var_path,
+        );
+      case 6:
+        var var_session = sse_decode_String(deserializer);
+        var var_fileId = sse_decode_String(deserializer);
+        var var_error = sse_decode_String(deserializer);
+        return NodeEvent_FileFailed(
+          session: var_session,
+          fileId: var_fileId,
+          error: var_error,
+        );
+      case 7:
+        var var_session = sse_decode_String(deserializer);
+        return NodeEvent_IncomingFinished(session: var_session);
+      case 8:
+        var var_session = sse_decode_String(deserializer);
+        var var_byPeer = sse_decode_bool(deserializer);
+        return NodeEvent_IncomingCancelled(
+          session: var_session,
+          byPeer: var_byPeer,
+        );
+      default:
+        throw UnimplementedError('');
+    }
+  }
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PairingLink sse_decode_pairing_link(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_interfaceName = sse_decode_String(deserializer);
+    var var_ip = sse_decode_String(deserializer);
+    var var_link = sse_decode_String(deserializer);
+    return PairingLink(
+      interfaceName: var_interfaceName,
+      ip: var_ip,
+      link: var_link,
+    );
+  }
+
+  @protected
+  SendFailure sse_decode_send_failure(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return SendFailure.values[inner];
+  }
+
+  @protected
+  SendTarget sse_decode_send_target(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_ip = sse_decode_String(deserializer);
+    var var_port = sse_decode_u_16(deserializer);
+    var var_fingerprint = sse_decode_opt_String(deserializer);
+    return SendTarget(ip: var_ip, port: var_port, fingerprint: var_fingerprint);
+  }
+
+  @protected
+  SendUpdate sse_decode_send_update(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_files = sse_decode_list_transfer_file(deserializer);
+        var var_totalSize = sse_decode_u_64(deserializer);
+        return SendUpdate_Prepared(files: var_files, totalSize: var_totalSize);
+      case 1:
+        var var_fingerprint = sse_decode_String(deserializer);
+        var var_verificationCode = sse_decode_String(deserializer);
+        return SendUpdate_Connected(
+          fingerprint: var_fingerprint,
+          verificationCode: var_verificationCode,
+        );
+      case 2:
+        return SendUpdate_Accepted();
+      case 3:
+        var var_fileId = sse_decode_String(deserializer);
+        var var_sent = sse_decode_u_64(deserializer);
+        var var_size = sse_decode_u_64(deserializer);
+        return SendUpdate_Progress(
+          fileId: var_fileId,
+          sent: var_sent,
+          size: var_size,
+        );
+      case 4:
+        var var_fileId = sse_decode_String(deserializer);
+        return SendUpdate_FileSent(fileId: var_fileId);
+      case 5:
+        return SendUpdate_Done();
+      case 6:
+        return SendUpdate_Cancelled();
+      case 7:
+        var var_reason = sse_decode_send_failure(deserializer);
+        var var_message = sse_decode_String(deserializer);
+        return SendUpdate_Failed(reason: var_reason, message: var_message);
+      default:
+        throw UnimplementedError('');
+    }
+  }
+
+  @protected
+  TransferFile sse_decode_transfer_file(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_folder = sse_decode_opt_String(deserializer);
+    var var_size = sse_decode_u_64(deserializer);
+    return TransferFile(
+      id: var_id,
+      name: var_name,
+      folder: var_folder,
+      size: var_size,
+    );
+  }
+
+  @protected
+  int sse_decode_u_16(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint16();
+  }
+
+  @protected
+  int sse_decode_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint32();
+  }
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getBigUint64();
+  }
+
+  @protected
   int sse_decode_u_8(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8();
@@ -338,15 +1537,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer) {
+  BigInt sse_decode_usize(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getInt32();
-  }
-
-  @protected
-  bool sse_decode_bool(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint8() != 0;
+    return deserializer.buffer.getBigUint64();
   }
 
   @protected
@@ -359,9 +1552,115 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    Way2GoNode self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as Way2GoNodeImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    Way2GoNode self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as Way2GoNodeImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    Way2GoNode self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as Way2GoNodeImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_StreamSink_node_event_Sse(
+    RustStreamSink<NodeEvent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_node_event,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_StreamSink_send_update_Sse(
+    RustStreamSink<SendUpdate> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_send_update,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
+  }
+
+  @protected
+  void sse_encode_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_nearby_device(
+    NearbyDevice self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_nearby_device(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_node_config(
+    NodeConfig self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_node_config(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_send_target(
+    SendTarget self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_send_target(self, serializer);
   }
 
   @protected
@@ -372,6 +1671,51 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(self.secret, serializer);
     sse_encode_String(self.fingerprint, serializer);
+  }
+
+  @protected
+  void sse_encode_device_kind(DeviceKind self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putInt32(self);
+  }
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_nearby_device(
+    List<NearbyDevice> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_nearby_device(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_pairing_link(
+    List<PairingLink> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_pairing_link(item, serializer);
+    }
   }
 
   @protected
@@ -397,6 +1741,216 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_transfer_file(
+    List<TransferFile> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_transfer_file(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_nearby_device(NearbyDevice self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.fingerprint, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_device_kind(self.kind, serializer);
+    sse_encode_String(self.ip, serializer);
+    sse_encode_u_16(self.port, serializer);
+  }
+
+  @protected
+  void sse_encode_node_config(NodeConfig self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_u_8_strict(self.secret, serializer);
+    sse_encode_String(self.deviceName, serializer);
+    sse_encode_device_kind(self.deviceKind, serializer);
+    sse_encode_String(self.saveDir, serializer);
+    sse_encode_u_16(self.port, serializer);
+    sse_encode_opt_String(self.pin, serializer);
+  }
+
+  @protected
+  void sse_encode_node_event(NodeEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case NodeEvent_DeviceFound(device: final device):
+        sse_encode_i_32(0, serializer);
+        sse_encode_box_autoadd_nearby_device(device, serializer);
+      case NodeEvent_DeviceLost(fingerprint: final fingerprint):
+        sse_encode_i_32(1, serializer);
+        sse_encode_String(fingerprint, serializer);
+      case NodeEvent_DeviceIncompatible(
+        ip: final ip,
+        name: final name,
+        version: final version,
+      ):
+        sse_encode_i_32(2, serializer);
+        sse_encode_String(ip, serializer);
+        sse_encode_String(name, serializer);
+        sse_encode_u_32(version, serializer);
+      case NodeEvent_IncomingOffer(
+        session: final session,
+        fingerprint: final fingerprint,
+        senderName: final senderName,
+        senderKind: final senderKind,
+        verificationCode: final verificationCode,
+        files: final files,
+        totalSize: final totalSize,
+      ):
+        sse_encode_i_32(3, serializer);
+        sse_encode_String(session, serializer);
+        sse_encode_String(fingerprint, serializer);
+        sse_encode_String(senderName, serializer);
+        sse_encode_device_kind(senderKind, serializer);
+        sse_encode_String(verificationCode, serializer);
+        sse_encode_list_transfer_file(files, serializer);
+        sse_encode_u_64(totalSize, serializer);
+      case NodeEvent_IncomingProgress(
+        session: final session,
+        fileId: final fileId,
+        received: final received,
+        size: final size,
+      ):
+        sse_encode_i_32(4, serializer);
+        sse_encode_String(session, serializer);
+        sse_encode_String(fileId, serializer);
+        sse_encode_u_64(received, serializer);
+        sse_encode_u_64(size, serializer);
+      case NodeEvent_FileReceived(
+        session: final session,
+        fileId: final fileId,
+        path: final path,
+      ):
+        sse_encode_i_32(5, serializer);
+        sse_encode_String(session, serializer);
+        sse_encode_String(fileId, serializer);
+        sse_encode_String(path, serializer);
+      case NodeEvent_FileFailed(
+        session: final session,
+        fileId: final fileId,
+        error: final error,
+      ):
+        sse_encode_i_32(6, serializer);
+        sse_encode_String(session, serializer);
+        sse_encode_String(fileId, serializer);
+        sse_encode_String(error, serializer);
+      case NodeEvent_IncomingFinished(session: final session):
+        sse_encode_i_32(7, serializer);
+        sse_encode_String(session, serializer);
+      case NodeEvent_IncomingCancelled(
+        session: final session,
+        byPeer: final byPeer,
+      ):
+        sse_encode_i_32(8, serializer);
+        sse_encode_String(session, serializer);
+        sse_encode_bool(byPeer, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_pairing_link(PairingLink self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.interfaceName, serializer);
+    sse_encode_String(self.ip, serializer);
+    sse_encode_String(self.link, serializer);
+  }
+
+  @protected
+  void sse_encode_send_failure(SendFailure self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_send_target(SendTarget self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.ip, serializer);
+    sse_encode_u_16(self.port, serializer);
+    sse_encode_opt_String(self.fingerprint, serializer);
+  }
+
+  @protected
+  void sse_encode_send_update(SendUpdate self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case SendUpdate_Prepared(files: final files, totalSize: final totalSize):
+        sse_encode_i_32(0, serializer);
+        sse_encode_list_transfer_file(files, serializer);
+        sse_encode_u_64(totalSize, serializer);
+      case SendUpdate_Connected(
+        fingerprint: final fingerprint,
+        verificationCode: final verificationCode,
+      ):
+        sse_encode_i_32(1, serializer);
+        sse_encode_String(fingerprint, serializer);
+        sse_encode_String(verificationCode, serializer);
+      case SendUpdate_Accepted():
+        sse_encode_i_32(2, serializer);
+      case SendUpdate_Progress(
+        fileId: final fileId,
+        sent: final sent,
+        size: final size,
+      ):
+        sse_encode_i_32(3, serializer);
+        sse_encode_String(fileId, serializer);
+        sse_encode_u_64(sent, serializer);
+        sse_encode_u_64(size, serializer);
+      case SendUpdate_FileSent(fileId: final fileId):
+        sse_encode_i_32(4, serializer);
+        sse_encode_String(fileId, serializer);
+      case SendUpdate_Done():
+        sse_encode_i_32(5, serializer);
+      case SendUpdate_Cancelled():
+        sse_encode_i_32(6, serializer);
+      case SendUpdate_Failed(reason: final reason, message: final message):
+        sse_encode_i_32(7, serializer);
+        sse_encode_send_failure(reason, serializer);
+        sse_encode_String(message, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_transfer_file(TransferFile self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.folder, serializer);
+    sse_encode_u_64(self.size, serializer);
+  }
+
+  @protected
+  void sse_encode_u_16(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint16(self);
+  }
+
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint32(self);
+  }
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putBigUint64(self);
+  }
+
+  @protected
   void sse_encode_u_8(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self);
@@ -408,14 +1962,92 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_i_32(int self, SseSerializer serializer) {
+  void sse_encode_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putInt32(self);
+    serializer.buffer.putBigUint64(self);
   }
+}
 
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint8(self ? 1 : 0);
-  }
+@sealed
+class Way2GoNodeImpl extends RustOpaque implements Way2GoNode {
+  // Not to be used by end users
+  Way2GoNodeImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  Way2GoNodeImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_Way2GoNode,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_Way2GoNode,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_Way2GoNodePtr,
+  );
+
+  /// Cancels an incoming transfer and deletes its partial files.
+  bool cancelIncoming({required String session}) => RustLib.instance.api
+      .crateApiNodeWay2GoNodeCancelIncoming(that: this, session: session);
+
+  /// Cancels a running send.
+  bool cancelSend({required int id}) =>
+      RustLib.instance.api.crateApiNodeWay2GoNodeCancelSend(that: this, id: id);
+
+  /// Streams nearby-device and incoming-transfer events. Call once, right after `start`.
+  Stream<NodeEvent> events() =>
+      RustLib.instance.api.crateApiNodeWay2GoNodeEvents(that: this);
+
+  /// This device's fingerprint as hex.
+  String get fingerprint =>
+      RustLib.instance.api.crateApiNodeWay2GoNodeFingerprint(that: this);
+
+  /// Looks up a device by the address the user typed.
+  Future<NearbyDevice> lookup({required String address}) => RustLib.instance.api
+      .crateApiNodeWay2GoNodeLookup(that: this, address: address);
+
+  /// Devices discovery currently lists.
+  List<NearbyDevice> nearby() =>
+      RustLib.instance.api.crateApiNodeWay2GoNodeNearby(that: this);
+
+  /// One `way2go://` link per local network, to show as a QR code.
+  List<PairingLink> pairingLinks() =>
+      RustLib.instance.api.crateApiNodeWay2GoNodePairingLinks(that: this);
+
+  /// The TCP port this device receives on.
+  int get port => RustLib.instance.api.crateApiNodeWay2GoNodePort(that: this);
+
+  /// Announces this device now, so others see it straight away.
+  void refresh() =>
+      RustLib.instance.api.crateApiNodeWay2GoNodeRefresh(that: this);
+
+  /// Accepts or declines an incoming offer. Returns `false` if it is no longer waiting.
+  bool respondToOffer({required String session, required bool accept}) =>
+      RustLib.instance.api.crateApiNodeWay2GoNodeRespondToOffer(
+        that: this,
+        session: session,
+        accept: accept,
+      );
+
+  /// Probes this device's /24 networks for Way2Go devices, for networks that drop
+  /// multicast. Takes a few seconds.
+  Future<List<NearbyDevice>> scan() =>
+      RustLib.instance.api.crateApiNodeWay2GoNodeScan(that: this);
+
+  /// Sends files or folders. `id` is the app's own number for this send, for
+  /// [`Way2GoNode::cancel_send`]. Updates arrive on `updates`, ending with `Done`,
+  /// `Cancelled` or `Failed`.
+  Stream<SendUpdate> send({
+    required int id,
+    required SendTarget target,
+    required List<String> paths,
+    String? pin,
+  }) => RustLib.instance.api.crateApiNodeWay2GoNodeSend(
+    that: this,
+    id: id,
+    target: target,
+    paths: paths,
+    pin: pin,
+  );
 }

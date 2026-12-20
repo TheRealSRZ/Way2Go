@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -15,10 +16,21 @@ class DeviceInfo {
   final String fingerprint;
 }
 
+/// This device's stored identity.
+class StoredIdentity {
+  const StoredIdentity({required this.secret, required this.fingerprint});
+
+  /// The opaque secret-key blob, handed straight back to the Rust core.
+  final Uint8List secret;
+
+  /// Its fingerprint as hex.
+  final String fingerprint;
+}
+
 /// Loads this device's identity from secure storage, or creates one on first run.
 ///
 /// The secret keys never leave the Rust core except as an opaque blob that goes straight into
-/// Android Keystore-backed storage or Windows DPAPI.
+/// Android Keystore-backed storage or Windows DPAPI, and back into the core at startup.
 class IdentityStore {
   IdentityStore({FlutterSecureStorage? storage})
     : _storage = storage ?? const FlutterSecureStorage();
@@ -27,14 +39,19 @@ class IdentityStore {
 
   final FlutterSecureStorage _storage;
 
-  /// Returns the stored identity's fingerprint, creating and storing an identity if needed.
-  Future<String> loadOrCreateFingerprint() async {
+  /// Returns the stored identity, creating and storing one if needed.
+  Future<StoredIdentity> loadOrCreate() async {
     final stored = await _storage.read(key: _key);
     if (stored != null) {
-      return rust.identityFingerprint(secret: base64Decode(stored));
+      final secret = base64Decode(stored);
+      final fingerprint = await rust.identityFingerprint(secret: secret);
+      return StoredIdentity(secret: secret, fingerprint: fingerprint);
     }
     final created = await rust.createIdentity();
     await _storage.write(key: _key, value: base64Encode(created.secret));
-    return created.fingerprint;
+    return StoredIdentity(
+      secret: created.secret,
+      fingerprint: created.fingerprint,
+    );
   }
 }

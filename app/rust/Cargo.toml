@@ -14,7 +14,13 @@ crate-type = ["cdylib", "staticlib"]
 [dependencies]
 anyhow = "1"
 flutter_rust_bridge = "=2.13.0"
+tokio = { version = "1", features = ["rt", "sync"] }
+tokio-util = "0.7.20"
 way2go_core = { path = "../../core" }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

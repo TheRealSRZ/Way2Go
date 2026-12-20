@@ -1,3 +1,6 @@
-//! Functions the Flutter app can call. Keep this layer thin: logic belongs in `way2go_core`.
+//! Functions the Flutter app can call. Keep this layer thin: logic belongs in `way2go_core`
+//! or in [`crate::node`].
 
 pub mod device;
+pub mod node;
+pub mod types;

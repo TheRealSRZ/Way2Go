@@ -11,3 +11,21 @@ flutter run -d windows
 ```
 
 Regenerate bindings after changing `rust/src/api`: `flutter_rust_bridge_codegen generate`.
+
+## Layout
+
+- `lib/main.dart` starts the Rust node (discovery + receiver on port 52020) and the app.
+- `lib/src/backend.dart` is the one interface the screens use to reach Rust. Widget tests swap
+  in `test/fake_backend.dart`, so `flutter test` needs no native library.
+- `lib/src/state/` holds the Riverpod notifiers: nearby devices, the incoming transfer and the
+  outgoing transfer.
+- `lib/src/screens/` has the device list, send progress, accept prompt and receive progress,
+  and QR pairing (show a code, scan one on Android, or paste a link).
+- `android/.../MainActivity.kt` answers a small platform channel: the Wi-Fi multicast lock
+  discovery needs on Android, the phone's name and the shared Downloads folder.
+
+Received files go to `Downloads/Way2Go` (on Android 10 and older, the app's own folder until
+the MediaStore step lands).
+
+The Rust side of the bridge (`rust/src/node.rs`) has its own loopback tests:
+`cargo test -p way2go_bridge` from the repository root.
