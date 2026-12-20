@@ -25,20 +25,23 @@ const {
     <title>{title}</title>
   </head>
   <body>
+    <div class="backdrop" aria-hidden="true"></div>
     <header class="site-header">
-      <a class="brand" href="/" aria-label="Way2Go home">
-        <picture>
-          <source srcset="/logo-on-dark.svg" media="(prefers-color-scheme: dark)" />
-          <img src="/logo.svg" alt="" width="32" height="32" />
-        </picture>
-        <span>Way<span class="two">2</span>Go</span>
-      </a>
-      <nav aria-label="Main">
-        <a href="/#how">How it works</a>
-        <a href="/#security">Security</a>
-        <a href="/privacy">Privacy</a>
-        <a href="https://github.com/TheRealSRZ/Way2Go">GitHub</a>
-      </nav>
+      <div class="site-header-inner">
+        <a class="brand" href="/" aria-label="Way2Go home">
+          <picture>
+            <source srcset="/logo-on-dark.svg" media="(prefers-color-scheme: dark)" />
+            <img src="/logo.svg" alt="" width="32" height="32" />
+          </picture>
+          <span>Way<span class="two">2</span>Go</span>
+        </a>
+        <nav aria-label="Main">
+          <a href="/#how">How it works</a>
+          <a href="/#security">Security</a>
+          <a href="/privacy">Privacy</a>
+          <a href="https://github.com/TheRealSRZ/Way2Go">GitHub</a>
+        </nav>
+      </div>
     </header>
     <main>
       <slot />
@@ -46,5 +49,8 @@ const {
     <footer class="site-footer">
       <p>Way2Go is free software under the GNU GPL v3. No accounts, no cloud, no tracking.</p>
     </footer>
+    <script>
+      import '../scripts/site';
+    </script>
   </body>
 </html>
