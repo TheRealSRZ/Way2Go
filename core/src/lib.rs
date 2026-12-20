@@ -10,13 +10,18 @@
 //! 4. A 12-character verification code for first contact ([`sas`]).
 
 pub mod channel;
+pub mod device;
+pub mod discovery;
 pub mod error;
 mod hexser;
 pub mod identity;
+pub mod net;
 pub mod sas;
 pub mod tls;
 
 pub use channel::{Authenticated, SUITE, authenticate_client, authenticate_server};
+pub use device::{DeviceInfo, DeviceType};
+pub use discovery::{Discovery, DiscoveryConfig, DiscoveryEvent, Peer};
 pub use error::{Error, Result};
 pub use identity::{Fingerprint, HybridSignature, Identity, PublicIdentity};
 pub use sas::verification_code;
