@@ -1,0 +1,541 @@
+//! `way2go-cli`: a small command-line Way2Go for testing discovery and transfers between PCs
+//! before the apps have screens. It speaks exactly the same protocol as the apps.
+//!
+//! ```text
+//! way2go-cli receive --dir ./inbox        # on PC A
+//! way2go-cli discover                     # on PC B: lists PC A
+//! way2go-cli send "PC A" photo.jpg Trip/  # on PC B
+//! ```
+
+use std::io::Write as _;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, anyhow, bail};
+use clap::{Parser, Subcommand};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+use way2go_core::discovery::DEFAULT_PORT;
+use way2go_core::transfer::collect_files;
+use way2go_core::uri::PairingUri;
+use way2go_core::{
+    DeviceInfo, DeviceType, Discovery, DiscoveryConfig, DiscoveryEvent, Fingerprint, Identity,
+    Receiver, ReceiverConfig, ReceiverEvent, SendEvent, SendOptions, net, send_files,
+};
+
+#[derive(Parser)]
+#[command(
+    version,
+    about = "Way2Go from the command line: post-quantum file transfer on your LAN"
+)]
+struct Cli {
+    /// Folder that holds this device's identity. Defaults to a per-user config folder.
+    #[arg(long, global = true, env = "WAY2GO_HOME")]
+    home: Option<PathBuf>,
+    /// Device name others see. Defaults to the computer name.
+    #[arg(long, global = true)]
+    name: Option<String>,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Shows this device's fingerprint.
+    Id,
+    /// Waits for files and asks before accepting each transfer.
+    Receive {
+        /// Folder to save files in.
+        #[arg(long, default_value = "Way2Go")]
+        dir: PathBuf,
+        /// Port for discovery (UDP) and transfers (TCP).
+        #[arg(long, default_value_t = DEFAULT_PORT)]
+        port: u16,
+        /// Require senders to know this PIN.
+        #[arg(long)]
+        pin: Option<String>,
+        /// Accept every transfer without asking (for scripted tests only).
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Lists Way2Go devices on the network.
+    Discover {
+        /// How long to listen.
+        #[arg(long, default_value_t = 6)]
+        seconds: u64,
+        /// Discovery port.
+        #[arg(long, default_value_t = DEFAULT_PORT)]
+        port: u16,
+    },
+    /// Probes every address in your /24 subnets, for networks that block discovery.
+    Scan {
+        /// Transfer port to probe.
+        #[arg(long, default_value_t = DEFAULT_PORT)]
+        port: u16,
+    },
+    /// Sends files or folders to a device.
+    Send {
+        /// A device name from `discover`, an IP address (`192.168.1.20` or `192.168.1.20:52020`)
+        /// or a `way2go://` pairing link.
+        target: String,
+        /// Files and folders to send.
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+        /// The receiver's PIN, if it set one.
+        #[arg(long)]
+        pin: Option<String>,
+        /// Refuse to send unless the receiver proves this fingerprint (64 hex characters).
+        #[arg(long)]
+        expect: Option<String>,
+    },
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let home = cli.home.clone().unwrap_or_else(default_home);
+    let identity = Arc::new(load_or_create_identity(&home)?);
+    let device = DeviceInfo::new(
+        &cli.name.clone().unwrap_or_else(computer_name),
+        DeviceType::Desktop,
+    );
+    match cli.command {
+        Command::Id => {
+            println!("Name:        {}", device.name);
+            println!("Fingerprint: {}", identity.fingerprint().to_hex());
+            println!("Identity:    {}", identity_path(&home).display());
+            Ok(())
+        }
+        Command::Receive {
+            dir,
+            port,
+            pin,
+            yes,
+        } => receive(identity, device, dir, port, pin, yes).await,
+        Command::Discover { seconds, port } => {
+            let peers = discover(&identity, &device, port, Duration::from_secs(seconds)).await?;
+            if peers.is_empty() {
+                println!("No devices found. Try `way2go-cli scan`, or check the firewall.");
+            }
+            for peer in peers {
+                println!(
+                    "{:<24} {:<21} {}",
+                    peer.name,
+                    peer.addr,
+                    short(&peer.fingerprint)
+                );
+            }
+            Ok(())
+        }
+        Command::Scan { port } => {
+            let mut targets = Vec::new();
+            for iface in net::local_ipv4_interfaces() {
+                println!("Scanning {}.0/24 on {}...", prefix24(iface.ip), iface.name);
+                targets.extend(
+                    net::subnet_24_hosts(iface.ip)
+                        .into_iter()
+                        .map(|ip| SocketAddr::from((ip, port))),
+                );
+            }
+            let hits =
+                way2go_core::scan::scan(&identity, targets, Duration::from_secs(3), 64).await;
+            if hits.is_empty() {
+                println!("No devices found.");
+            }
+            for hit in hits {
+                println!(
+                    "{:<24} {:<21} {}",
+                    hit.info.device.name,
+                    hit.addr,
+                    short(&hit.fingerprint)
+                );
+            }
+            Ok(())
+        }
+        Command::Send {
+            target,
+            paths,
+            pin,
+            expect,
+        } => send(identity, device, &target, &paths, pin, expect.as_deref()).await,
+    }
+}
+
+async fn receive(
+    identity: Arc<Identity>,
+    device: DeviceInfo,
+    dir: PathBuf,
+    port: u16,
+    pin: Option<String>,
+    yes: bool,
+) -> Result<()> {
+    let mut config = ReceiverConfig::new(device.clone(), &dir);
+    config.pin = pin;
+    let (receiver, mut events) = Receiver::bind(
+        identity.clone(),
+        config,
+        SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)),
+    )
+    .await
+    .with_context(|| format!("could not listen on TCP port {port}"))?;
+    let (_discovery, _found) = Discovery::start(
+        &identity,
+        &device,
+        receiver.local_addr().port(),
+        DiscoveryConfig {
+            port,
+            ..DiscoveryConfig::default()
+        },
+    )
+    .with_context(|| format!("could not listen on UDP port {port}"))?;
+
+    let fingerprint = identity.fingerprint();
+    println!("Receiving as \"{}\" into {}", device.name, dir.display());
+    println!("Fingerprint: {}", fingerprint.to_hex());
+    for iface in net::local_ipv4_interfaces() {
+        let link = PairingUri {
+            addr: SocketAddrV4::new(iface.ip, port),
+            fingerprint,
+        };
+        println!("  {:<12} {link}", iface.name);
+    }
+    println!("Press Ctrl+C to stop.\n");
+
+    let mut progress = Progress::default();
+    loop {
+        let event = tokio::select! {
+            _ = tokio::signal::ctrl_c() => return Ok(()),
+            event = events.recv() => event.ok_or_else(|| anyhow!("receiver stopped"))?,
+        };
+        match event {
+            ReceiverEvent::Offer(offer) => {
+                println!(
+                    "\n\"{}\" ({}) wants to send {} file(s), {}:",
+                    offer.sender.name,
+                    short(&offer.peer),
+                    offer.files.len(),
+                    bytes(offer.total_size())
+                );
+                for file in offer.files.iter().take(20) {
+                    let folder = file.path.as_deref().unwrap_or("");
+                    println!("  {folder}{}  ({})", file.name, bytes(file.size));
+                }
+                if offer.files.len() > 20 {
+                    println!("  ... and {} more", offer.files.len() - 20);
+                }
+                println!(
+                    "Verification code: {}  (must match the sender's screen)",
+                    offer.verification_code
+                );
+                progress = Progress::new(offer.total_size());
+                if yes || ask("Accept? [y/N] ").await {
+                    offer.accept();
+                } else {
+                    offer.decline();
+                    println!("Declined.");
+                }
+            }
+            ReceiverEvent::Progress {
+                file_id, received, ..
+            } => progress.update(&file_id, received),
+            ReceiverEvent::FileReceived { path, .. } => {
+                progress.clear_line();
+                println!("Saved {}", path.display());
+            }
+            ReceiverEvent::FileFailed { file_id, error, .. } => {
+                progress.clear_line();
+                println!("File {file_id} failed: {error}");
+            }
+            ReceiverEvent::Finished { .. } => {
+                progress.clear_line();
+                println!("Transfer finished: {}\n", progress.summary());
+            }
+            ReceiverEvent::Cancelled { by_peer, .. } => {
+                progress.clear_line();
+                let who = if by_peer { "the sender" } else { "this device" };
+                println!("Transfer cancelled by {who}.\n");
+            }
+        }
+    }
+}
+
+async fn discover(
+    identity: &Identity,
+    device: &DeviceInfo,
+    port: u16,
+    wait: Duration,
+) -> Result<Vec<way2go_core::Peer>> {
+    // Port 0 for the advertised transfer port: this device is only looking.
+    let (discovery, mut events) = Discovery::start(
+        identity,
+        device,
+        0,
+        DiscoveryConfig {
+            port,
+            announce_interval: Duration::from_secs(2),
+            ..DiscoveryConfig::default()
+        },
+    )
+    .with_context(|| format!("could not listen on UDP port {port}"))?;
+    let deadline = tokio::time::sleep(wait);
+    tokio::pin!(deadline);
+    loop {
+        tokio::select! {
+            () = &mut deadline => break,
+            event = events.recv() => {
+                if let Some(DiscoveryEvent::Incompatible { addr, name, version }) = event {
+                    println!("{name} at {addr} speaks protocol v{version}; update Way2Go to reach it.");
+                }
+            }
+        }
+    }
+    Ok(discovery.peers())
+}
+
+async fn send(
+    identity: Arc<Identity>,
+    device: DeviceInfo,
+    target: &str,
+    paths: &[PathBuf],
+    pin: Option<String>,
+    expect: Option<&str>,
+) -> Result<()> {
+    let mut expected = expect.map(Fingerprint::from_hex).transpose()?;
+    let addr = if let Ok(link) = target.parse::<PairingUri>() {
+        expected = Some(link.fingerprint);
+        link.socket_addr()
+    } else if let Ok(addr) = target.parse::<SocketAddr>() {
+        addr
+    } else if let Ok(ip) = target.parse::<IpAddr>() {
+        SocketAddr::new(ip, DEFAULT_PORT)
+    } else {
+        println!("Looking for \"{target}\"...");
+        let peers = discover(&identity, &device, DEFAULT_PORT, Duration::from_secs(4)).await?;
+        let wanted = target.to_lowercase();
+        let peer = peers
+            .into_iter()
+            .find(|p| {
+                p.name.to_lowercase() == wanted || p.fingerprint.to_hex().starts_with(&wanted)
+            })
+            .ok_or_else(|| anyhow!("no device called \"{target}\" found; try its IP address"))?;
+        peer.addr
+    };
+
+    let files = collect_files(paths)?;
+    if files.is_empty() {
+        bail!("nothing to send");
+    }
+    let total: u64 = files.iter().map(|f| f.size).sum();
+    let sizes: Vec<u64> = files.iter().map(|f| f.size).collect();
+    let mut options = SendOptions::new(device);
+    options.pin = pin;
+
+    let cancel = CancellationToken::new();
+    let (tx, mut events) = mpsc::unbounded_channel();
+    let task = tokio::spawn(send_files(
+        identity,
+        addr,
+        expected,
+        files,
+        options,
+        tx,
+        cancel.clone(),
+    ));
+    println!("Connecting to {addr}...");
+    let mut progress = Progress::new(total);
+    let mut sent_files = 0;
+    loop {
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => cancel.cancel(),
+            event = events.recv() => match event {
+                Some(SendEvent::Connected(peer)) => {
+                    println!("Secure connection (TLS 1.3, X25519MLKEM768, ML-DSA-65) to {}", short(&peer.peer_fingerprint));
+                    println!("Verification code: {}  (must match the receiver's screen)", peer.verification_code);
+                    println!("Waiting for the receiver to accept...");
+                }
+                Some(SendEvent::Accepted { .. }) => println!("Accepted, sending {} in {} file(s).", bytes(total), sizes.len()),
+                Some(SendEvent::Progress { file_id, sent, .. }) => progress.update(&file_id, sent),
+                Some(SendEvent::FileSent { .. }) => sent_files += 1,
+                None => break,
+            },
+        }
+    }
+    progress.clear_line();
+    match task.await? {
+        Ok(_) => {
+            println!("Sent {sent_files} file(s): {}", progress.summary());
+            Ok(())
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Combined progress line for all files of a transfer.
+#[derive(Default)]
+struct Progress {
+    total: u64,
+    per_file: std::collections::HashMap<String, u64>,
+    started: Option<Instant>,
+    last_print: Option<Instant>,
+}
+
+impl Progress {
+    fn new(total: u64) -> Self {
+        Self {
+            total,
+            ..Self::default()
+        }
+    }
+
+    fn done(&self) -> u64 {
+        self.per_file.values().sum()
+    }
+
+    fn update(&mut self, file_id: &str, bytes_so_far: u64) {
+        let now = Instant::now();
+        let started = *self.started.get_or_insert(now);
+        self.per_file.insert(file_id.to_owned(), bytes_so_far);
+        if self
+            .last_print
+            .is_some_and(|t| now.duration_since(t) < Duration::from_millis(250))
+        {
+            return;
+        }
+        self.last_print = Some(now);
+        let done = self.done();
+        let secs = now.duration_since(started).as_secs_f64().max(0.001);
+        let pct = if self.total == 0 {
+            100.0
+        } else {
+            ratio(done, self.total) * 100.0
+        };
+        print!(
+            "\r  {pct:5.1}%  {} of {}  {}/s   ",
+            bytes(done),
+            bytes(self.total),
+            bytes(per_second(done, secs))
+        );
+        let _ = std::io::stdout().flush();
+    }
+
+    fn clear_line(&mut self) {
+        if self.last_print.take().is_some() {
+            print!("\r{:60}\r", "");
+        }
+    }
+
+    fn summary(&self) -> String {
+        let secs = self
+            .started
+            .map_or(0.0, |s| s.elapsed().as_secs_f64())
+            .max(0.001);
+        format!(
+            "{} in {secs:.1} s ({}/s)",
+            bytes(self.done()),
+            bytes(per_second(self.done(), secs))
+        )
+    }
+}
+
+#[allow(clippy::cast_precision_loss)] // Display only.
+fn ratio(a: u64, b: u64) -> f64 {
+    a as f64 / b as f64
+}
+
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+fn per_second(bytes: u64, secs: f64) -> u64 {
+    (bytes as f64 / secs) as u64
+}
+
+#[allow(clippy::cast_precision_loss)] // Display only.
+fn bytes(n: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = n as f64;
+    let mut unit = 0;
+    while value >= 1000.0 && unit < UNITS.len() - 1 {
+        value /= 1000.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{n} B")
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+fn short(fp: &Fingerprint) -> String {
+    let hex = fp.to_hex();
+    format!("{}…{}", &hex[..8], &hex[56..])
+}
+
+fn prefix24(ip: Ipv4Addr) -> String {
+    let [a, b, c, _] = ip.octets();
+    format!("{a}.{b}.{c}")
+}
+
+async fn ask(question: &str) -> bool {
+    print!("{question}");
+    let _ = std::io::stdout().flush();
+    tokio::task::spawn_blocking(|| {
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line).is_ok()
+            && matches!(line.trim().to_lowercase().as_str(), "y" | "yes")
+    })
+    .await
+    .unwrap_or(false)
+}
+
+fn computer_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "Way2Go CLI".to_owned())
+}
+
+fn default_home() -> PathBuf {
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        return PathBuf::from(appdata).join("Way2Go-cli");
+    }
+    if let Some(config) = std::env::var_os("XDG_CONFIG_HOME") {
+        return PathBuf::from(config).join("way2go-cli");
+    }
+    std::env::var_os("HOME").map_or_else(
+        || PathBuf::from(".way2go-cli"),
+        |home| PathBuf::from(home).join(".config").join("way2go-cli"),
+    )
+}
+
+fn identity_path(home: &Path) -> PathBuf {
+    home.join("identity.key")
+}
+
+/// Loads the identity, creating one on first run. The CLI is a test tool and stores the key
+/// unencrypted (owner-only on Unix); the apps keep it in Android Keystore or Windows DPAPI.
+fn load_or_create_identity(home: &Path) -> Result<Identity> {
+    let path = identity_path(home);
+    if let Ok(bytes) = std::fs::read(&path) {
+        return Identity::from_secret_bytes(&bytes)
+            .with_context(|| format!("{} is damaged", path.display()));
+    }
+    std::fs::create_dir_all(home)?;
+    let identity = Identity::generate()?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let secret = identity.to_secret_bytes()?;
+    options
+        .open(&path)
+        .and_then(|mut f| f.write_all(&secret))
+        .with_context(|| format!("could not save {}", path.display()))?;
+    Ok(identity)
+}

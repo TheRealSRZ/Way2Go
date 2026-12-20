@@ -30,6 +30,16 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+  rust-windows:
+    # Way2Go's main desktop target: path rules, file renames and sockets behave differently here.
+    name: Rust core tests (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p way2go_core -p way2go_cli
+
   flutter:
     name: Flutter app (format, analyze, tests)
     runs-on: ubuntu-latest

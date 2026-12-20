@@ -1,0 +1,23 @@
+[package]
+name = "way2go_cli"
+description = "Command-line Way2Go for testing transfers between PCs"
+version = "0.1.0"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "way2go-cli"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "sync"] }
+tokio-util = "0.7"
+way2go_core = { path = "../core" }
+
+[lints]
+workspace = true

@@ -116,3 +116,20 @@ async fn silent_devices_are_reported_lost() {
     assert_eq!(lost, a_fp);
     assert!(b.peers().is_empty());
 }
+
+#[tokio::test]
+async fn looking_only_devices_get_answers_but_are_not_listed() {
+    let config = |port| DiscoveryConfig {
+        port,
+        interfaces: Some(vec![]),
+        ..DiscoveryConfig::default()
+    };
+    let (looker, mut looker_events, _) = start("Looker", 0, config(0));
+    let (receiver, _receiver_events, receiver_fp) = start("Receiver", 40031, config(0));
+    looker.probe(SocketAddr::from((
+        Ipv4Addr::LOCALHOST,
+        receiver.local_port(),
+    )));
+    wait_for(&mut looker_events, receiver_fp).await;
+    assert!(receiver.peers().is_empty());
+}

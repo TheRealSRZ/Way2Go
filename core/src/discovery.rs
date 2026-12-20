@@ -218,7 +218,8 @@ impl Drop for Discovery {
 
 impl Discovery {
     /// Starts listening and announcing. `service_port` is the TCP port of this device's
-    /// transfer server, which hellos advertise. Must be called inside a Tokio runtime.
+    /// transfer server, which hellos advertise; 0 means this device is only looking for others
+    /// and will not be listed by them. Must be called inside a Tokio runtime.
     pub fn start(
         identity: &Identity,
         device: &DeviceInfo,
@@ -374,6 +375,13 @@ impl Worker {
         if hello.fingerprint == self.own {
             return;
         }
+        if hello.announce {
+            self.reply_to(from).await;
+        }
+        // Port 0 means "looking, not receiving": answer it, but do not list it.
+        if hello.port == 0 {
+            return;
+        }
         let peer = Peer {
             fingerprint: hello.fingerprint,
             ed25519: hello.ed25519,
@@ -404,16 +412,18 @@ impl Worker {
         if changed {
             let _ = self.events.send(DiscoveryEvent::Found(peer));
         }
-        if hello.announce {
-            let now = Instant::now();
-            let recent = self
-                .replied
-                .get(&from)
-                .is_some_and(|t| now.duration_since(*t) < REPLY_GAP);
-            if !recent {
-                self.replied.insert(from, now);
-                let _ = self.socket.send_to(&self.reply, from).await;
-            }
+    }
+
+    /// Answers an announcement by unicast, at most once per [`REPLY_GAP`] per address.
+    async fn reply_to(&mut self, to: SocketAddr) {
+        let now = Instant::now();
+        let recent = self
+            .replied
+            .get(&to)
+            .is_some_and(|t| now.duration_since(*t) < REPLY_GAP);
+        if !recent {
+            self.replied.insert(to, now);
+            let _ = self.socket.send_to(&self.reply, to).await;
         }
     }
 
