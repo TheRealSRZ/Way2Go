@@ -1,7 +1,7 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 
-// `site` becomes the custom domain once the site moves to Cloudflare.
+// The site is served from a Cloudflare Worker on this domain (see wrangler.jsonc).
 export default defineConfig({
-  site: 'http://localhost:4321', // switch to 'https://way2go.fyi' when the site moves to Cloudflare
+  site: 'https://way2go.fyi',
 });
