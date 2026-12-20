@@ -133,3 +133,34 @@ async fn looking_only_devices_get_answers_but_are_not_listed() {
     wait_for(&mut looker_events, receiver_fp).await;
     assert_eq!(receiver.peers(), Vec::new());
 }
+
+#[tokio::test]
+async fn renaming_reaches_peers() {
+    let config = |port| DiscoveryConfig {
+        port,
+        interfaces: Some(vec![]),
+        ..DiscoveryConfig::default()
+    };
+    let id = Identity::generate().unwrap();
+    let a_fp = id.fingerprint();
+    let (a, _a_events) = Discovery::start(
+        &id,
+        &DeviceInfo::new("Old name", DeviceType::Phone),
+        40011,
+        config(0),
+    )
+    .unwrap();
+    let (b, mut b_events, _) = start("Bravo", 40012, config(0));
+    let to_b = SocketAddr::from((Ipv4Addr::LOCALHOST, b.local_port()));
+
+    a.probe(to_b);
+    wait_for(&mut b_events, a_fp).await;
+    assert_eq!(b.peers()[0].name, "Old name");
+
+    a.set_device(&id, &DeviceInfo::new("New name", DeviceType::Phone))
+        .unwrap();
+    a.probe(to_b);
+    let addr = wait_for(&mut b_events, a_fp).await;
+    assert_eq!(addr, SocketAddr::from((Ipv4Addr::LOCALHOST, 40011)));
+    assert_eq!(b.peers()[0].name, "New name");
+}

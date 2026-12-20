@@ -62,4 +62,12 @@ abstract class Way2GoNode implements RustOpaqueInterface {
   /// Starts discovery and the receiver.
   static Future<Way2GoNode> start({required NodeConfig config}) =>
       RustLib.instance.api.crateApiNodeWay2GoNodeStart(config: config);
+
+  /// Applies new settings: the name others see, the folder received files go in, and the
+  /// PIN senders must know (empty for none). Takes effect for the next transfer.
+  Future<void> updateSettings({
+    required String deviceName,
+    required String saveDir,
+    String? pin,
+  });
 }

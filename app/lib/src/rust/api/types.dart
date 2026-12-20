@@ -282,6 +282,9 @@ enum SendFailure {
   /// A file could not be read on this device.
   fileError,
 
+  /// The target is this device itself.
+  ownDevice,
+
   /// Anything else.
   other,
 }

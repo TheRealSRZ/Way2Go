@@ -192,6 +192,11 @@ impl Default for DiscoveryConfig {
 enum Command {
     AnnounceNow,
     Probe(SocketAddr),
+    /// New signed hellos after the device's name changed.
+    Update {
+        announce: Vec<u8>,
+        reply: Vec<u8>,
+    },
 }
 
 /// A running discovery service. Dropping it stops announcing and listening.
@@ -199,6 +204,7 @@ pub struct Discovery {
     commands: mpsc::UnboundedSender<Command>,
     peers: Arc<Mutex<HashMap<Fingerprint, Peer>>>,
     local_port: u16,
+    service_port: u16,
     task: JoinHandle<()>,
 }
 
@@ -251,6 +257,7 @@ impl Discovery {
                 commands,
                 peers,
                 local_port,
+                service_port,
                 task,
             },
             event_rx,
@@ -281,6 +288,16 @@ impl Discovery {
     /// there replies, and appears as [`DiscoveryEvent::Found`].
     pub fn probe(&self, addr: SocketAddr) {
         let _ = self.commands.send(Command::Probe(addr));
+    }
+
+    /// Changes how this device describes itself, such as after the user renames it, and
+    /// announces the new name straight away. `identity` must be the one discovery started with.
+    pub fn set_device(&self, identity: &Identity, device: &DeviceInfo) -> Result<()> {
+        let announce = Hello::new(identity, device, self.service_port, true).encode(identity)?;
+        let reply = Hello::new(identity, device, self.service_port, false).encode(identity)?;
+        let _ = self.commands.send(Command::Update { announce, reply });
+        let _ = self.commands.send(Command::AnnounceNow);
+        Ok(())
     }
 }
 
@@ -321,6 +338,12 @@ impl Worker {
                     Some(Command::AnnounceNow) => self.announce().await,
                     Some(Command::Probe(addr)) => {
                         let _ = self.socket.send_to(&self.announce, addr).await;
+                    }
+                    Some(Command::Update { announce, reply }) => {
+                        self.announce = announce;
+                        self.reply = reply;
+                        // Peers that heard the old name recently should hear the new one now.
+                        self.replied.clear();
                     }
                     None => return,
                 },
