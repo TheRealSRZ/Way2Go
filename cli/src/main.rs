@@ -131,7 +131,7 @@ async fn main() -> Result<()> {
         }
         Command::Scan { port } => {
             let mut targets = Vec::new();
-            for iface in net::local_ipv4_interfaces() {
+            for iface in net::lan_ipv4_interfaces() {
                 println!("Scanning {}.0/24 on {}...", prefix24(iface.ip), iface.name);
                 targets.extend(
                     net::subnet_24_hosts(iface.ip)
@@ -194,7 +194,7 @@ async fn receive(
     let fingerprint = identity.fingerprint();
     println!("Receiving as \"{}\" into {}", device.name, dir.display());
     println!("Fingerprint: {}", fingerprint.to_hex());
-    for iface in net::local_ipv4_interfaces() {
+    for iface in net::lan_ipv4_interfaces() {
         let link = PairingUri {
             addr: SocketAddrV4::new(iface.ip, port),
             fingerprint,

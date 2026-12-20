@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend.dart';
 import '../identity_store.dart';
+import 'settings.dart';
 
 /// The Rust core. Overridden in `main` and in tests.
 final backendProvider = Provider<Way2GoBackend>(
@@ -13,8 +14,10 @@ final thisDeviceProvider = Provider<DeviceInfo>(
   (ref) => throw UnimplementedError('thisDeviceProvider must be overridden'),
 );
 
-/// Where received files are saved. Overridden in `main` and in tests.
-final saveDirProvider = Provider<String>((ref) => '');
+/// Where received files are saved, from the settings.
+final saveDirProvider = Provider<String>(
+  (ref) => ref.watch(settingsProvider.select((s) => s.saveDir)),
+);
 
 /// Short description of the crypto suite, for the This device card.
 final cryptoSummaryProvider = Provider<String>((ref) => '');

@@ -344,6 +344,42 @@ async fn info_reports_the_receiver() {
 }
 
 #[tokio::test]
+async fn settings_change_while_running() {
+    let src = tempfile::tempdir().unwrap();
+    write(&src.path().join("a.txt"), b"to the new folder");
+    let rx = TestReceiver::start(None).await;
+    let moved = rx.dir.path().join("Elsewhere");
+    rx.receiver
+        .update(
+            DeviceInfo::new("Renamed PC", DeviceType::Desktop),
+            &moved,
+            Some("2468".into()),
+        )
+        .unwrap();
+    assert!(moved.is_dir(), "the new folder is created");
+
+    let identity = Identity::generate().unwrap();
+    let mut conn = connect(&identity, rx.addr(), None).await.unwrap();
+    assert_eq!(conn.info().await.unwrap().device.name, "Renamed PC");
+
+    let addr = rx.addr();
+    let handle = rx.answer_offers(true, is_finished);
+    let (identity, mut options) = sender();
+    let files = collect_files(&[src.path().join("a.txt")]).unwrap();
+    let (result, _) = send(identity.clone(), addr, None, files.clone(), options.clone()).await;
+    assert!(matches!(result, Err(Error::PinRequired)), "{result:?}");
+    options.pin = Some("2468".into());
+    send(identity, addr, None, files, options).await.0.unwrap();
+
+    let (rx, _) = timeout(WAIT, handle).await.unwrap().unwrap();
+    assert_eq!(
+        std::fs::read(moved.join("a.txt")).unwrap(),
+        b"to the new folder"
+    );
+    assert!(!rx.dir.path().join("a.txt").exists());
+}
+
+#[tokio::test]
 async fn hash_mismatch_discards_the_file() {
     let src = tempfile::tempdir().unwrap();
     write(&src.path().join("a.txt"), b"payload");

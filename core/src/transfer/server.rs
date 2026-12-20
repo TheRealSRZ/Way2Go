@@ -208,7 +208,7 @@ impl Receiver {
         let limit = Arc::new(Semaphore::new(config.max_connections.max(1)));
         let state = Arc::new(State {
             identity,
-            config,
+            config: Mutex::new(config),
             events,
             inner: Mutex::new(Inner::default()),
         });
@@ -243,11 +243,32 @@ impl Receiver {
     pub fn cancel(&self, session: &str) -> bool {
         self.state.cancel_session(session, None, false)
     }
+
+    /// Changes the name, save folder and PIN while running, for the app's settings. A transfer
+    /// already under way keeps saving into the folder it started with.
+    pub fn update(
+        &self,
+        device: DeviceInfo,
+        save_dir: impl Into<PathBuf>,
+        pin: Option<String>,
+    ) -> Result<()> {
+        let save_dir = save_dir.into();
+        std::fs::create_dir_all(&save_dir)?;
+        let mut config = self
+            .state
+            .config
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        config.device = device;
+        config.save_dir = save_dir;
+        config.pin = pin;
+        Ok(())
+    }
 }
 
 struct State {
     identity: Arc<Identity>,
-    config: ReceiverConfig,
+    config: Mutex<ReceiverConfig>,
     events: mpsc::UnboundedSender<ReceiverEvent>,
     inner: Mutex<Inner>,
 }
@@ -262,6 +283,9 @@ struct Inner {
 struct Session {
     id: String,
     peer: Fingerprint,
+    /// The save folder when the offer arrived, so a settings change mid-transfer does not
+    /// split one transfer across two folders.
+    save_dir: PathBuf,
     accepted: bool,
     last_activity: Instant,
     cancel: CancellationToken,
@@ -286,6 +310,14 @@ enum FileState {
 impl State {
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The current settings. A copy, so the lock is never held across an await.
+    fn config(&self) -> ReceiverConfig {
+        self.config
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     fn emit(&self, event: ReceiverEvent) {
@@ -530,7 +562,7 @@ fn info(state: &State) -> Reply {
         &InfoResponse {
             v: crate::PROTOCOL_VERSION,
             suite: SUITE.to_owned(),
-            device: state.config.device.clone(),
+            device: state.config().device,
             fingerprint: state.identity.fingerprint(),
             version: env!("CARGO_PKG_VERSION").to_owned(),
         },
@@ -596,7 +628,8 @@ fn check_offer(files: &[FileOffer]) -> Result<Vec<(FileOffer, SafePath)>> {
 
 /// Returns an error reply if the PIN is missing or wrong, and counts failures per address.
 fn check_pin(state: &State, ip: IpAddr, given: Option<&str>) -> Option<Reply> {
-    let expected = state.config.pin.as_deref()?;
+    let expected = state.config().pin?;
+    let expected = expected.as_str();
     let mut inner = state.lock();
     let now = Instant::now();
     inner
@@ -647,6 +680,7 @@ async fn offer(state: &State, peer: &Authenticated, ip: IpAddr, req: Request<Inc
         inner.session = Some(Session {
             id: id.clone(),
             peer: peer.peer_fingerprint,
+            save_dir: state.config().save_dir,
             accepted: false,
             last_activity: Instant::now(),
             cancel: CancellationToken::new(),
@@ -684,7 +718,7 @@ async fn offer(state: &State, peer: &Authenticated, ip: IpAddr, req: Request<Inc
         files: files.into_iter().map(|(offer, _)| offer).collect(),
         reply,
     }));
-    let outcome = tokio::time::timeout(state.config.decision_timeout, decision).await;
+    let outcome = tokio::time::timeout(state.config().decision_timeout, decision).await;
     let accepted = matches!(outcome, Ok(Ok(true)));
     guard.settled = true;
 
@@ -768,9 +802,14 @@ async fn upload(
             return Err(error(StatusCode::CONFLICT, "file already uploaded"));
         }
         slot.state = FileState::Uploading;
-        Ok((slot.path.clone(), slot.offer.size, session.cancel.clone()))
+        Ok((
+            slot.path.clone(),
+            slot.offer.size,
+            session.cancel.clone(),
+            session.save_dir.clone(),
+        ))
     });
-    let (path, size, cancel) = match started {
+    let (path, size, cancel, save_dir) = match started {
         Ok(v) => v,
         Err(reply) => return reply,
     };
@@ -783,7 +822,7 @@ async fn upload(
         settled: false,
     };
     let result = async {
-        let dir = path.dir_under(&state.config.save_dir);
+        let dir = path.dir_under(&save_dir);
         let name = path.name.clone();
         let part = tokio::task::spawn_blocking(move || {
             std::fs::create_dir_all(&dir)?;
@@ -944,19 +983,20 @@ async fn complete(
         Err(reply) => return reply,
     };
     let uploaded = with_slot(state, peer, session_id, file_id, |session, file_id| {
+        let save_dir = session.save_dir.clone();
         let slot = session
             .files
             .get_mut(file_id)
             .expect("checked by with_slot");
         match std::mem::replace(&mut slot.state, FileState::Uploading) {
-            FileState::Uploaded { part, sha256 } => Ok((part, sha256, slot.path.clone())),
+            FileState::Uploaded { part, sha256 } => Ok((part, sha256, slot.path.clone(), save_dir)),
             other => {
                 slot.state = other;
                 Err(error(StatusCode::CONFLICT, "file is not uploaded yet"))
             }
         }
     });
-    let (part, sha256, path) = match uploaded {
+    let (part, sha256, path, save_dir) = match uploaded {
         Ok(v) => v,
         Err(reply) => return reply,
     };
@@ -967,7 +1007,7 @@ async fn complete(
         return error(StatusCode::UNPROCESSABLE_ENTITY, "hash mismatch");
     }
 
-    let dir = path.dir_under(&state.config.save_dir);
+    let dir = path.dir_under(&save_dir);
     let name = path.name.clone();
     let moved = tokio::task::spawn_blocking(move || -> Result<PathBuf> {
         // Reserve a free name first, then move the finished file over the empty placeholder,

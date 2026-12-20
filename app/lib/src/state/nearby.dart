@@ -53,11 +53,27 @@ class NearbyState {
   );
 }
 
+/// Thrown when a typed address or scanned code points at this device itself.
+class OwnDeviceException implements Exception {
+  const OwnDeviceException();
+
+  @override
+  String toString() => 'That is this device';
+}
+
 /// Keeps [NearbyState] up to date from discovery events, and runs scans and lookups.
+///
+/// This device never appears in the list, even when it answers on another of its own
+/// addresses, so nobody can pick it as a target.
 class NearbyNotifier extends Notifier<NearbyState> {
+  late String _own;
+
+  bool _isOwn(NearbyDevice d) => d.fingerprint == _own;
+
   @override
   NearbyState build() {
     final backend = ref.watch(backendProvider);
+    _own = backend.fingerprint;
     final sub = backend.events.listen(_onEvent);
     ref.onDispose(sub.cancel);
 
@@ -72,13 +88,16 @@ class NearbyNotifier extends Notifier<NearbyState> {
       ref.onDispose(timer.cancel);
     }
     return NearbyState(
-      discovered: {for (final d in backend.nearby()) d.fingerprint: d},
+      discovered: {
+        for (final d in backend.nearby())
+          if (!_isOwn(d)) d.fingerprint: d,
+      },
     );
   }
 
   void _onEvent(NodeEvent event) {
     switch (event) {
-      case NodeEvent_DeviceFound(:final device):
+      case NodeEvent_DeviceFound(:final device) when !_isOwn(device):
         state = state.copyWith(
           discovered: {...state.discovered, device.fingerprint: device},
         );
@@ -109,10 +128,11 @@ class NearbyNotifier extends Notifier<NearbyState> {
           // Keep devices added by hand; replace earlier scan results.
           for (final d in state.added.values)
             if (_manual.contains(d.fingerprint)) d.fingerprint: d,
-          for (final d in found) d.fingerprint: d,
+          for (final d in found)
+            if (!_isOwn(d)) d.fingerprint: d,
         },
       );
-      return found.length;
+      return found.where((d) => !_isOwn(d)).length;
     } finally {
       state = state.copyWith(scanning: false, scannedOnce: true);
     }
@@ -121,15 +141,24 @@ class NearbyNotifier extends Notifier<NearbyState> {
   final Set<String> _manual = {};
 
   /// Finds the device at a typed address or `way2go://` link and adds it to the list.
-  /// Throws if no Way2Go device answers there.
+  /// Throws [OwnDeviceException] if that is this device, or something else if no Way2Go
+  /// device answers there.
   Future<NearbyDevice> lookup(String address) async {
-    final device = await ref.read(backendProvider).lookup(address);
+    final NearbyDevice device;
+    try {
+      device = await ref.read(backendProvider).lookup(address);
+    } on Object catch (e) {
+      if ('$e'.contains('is this device')) throw const OwnDeviceException();
+      rethrow;
+    }
+    if (_isOwn(device)) throw const OwnDeviceException();
     add(device);
     return device;
   }
 
   /// Adds a device found some other way, such as a scanned QR code.
   void add(NearbyDevice device) {
+    if (_isOwn(device)) return;
     _manual.add(device.fingerprint);
     state = state.copyWith(added: {...state.added, device.fingerprint: device});
   }

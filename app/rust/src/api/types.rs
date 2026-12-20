@@ -216,6 +216,8 @@ pub enum SendFailure {
     Unreachable,
     /// A file could not be read on this device.
     FileError,
+    /// The target is this device itself.
+    OwnDevice,
     /// Anything else.
     Other,
 }

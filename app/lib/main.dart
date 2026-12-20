@@ -2,11 +2,17 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/foundation.dart'
+    show LicenseEntryWithLineBreaks, LicenseRegistry;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'src/backend.dart';
+import 'src/brand.dart';
 import 'src/identity_store.dart';
+import 'src/json_store.dart';
 import 'src/platform.dart';
 import 'src/rust/api/device.dart' as rust;
 import 'src/rust/api/node.dart';
@@ -14,26 +20,41 @@ import 'src/rust/api/types.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/screens/home_screen.dart';
 import 'src/screens/receive_screen.dart';
+import 'src/state/history.dart';
 import 'src/state/incoming.dart';
 import 'src/state/providers.dart';
+import 'src/state/settings.dart';
 
 /// Discovery and transfer port, the same for UDP and TCP.
 const way2goPort = 52020;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Montserrat',
+    ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+  });
   try {
     await RustLib.init();
     final identity = await IdentityStore().loadOrCreate();
-    final name = await defaultDeviceName();
-    final saveDir = await defaultSaveDir();
+    final support = await getApplicationSupportDirectory();
+    final settingsStore = FileJsonStore(
+      File('${support.path}${Platform.pathSeparator}settings.json'),
+    );
+    final historyStore = FileJsonStore(
+      File('${support.path}${Platform.pathSeparator}history.json'),
+    );
+    final settings = await _loadSettings(settingsStore);
+    final history = await loadHistory(historyStore);
     final node = await Way2GoNode.start(
       config: NodeConfig(
         secret: identity.secret,
-        deviceName: name,
+        deviceName: settings.deviceName,
         deviceKind: _deviceKind(),
-        saveDir: saveDir,
+        saveDir: settings.saveDir,
         port: way2goPort,
+        pin: settings.pin.isEmpty ? null : settings.pin,
       ),
     );
     await const AndroidPlatform().acquireMulticastLock();
@@ -42,9 +63,15 @@ Future<void> main() async {
         overrides: [
           backendProvider.overrideWithValue(RustBackend(node)),
           thisDeviceProvider.overrideWithValue(
-            DeviceInfo(name: name, fingerprint: identity.fingerprint),
+            DeviceInfo(
+              name: settings.deviceName,
+              fingerprint: identity.fingerprint,
+            ),
           ),
-          saveDirProvider.overrideWithValue(saveDir),
+          settingsStoreProvider.overrideWithValue(settingsStore),
+          initialSettingsProvider.overrideWithValue(settings),
+          historyStoreProvider.overrideWithValue(historyStore),
+          initialHistoryProvider.overrideWithValue(history),
           cryptoSummaryProvider.overrideWithValue(rust.cryptoSuiteSummary()),
         ],
         child: const Way2GoApp(),
@@ -55,6 +82,22 @@ Future<void> main() async {
   }
 }
 
+/// Saved settings, with defaults for anything not set yet. Falls back to the default save
+/// folder if the saved one can no longer be written to (for example a removed USB drive).
+Future<AppSettings> _loadSettings(JsonStore store) async {
+  final defaultDir = await defaultSaveDir();
+  final defaults = AppSettings(
+    deviceName: await defaultDeviceName(),
+    saveDir: defaultDir,
+  );
+  final saved = AppSettings.fromJson(await store.read(), defaults);
+  if (saved.saveDir != defaultDir &&
+      !await isWritableDir(Directory(saved.saveDir))) {
+    return saved.copyWith(saveDir: defaultDir);
+  }
+  return saved;
+}
+
 DeviceKind _deviceKind() {
   if (!Platform.isAndroid) return DeviceKind.desktop;
   final view = PlatformDispatcher.instance.implicitView;
@@ -63,22 +106,16 @@ DeviceKind _deviceKind() {
   return size.shortestSide >= 600 ? DeviceKind.tablet : DeviceKind.phone;
 }
 
-ThemeData _theme(Brightness brightness) => ThemeData(
-  colorScheme: ColorScheme.fromSeed(
-    seedColor: const Color(0xFF1F6FEB),
-    brightness: brightness,
-  ),
-);
-
 /// Root widget. Reads everything from providers, so tests can run it with a fake backend.
-class Way2GoApp extends StatelessWidget {
+class Way2GoApp extends ConsumerWidget {
   const Way2GoApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
     title: 'Way2Go',
-    theme: _theme(Brightness.light),
-    darkTheme: _theme(Brightness.dark),
+    theme: way2goTheme(Brightness.light),
+    darkTheme: way2goTheme(Brightness.dark),
+    themeMode: ref.watch(settingsProvider.select((s) => s.themeMode)),
     home: const _Lifecycle(child: IncomingWatcher(child: HomeScreen())),
   );
 }
@@ -127,6 +164,8 @@ class IncomingWatcher extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Starts the history, which records every transfer as it ends.
+    ref.listen(historyProvider, (_, _) {});
     ref.listen<IncomingTransfer?>(incomingProvider, (previous, next) {
       if (next != null &&
           next.status == IncomingStatus.asking &&
@@ -149,8 +188,8 @@ class StartupErrorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Way2Go',
-    theme: _theme(Brightness.light),
-    darkTheme: _theme(Brightness.dark),
+    theme: way2goTheme(Brightness.light),
+    darkTheme: way2goTheme(Brightness.dark),
     home: Scaffold(
       appBar: AppBar(title: const Text('Way2Go')),
       body: Padding(

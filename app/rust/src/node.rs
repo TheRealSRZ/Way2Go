@@ -37,7 +37,8 @@ const SCAN_CONCURRENCY: usize = 64;
 /// This device's running service. Dropping it stops discovery and the receiver.
 pub struct Node {
     identity: Arc<Identity>,
-    device: DeviceInfo,
+    /// How this device describes itself; the settings screen can change it.
+    device: Mutex<DeviceInfo>,
     runtime: Handle,
     discovery: Discovery,
     receiver: Receiver,
@@ -59,7 +60,7 @@ pub struct Node {
 impl std::fmt::Debug for Node {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Node")
-            .field("device", &self.device)
+            .field("device", &*lock(&self.device))
             .field("port", &self.port())
             .finish_non_exhaustive()
     }
@@ -118,7 +119,7 @@ impl Node {
 
         Ok(Self {
             identity,
-            device,
+            device: Mutex::new(device),
             runtime: Handle::current(),
             discovery,
             receiver,
@@ -137,6 +138,26 @@ impl Node {
     /// The TCP port the receiver listens on.
     pub fn port(&self) -> u16 {
         self.receiver.local_addr().port()
+    }
+
+    /// Applies the settings screen: the name others see, where received files go, and the
+    /// PIN senders must know (`None` or empty for no PIN). Takes effect for the next transfer.
+    pub fn update_settings(
+        &self,
+        device_name: &str,
+        save_dir: &str,
+        pin: Option<String>,
+    ) -> Result<()> {
+        let device = {
+            let mut device = lock(&self.device);
+            *device = DeviceInfo::new(device_name, device.device_type);
+            device.clone()
+        };
+        self.receiver
+            .update(device.clone(), save_dir, pin.filter(|p| !p.is_empty()))
+            .with_context(|| format!("could not use {save_dir} for received files"))?;
+        self.discovery.set_device(&self.identity, &device)?;
+        Ok(())
     }
 
     /// Sends every event to `emit`. Only the first call has an effect.
@@ -185,7 +206,7 @@ impl Node {
     pub fn pairing_links(&self) -> Vec<PairingLink> {
         let fingerprint = self.identity.fingerprint();
         let port = self.port();
-        net::local_ipv4_interfaces()
+        net::lan_ipv4_interfaces()
             .into_iter()
             .map(|iface| PairingLink {
                 link: PairingUri {
@@ -202,11 +223,20 @@ impl Node {
     /// Probes every address in this device's /24 networks: the fallback when the network
     /// drops multicast. Every device returned has proven its fingerprint.
     pub async fn scan(&self, port: u16) -> Vec<NearbyDevice> {
-        let targets = net::local_ipv4_interfaces()
+        let lan = net::lan_ipv4_interfaces();
+        let own: Vec<Ipv4Addr> = net::local_ipv4_interfaces()
             .into_iter()
+            .map(|i| i.ip)
+            .collect();
+        let mut targets: Vec<SocketAddr> = lan
+            .iter()
             .flat_map(|iface| net::subnet_24_hosts(iface.ip))
+            // Never probe this device through another of its own addresses.
+            .filter(|ip| !own.contains(ip))
             .map(|ip| SocketAddr::from((ip, port)))
             .collect();
+        targets.sort();
+        targets.dedup();
         self.probe_all(targets, SCAN_CONCURRENCY).await
     }
 
@@ -216,11 +246,21 @@ impl Node {
         // A UDP hello too, so the device also appears in the discovered list.
         self.discovery
             .probe(SocketAddr::new(addr.ip(), DEFAULT_PORT));
-        self.probe_all(vec![addr], 1)
-            .await
-            .into_iter()
-            .next()
-            .ok_or_else(|| anyhow!("no Way2Go device answered at {addr}"))
+        let identity = self.identity.clone();
+        let hits =
+            self.runtime
+                .spawn(async move {
+                    way2go_core::scan::scan(&identity, vec![addr], PROBE_TIMEOUT, 1).await
+                })
+                .await
+                .unwrap_or_default();
+        match hits.into_iter().next() {
+            Some(hit) if hit.fingerprint == self.identity.fingerprint() => {
+                Err(anyhow!("{addr} is this device"))
+            }
+            Some(hit) => Ok(nearby_from_hit(hit)),
+            None => Err(anyhow!("no Way2Go device answered at {addr}")),
+        }
     }
 
     async fn probe_all(&self, targets: Vec<SocketAddr>, concurrency: usize) -> Vec<NearbyDevice> {
@@ -232,14 +272,14 @@ impl Node {
             })
             .await
             .unwrap_or_default();
+        let own = self.identity.fingerprint();
+        let mut seen = std::collections::HashSet::new();
         hits.into_iter()
-            .map(|hit| NearbyDevice {
-                fingerprint: hit.fingerprint.to_hex(),
-                name: hit.info.device.name,
-                kind: hit.info.device.device_type.into(),
-                ip: hit.addr.ip().to_string(),
-                port: hit.addr.port(),
-            })
+            // This device can answer on another of its addresses, such as a virtual adapter.
+            .filter(|hit| hit.fingerprint != own)
+            // A device with two addresses on the scanned networks is listed once.
+            .filter(|hit| seen.insert(hit.fingerprint))
+            .map(nearby_from_hit)
             .collect()
     }
 
@@ -285,6 +325,10 @@ impl Node {
             .as_deref()
             .map(Fingerprint::from_hex)
             .transpose()?;
+        if expected == Some(self.identity.fingerprint()) {
+            emit(failed(SendFailure::OwnDevice, "that is this device"));
+            return Ok(());
+        }
         let cancel = CancellationToken::new();
         {
             let mut sends = lock(&self.sends);
@@ -295,7 +339,7 @@ impl Node {
         }
 
         let identity = self.identity.clone();
-        let mut options = SendOptions::new(self.device.clone());
+        let mut options = SendOptions::new(lock(&self.device).clone());
         options.pin = pin.filter(|p| !p.is_empty());
         let sends = self.sends.clone();
         self.runtime.spawn(async move {
@@ -380,6 +424,16 @@ async fn run_send(
         Ok(_) => SendUpdate::Done,
         Err(CoreError::Cancelled) => SendUpdate::Cancelled,
         Err(e) => failure(&e),
+    }
+}
+
+fn nearby_from_hit(hit: way2go_core::scan::ScanHit) -> NearbyDevice {
+    NearbyDevice {
+        fingerprint: hit.fingerprint.to_hex(),
+        name: hit.info.device.name,
+        kind: hit.info.device.device_type.into(),
+        ip: hit.addr.ip().to_string(),
+        port: hit.addr.port(),
     }
 }
 
@@ -748,10 +802,11 @@ mod tests {
         std::fs::write(dir.path().join("a.txt"), b"a").unwrap();
         let (sender, _) = node("Sender", dir.path()).await;
         let (receiver, _) = node("Receiver", &dir.path().join("in")).await;
-        // Expect the sender's own fingerprint at the receiver's address.
+        // Expect some other device's fingerprint at the receiver's address.
+        let someone_else = Identity::generate().unwrap().fingerprint().to_hex();
         let (_, mut updates) = send(
             &sender,
-            target(&receiver, Some(sender.fingerprint())),
+            target(&receiver, Some(someone_else)),
             vec![dir.path().join("a.txt").display().to_string()],
         );
         let all = finish(&mut updates).await;
@@ -826,6 +881,82 @@ mod tests {
         assert_eq!(found.kind, DeviceKind::Desktop);
         assert!(me.lookup("127.0.0.1:9").await.is_err());
         assert!(me.lookup("not an address").await.is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn this_device_is_never_a_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let (me, _) = node("Me", dir.path()).await;
+        let err = me
+            .lookup(&format!("127.0.0.1:{}", me.port()))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("this device"), "{err}");
+        let found = me
+            .probe_all(vec![SocketAddr::from((Ipv4Addr::LOCALHOST, me.port()))], 1)
+            .await;
+        assert!(found.is_empty(), "the scan listed this device: {found:?}");
+
+        std::fs::write(dir.path().join("a.txt"), b"x").unwrap();
+        let (_, mut updates) = send(
+            &me,
+            target(&me, Some(me.fingerprint())),
+            vec![dir.path().join("a.txt").display().to_string()],
+        );
+        let all = finish(&mut updates).await;
+        assert!(
+            matches!(
+                all.as_slice(),
+                [SendUpdate::Failed {
+                    reason: SendFailure::OwnDevice,
+                    ..
+                }]
+            ),
+            "{all:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn settings_apply_to_the_next_transfer() {
+        let out = tempfile::tempdir().unwrap();
+        let inbox = tempfile::tempdir().unwrap();
+        std::fs::write(out.path().join("a.txt"), b"moved").unwrap();
+        let (sender, _) = node("Sender", out.path()).await;
+        let (receiver, mut events) = node("Receiver", inbox.path()).await;
+        let new_dir = inbox.path().join("Chosen");
+        receiver
+            .update_settings(
+                "Renamed",
+                &new_dir.display().to_string(),
+                Some(String::new()),
+            )
+            .unwrap();
+        sender
+            .update_settings("Sender 2", &out.path().display().to_string(), None)
+            .unwrap();
+
+        let found = sender
+            .lookup(&format!("127.0.0.1:{}", receiver.port()))
+            .await
+            .unwrap();
+        assert_eq!(found.name, "Renamed");
+
+        let (_, mut updates) = send(
+            &sender,
+            target(&receiver, Some(receiver.fingerprint())),
+            vec![out.path().join("a.txt").display().to_string()],
+        );
+        let offer = next_offer(&mut events).await;
+        let NodeEvent::IncomingOffer { sender_name, .. } = &offer else {
+            unreachable!()
+        };
+        assert_eq!(sender_name, "Sender 2");
+        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(matches!(
+            finish(&mut updates).await.last(),
+            Some(SendUpdate::Done)
+        ));
+        assert_eq!(std::fs::read(new_dir.join("a.txt")).unwrap(), b"moved");
     }
 
     #[test]

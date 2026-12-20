@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One-colour Way2Go W mark for themed icons (Android 13+): 108dp canvas, mark inside the 66dp safe zone.
+     Source: docs/brand/android-monochrome.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="324"
+    android:viewportHeight="324">
+    <group
+        android:scaleX="0.6875"
+        android:scaleY="0.6875"
+        android:translateX="30"
+        android:translateY="30">
+        <path
+            android:pathData="M75,112.5L133.5,273L192,160.5L250.5,273L309,112.5"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="43.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M48,112.5a27,27 0,1 0,54 0a27,27 0,1 0,-54 0z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M282,112.5a27,27 0,1 0,54 0a27,27 0,1 0,-54 0z" />
+    </group>
+</vector>

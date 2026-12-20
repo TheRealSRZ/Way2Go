@@ -36,6 +36,17 @@ impl Way2GoNode {
         self.inner.port()
     }
 
+    /// Applies new settings: the name others see, the folder received files go in, and the
+    /// PIN senders must know (empty for none). Takes effect for the next transfer.
+    pub fn update_settings(
+        &self,
+        device_name: String,
+        save_dir: String,
+        pin: Option<String>,
+    ) -> anyhow::Result<()> {
+        self.inner.update_settings(&device_name, &save_dir, pin)
+    }
+
     /// Streams nearby-device and incoming-transfer events. Call once, right after `start`.
     pub fn events(&self, sink: StreamSink<NodeEvent>) {
         self.inner.listen(Arc::new(move |event| {

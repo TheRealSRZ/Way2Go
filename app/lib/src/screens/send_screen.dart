@@ -233,6 +233,8 @@ String failureText(OutgoingTransfer t) {
           'the same Wi-Fi or hotspot and that Way2Go is open on $name. On Windows, '
           'allow Way2Go through the firewall for private networks.',
     SendFailure.fileError => 'A file could not be read on this device.',
+    SendFailure.ownDevice =>
+      'That is this device. Pick another device to send to.',
     SendFailure.other || null => 'Something went wrong.',
   };
 }

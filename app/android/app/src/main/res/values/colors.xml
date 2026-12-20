@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Way2Go brand: deep teal, mint accent, neutral and ink. -->
+    <color name="ic_launcher_background">#0B4F4A</color>
+    <color name="splash_background">#F3F7F5</color>
+</resources>
