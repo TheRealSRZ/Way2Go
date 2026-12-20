@@ -78,11 +78,24 @@ function init(container: HTMLElement) {
 
   scheme.addEventListener('change', paintFlat);
 
-  // Load after the page has settled, so the 3D work never delays the text.
+  // Load after the page has settled, so the 3D work never delays the text, and only once
+  // the phone is near the screen (on phones it sits below the headline).
   const idle = (cb: () => void) =>
     'requestIdleCallback' in window ? window.requestIdleCallback(cb, { timeout: 1500 }) : setTimeout(cb, 300);
-  if (document.readyState === 'complete') idle(start);
-  else window.addEventListener('load', () => idle(start), { once: true });
+  const whenNear = () => {
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          idle(start);
+        }
+      },
+      { rootMargin: '300px 0px' },
+    );
+    io.observe(container);
+  };
+  if (document.readyState === 'complete') whenNear();
+  else window.addEventListener('load', whenNear, { once: true });
 }
 
 function hasWebGL2(): boolean {

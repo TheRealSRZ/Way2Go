@@ -23,7 +23,7 @@
   --highlight: #12a383;
   --glow: rgba(18, 163, 131, 0.22);
   --glow-strong: rgba(18, 163, 131, 0.35);
-  --header-bg: rgba(243, 247, 245, 0.82);
+  --header-bg: rgba(243, 247, 245, 0.92);
   --gradient-a: #0b4f4a;
   --gradient-b: #12a383;
   --radius: 8px;
@@ -48,7 +48,7 @@
     --highlight: #7cf2c9;
     --glow: rgba(124, 242, 201, 0.14);
     --glow-strong: rgba(124, 242, 201, 0.32);
-    --header-bg: rgba(10, 31, 30, 0.78);
+    --header-bg: rgba(10, 31, 30, 0.92);
     --gradient-a: #7cf2c9;
     --gradient-b: #b5e8d8;
   }
@@ -767,6 +767,15 @@ ol.steps li:hover {
   nav {
     gap: 4px 16px;
     font-size: 0.9375rem;
+  }
+
+  /* The header wraps to two rows here: let it scroll away instead of covering the page. */
+  .site-header {
+    position: static;
+  }
+
+  html {
+    scroll-padding-top: 16px;
   }
 }
 
