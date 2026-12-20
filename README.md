@@ -4,8 +4,9 @@ Free, open-source file transfer between **Windows 11** and **Android** over the 
 phone hotspot your devices already share. No internet, no account, no cloud, and every transfer is
 protected with **post-quantum encryption**.
 
-> **Status:** early development (Phase 0). The secure channel works and is tested; discovery and
-> the transfer screens are next. See the [roadmap](#roadmap).
+> **Status:** early development (Phase 1). Discovery and encrypted transfers work in the Rust core
+> and can be tried between two PCs with `way2go-cli`; the app screens are next. See the
+> [roadmap](#roadmap).
 
 ## Why Way2Go
 
@@ -20,6 +21,7 @@ protected with **post-quantum encryption**.
 | Path | What it is |
 | --- | --- |
 | [`core/`](core) | `way2go_core` Rust crate: crypto, secure channel, discovery and transfers |
+| [`cli/`](cli) | `way2go-cli`, a command-line Way2Go for testing between PCs |
 | [`app/`](app) | Flutter app for Android and Windows; `app/rust` bridges to the core |
 | [`website/`](website) | Astro website (downloads, docs, privacy) |
 | [`docs/`](docs) | Protocol and crypto design |
@@ -48,6 +50,30 @@ npm install
 npm run dev
 ```
 
+## Try it between two PCs
+
+Until the apps have screens, `way2go-cli` speaks the same protocol. Build it with
+`cargo build --release -p way2go_cli` (the binary is `target/release/way2go-cli`, or
+`way2go-cli.exe` on Windows), copy it to both PCs, and connect both to the same Wi-Fi or hotspot.
+
+```sh
+# PC A: wait for files (asks before accepting each transfer)
+way2go-cli receive --dir ./inbox
+
+# PC B: find PC A, then send it files or whole folders
+way2go-cli discover
+way2go-cli send "PC A" photo.jpg Holiday/
+# ...or by IP address, or with the way2go:// link PC A prints
+way2go-cli send 192.168.1.20 photo.jpg
+```
+
+Both screens show the same verification code; check that they match. On Windows, allow
+`way2go-cli` through the firewall on **Private** networks when asked. If `discover` finds nothing,
+the network probably blocks multicast: use `way2go-cli scan` or the IP address. Run
+`way2go-cli --help` for every option.
+
+## Regenerating bindings
+
 If you change anything in `app/rust/src/api`, regenerate the Dart bindings:
 
 ```sh
@@ -59,8 +85,8 @@ cd app && flutter_rust_bridge_codegen generate
 
 | Phase | Goal |
 | --- | --- |
-| 0. Foundation | Repo, CI, crypto core, app and website skeletons (this) |
-| 1. Transfer core | Discovery and encrypted transfers, tested PC to PC over localhost |
+| 0. Foundation | Repo, CI, crypto core, app and website skeletons (done) |
+| 1. Transfer core | Discovery and encrypted transfers, tested PC to PC (this) |
 | 2. Apps | Device list, send and receive screens, QR pairing, Android background transfers |
 | 3. Release v0.1 | Installer, portable .zip and APKs on GitHub Releases |
 | 4. Go live | Website on the custom domain, signed Windows builds, winget and F-Droid |

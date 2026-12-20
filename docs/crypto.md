@@ -93,10 +93,21 @@ one of two ways:
 
 ## Discovery
 
-UDP multicast hellos carry only the device name, device type, port, protocol version, suite and
-fingerprint, signed with Ed25519 to stop casual spoofing. ML-DSA signatures (3309 bytes) are left
-out of hellos to stay within one UDP datagram. Hellos are hints only: nothing is trusted until the
-secure channel above has completed.
+UDP multicast hellos carry only the device name, device type, port, protocol version, suite,
+fingerprint and Ed25519 public key, signed with that key under the domain `way2go/hello/v1` to
+stop casual spoofing. ML-DSA keys and signatures (1952 and 3309 bytes) are left out of hellos to
+stay within one UDP datagram, so a hello cannot prove its fingerprint. Hellos are hints only:
+nothing is trusted until the secure channel above has completed, and a device that lies about its
+fingerprint simply fails channel binding.
+
+## Transfers
+
+- Uploads need both a per-file token (128 random bits) and a connection whose channel binding
+  proved the same fingerprint as the offer, so a stolen token is useless to another device.
+- Tokens and the PIN are compared in constant time. Five wrong PINs from one address lock offers
+  from it out for 60 seconds.
+- File names from the network are validated against Windows and Unix rules and rejected, never
+  rewritten, so no name can reach outside the save folder.
 
 ## File integrity
 

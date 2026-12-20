@@ -122,6 +122,13 @@ impl PublicIdentity {
     }
 }
 
+/// Verifies a signature made by [`Identity::sign_ed25519`].
+pub fn verify_ed25519(public: &[u8; 32], domain: &str, msg: &[u8], sig: &[u8]) -> Result<()> {
+    UnparsedPublicKey::new(&ED25519, public)
+        .verify(&frame(domain, msg), sig)
+        .map_err(|_| Error::BadSignature)
+}
+
 /// A device's long-term secret identity.
 pub struct Identity {
     ed25519: Ed25519KeyPair,
@@ -169,6 +176,28 @@ impl Identity {
         let n = self.ml_dsa_65.sign(&framed, &mut ml_dsa_65)?;
         ml_dsa_65.truncate(n);
         Ok(HybridSignature { ed25519, ml_dsa_65 })
+    }
+
+    /// Signs `msg` with the Ed25519 key only, for messages that must fit in one UDP datagram
+    /// (discovery hellos). Never use this where the hybrid [`Identity::sign`] fits.
+    #[must_use]
+    pub fn sign_ed25519(&self, domain: &str, msg: &[u8]) -> [u8; 64] {
+        let mut out = [0u8; 64];
+        out.copy_from_slice(self.ed25519.sign(&frame(domain, msg)).as_ref());
+        out
+    }
+
+    /// The raw 32-byte Ed25519 public key.
+    ///
+    /// # Panics
+    /// Never: Ed25519 public keys are always 32 bytes.
+    #[must_use]
+    pub fn ed25519_public(&self) -> [u8; 32] {
+        self.ed25519
+            .public_key()
+            .as_ref()
+            .try_into()
+            .expect("Ed25519 public keys are 32 bytes")
     }
 
     /// Serializes the secret keys for storage: Ed25519 as PKCS #8 and ML-DSA-65 as its 32-byte
@@ -311,6 +340,16 @@ mod tests {
         let fp = Identity::generate().unwrap().fingerprint();
         assert_eq!(Fingerprint::from_hex(&fp.to_hex()).unwrap(), fp);
         assert!(Fingerprint::from_hex("abcd").is_err());
+    }
+
+    #[test]
+    fn ed25519_only_signature_round_trip() {
+        let id = Identity::generate().unwrap();
+        let sig = id.sign_ed25519("way2go/test", b"hello");
+        let public = id.ed25519_public();
+        assert_eq!(public.as_slice(), id.public().ed25519.as_slice());
+        verify_ed25519(&public, "way2go/test", b"hello", &sig).unwrap();
+        assert!(verify_ed25519(&public, "way2go/other", b"hello", &sig).is_err());
     }
 
     #[test]

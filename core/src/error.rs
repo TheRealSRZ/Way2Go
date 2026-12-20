@@ -24,6 +24,33 @@ pub enum Error {
     /// A framed message was larger than the protocol allows.
     #[error("message too large")]
     MessageTooLarge,
+    /// The receiver declined the transfer, or did not answer in time.
+    #[error("the receiver declined the transfer")]
+    Declined,
+    /// The receiver requires a PIN and none, or a wrong one, was given.
+    #[error("the receiver needs the correct PIN")]
+    PinRequired,
+    /// Too many wrong PINs; the receiver is refusing offers for a while.
+    #[error("too many wrong PINs, try again later")]
+    RateLimited,
+    /// The receiver is already busy with another transfer.
+    #[error("the receiver is busy with another transfer")]
+    Busy,
+    /// The transfer was cancelled by this device or the peer.
+    #[error("the transfer was cancelled")]
+    Cancelled,
+    /// A received file did not match the hash the sender reported.
+    #[error("file was corrupted in transit")]
+    HashMismatch,
+    /// A file name or folder path in an offer is unsafe or invalid.
+    #[error("unsafe or invalid file path: {0}")]
+    InvalidPath(String),
+    /// The peer broke the protocol (unexpected status, malformed message, ...).
+    #[error("protocol error: {0}")]
+    Protocol(String),
+    /// The peer did not answer in time.
+    #[error("timed out")]
+    Timeout,
     /// Socket or file I/O failed.
     #[error(transparent)]
     Io(#[from] std::io::Error),
@@ -33,6 +60,9 @@ pub enum Error {
     /// A protocol message was not valid JSON.
     #[error(transparent)]
     Json(#[from] serde_json::Error),
+    /// The HTTP layer failed.
+    #[error(transparent)]
+    Http(#[from] hyper::Error),
     /// The per-session TLS certificate could not be made.
     #[error(transparent)]
     Cert(#[from] rcgen::Error),
@@ -47,6 +77,12 @@ impl From<aws_lc_rs::error::Unspecified> for Error {
 impl From<aws_lc_rs::error::KeyRejected> for Error {
     fn from(_: aws_lc_rs::error::KeyRejected) -> Self {
         Self::BadKey
+    }
+}
+
+impl From<tokio::time::error::Elapsed> for Error {
+    fn from(_: tokio::time::error::Elapsed) -> Self {
+        Self::Timeout
     }
 }
 
