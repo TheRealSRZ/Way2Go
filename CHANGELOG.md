@@ -4,6 +4,16 @@ All notable changes are documented here. This file is updated from Conventional 
 
 ## Unreleased
 
+- New look: the W-path logo and the deep teal and mint palette in the app, its Android and
+  Windows icons (with an Android 13 themed icon) and the website.
+- Settings page on Windows and Android: device name, where received files go, an optional
+  receive PIN, light or dark theme, and transfer history on or off.
+- History page: files and folders sent and received, the other device's name, and whether each
+  transfer finished. Only a short summary is kept, on the device, and it can be cleared.
+- A device never lists itself and refuses its own address or pairing code.
+- PCs with VirtualBox, Hyper-V, VMware, WSL or Docker adapters show their Wi-Fi address in
+  pairing codes, and the network scan skips those adapters.
+
 - Discovery: signed UDP hellos over multicast (224.0.0.168:52020) with unicast replies, direct
   probes for typed IP addresses, a subnet scan and `way2go://` pairing links for QR codes.
 - Encrypted transfers over the post-quantum channel: accept or decline prompt, parallel uploads,
