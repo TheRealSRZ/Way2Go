@@ -4,17 +4,77 @@ Free, open-source file transfer between **Windows 11** and **Android** over the 
 phone hotspot your devices already share. No internet, no account, no cloud, and every transfer is
 protected with **post-quantum encryption**.
 
-> **Status:** early development (Phase 1). Discovery and encrypted transfers work in the Rust core
-> and can be tried between two PCs with `way2go-cli`; the app screens are next. See the
-> [roadmap](#roadmap).
+Website: [way2go.fyi](https://way2go.fyi)
 
-## Why Way2Go
+> **Status:** version 0.1 is out. It is an early release, so please
+> [report problems](https://github.com/TheRealSRZ/Way2Go/issues). See the [roadmap](#roadmap) for
+> what comes next.
 
-- **Works offline:** a phone hotspot with no mobile data is enough.
-- **Fast:** files go straight from device to device at local network speed.
+## Download
+
+Get the latest build from [GitHub Releases](https://github.com/TheRealSRZ/Way2Go/releases/latest):
+
+| File | For |
+| --- | --- |
+| `Way2Go-Setup-x64.exe` | Windows 11 installer (Start menu entry, optional firewall rule) |
+| `Way2Go-windows-x64-portable.zip` | Windows without installing: unzip and run `way2go.exe` |
+| `Way2Go-android-universal.apk` | Any Android phone |
+| `Way2Go-android-arm64.apk` | Smaller download for modern 64-bit phones |
+
+Each release lists SHA-256 checksums in `SHA256SUMS.txt` and carries GitHub build provenance, so
+you can check that a file was built from this repository. Windows files are not code signed yet:
+signing through the SignPath Foundation is prepared and switches on once the project is accepted
+(see the [code signing policy](https://way2go.fyi/code-signing-policy)).
+
+## How to use it
+
+1. Put both devices on the same Wi-Fi, or connect one to the other's hotspot.
+2. Open Way2Go on both. Nearby devices appear on their own.
+3. Pick files or folders and a device. The receiver sees who is sending and what, and taps
+   **Accept** or **Decline**.
+4. Both screens show the same verification code: check that they match.
+
+If a device does not show up, scan its pairing QR code, enter its IP address, or let Way2Go scan
+the network. On Windows, allow Way2Go on **Private** networks (the installer offers to add that
+firewall rule).
+
+## Features
+
+- **Works without internet:** Way2Go only talks to devices on your own network, so Wi-Fi without
+  an internet connection or a phone hotspot with mobile data turned off is enough. See
+  [Offline and hotspots](#offline-and-hotspots) for the details.
+- **Fast:** files go straight from device to device at local network speed, several at once, with
+  no size limit.
 - **Private:** nothing leaves your network, and nothing is saved until the receiver taps Accept.
+  Each file is checked with SHA-256 before it is saved, and existing files are never overwritten.
 - **Future-proof security:** TLS 1.3 with the hybrid X25519 + ML-KEM-768 key exchange, and device
   identities signed with both Ed25519 and ML-DSA-65. Details in [docs/crypto.md](docs/crypto.md).
+- **Finds devices on its own:** signed discovery over multicast, with QR pairing codes, typed IP
+  addresses and a network scan for networks that block multicast. A device never lists itself, and
+  VirtualBox, Hyper-V, VMware, WSL and Docker adapters are skipped.
+- **Settings:** device name, where received files go, an optional receive PIN, light or dark theme,
+  and transfer history on or off.
+- **History:** a short summary of what was sent and received, kept only on the device, which you
+  can clear.
+
+## Offline and hotspots
+
+Way2Go never contacts the internet: discovery, pairing and transfers all stay on the local
+network, and there is no server, relay or update check. A phone hotspot is a small local network
+of its own, so it works with mobile data off, either between the phone running the hotspot and a
+device connected to it, or between two devices connected to the same hotspot.
+
+A few things to know:
+
+- **Windows marks new networks as Public.** The firewall rule only allows Way2Go on Private
+  networks, so the first time a PC joins a phone hotspot, set that network to Private in
+  **Settings > Network & internet > Wi-Fi > (the hotspot) > Network profile type**. Otherwise the
+  PC can send but cannot receive, and may not find the phone.
+- **Some hotspots and guest Wi-Fi networks keep devices apart** ("client isolation"). Two devices
+  connected to such a network cannot reach each other; the phone running the hotspot can still
+  reach each of them.
+- **A phone may need mobile data to turn its hotspot on** if its carrier checks tethering first.
+  Most phones do not.
 
 ## Repository layout
 
@@ -23,8 +83,9 @@ protected with **post-quantum encryption**.
 | [`core/`](core) | `way2go_core` Rust crate: crypto, secure channel, discovery and transfers |
 | [`cli/`](cli) | `way2go-cli`, a command-line Way2Go for testing between PCs |
 | [`app/`](app) | Flutter app for Android and Windows; `app/rust` bridges to the core |
-| [`website/`](website) | Astro website (downloads, docs, privacy) |
-| [`docs/`](docs) | Protocol and crypto design |
+| [`website/`](website) | Astro website for [way2go.fyi](https://way2go.fyi), deployed to Cloudflare Workers |
+| [`docs/`](docs) | Protocol, crypto and code signing docs, and the brand artwork |
+| [`tool/`](tool) | Helper scripts, such as rendering the brand icons |
 
 ## Building from source
 
@@ -50,10 +111,10 @@ npm install
 npm run dev
 ```
 
-## Try it between two PCs
+## Command-line version
 
-Until the apps have screens, `way2go-cli` speaks the same protocol. Build it with
-`cargo build --release -p way2go_cli` (the binary is `target/release/way2go-cli`, or
+`way2go-cli` speaks the same protocol as the app, which is handy for testing between PCs. Build
+it with `cargo build --release -p way2go_cli` (the binary is `target/release/way2go-cli`, or
 `way2go-cli.exe` on Windows), copy it to both PCs, and connect both to the same Wi-Fi or hotspot.
 
 ```sh
@@ -86,10 +147,11 @@ cd app && flutter_rust_bridge_codegen generate
 | Phase | Goal |
 | --- | --- |
 | 0. Foundation | Repo, CI, crypto core, app and website skeletons (done) |
-| 1. Transfer core | Discovery and encrypted transfers, tested PC to PC (this) |
-| 2. Apps | Device list, send and receive screens, QR pairing, Android background transfers |
-| 3. Release v0.1 | Installer, portable .zip and APKs on GitHub Releases |
-| 4. Go live | Website on the custom domain, signed Windows builds, winget and F-Droid |
+| 1. Transfer core | Discovery and encrypted transfers, tested PC to PC (done) |
+| 2. Apps | Device list, send and receive screens, QR pairing (done) |
+| 3. Release v0.1 | New look, settings, history, installer, portable .zip and APKs on GitHub Releases (done) |
+| 4. Go live | Website live on way2go.fyi (done); signed Windows builds, winget and F-Droid (next) |
+| 5. v0.2 | Android share menu and background transfers, Windows drag and drop |
 
 ## Contributing
 
