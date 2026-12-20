@@ -243,7 +243,7 @@ async fn declined_offer_writes_nothing() {
     let (result, _) = send(identity, addr, None, files, options).await;
     assert!(matches!(result, Err(Error::Declined)), "{result:?}");
     let (rx, _) = timeout(WAIT, handle).await.unwrap().unwrap();
-    assert!(tree(rx.dir.path()).is_empty());
+    assert_eq!(tree(rx.dir.path()), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -372,7 +372,7 @@ async fn hash_mismatch_discards_the_file() {
 
     let (rx, log) = timeout(WAIT, handle).await.unwrap().unwrap();
     assert!(log.iter().any(|l| l.starts_with("FileFailed")), "{log:#?}");
-    assert!(tree(rx.dir.path()).is_empty(), "{:?}", tree(rx.dir.path()));
+    assert_eq!(tree(rx.dir.path()), Vec::<String>::new());
 }
 
 #[tokio::test]

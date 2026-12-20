@@ -114,7 +114,7 @@ async fn silent_devices_are_reported_lost() {
     .await
     .unwrap();
     assert_eq!(lost, a_fp);
-    assert!(b.peers().is_empty());
+    assert_eq!(b.peers(), Vec::new());
 }
 
 #[tokio::test]
@@ -131,5 +131,5 @@ async fn looking_only_devices_get_answers_but_are_not_listed() {
         receiver.local_port(),
     )));
     wait_for(&mut looker_events, receiver_fp).await;
-    assert!(receiver.peers().is_empty());
+    assert_eq!(receiver.peers(), Vec::new());
 }
