@@ -4,6 +4,10 @@ All notable changes are documented here. This file is updated from Conventional 
 
 ## Unreleased
 
+## 0.1.0
+
+First public release.
+
 - New look: the W-path logo and the deep teal and mint palette in the app, its Android and
   Windows icons (with an Android 13 themed icon) and the website.
 - Settings page on Windows and Android: device name, where received files go, an optional
