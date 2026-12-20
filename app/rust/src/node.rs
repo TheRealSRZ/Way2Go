@@ -427,7 +427,9 @@ fn is_network_error(e: &std::io::Error) -> bool {
 
 fn discovery_event(event: DiscoveryEvent) -> NodeEvent {
     match event {
-        DiscoveryEvent::Found(peer) => NodeEvent::DeviceFound(NearbyDevice::from(&peer)),
+        DiscoveryEvent::Found(peer) => NodeEvent::DeviceFound {
+            device: NearbyDevice::from(&peer),
+        },
         DiscoveryEvent::Lost(fingerprint) => NodeEvent::DeviceLost {
             fingerprint: fingerprint.to_hex(),
         },

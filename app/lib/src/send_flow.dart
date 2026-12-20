@@ -1,0 +1,75 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'rust/api/types.dart';
+import 'screens/send_screen.dart';
+import 'state/outgoing.dart';
+
+/// Asks the user what to send. Returns file or folder paths, or null if they cancelled.
+typedef PathPicker = Future<List<String>?> Function(BuildContext context);
+
+/// The picker the app uses. Tests override it.
+final pathPickerProvider = Provider<PathPicker>((ref) => pickPaths);
+
+/// Files on Android; files or a folder on Windows.
+Future<List<String>?> pickPaths(BuildContext context) async {
+  var folder = false;
+  if (Platform.isWindows) {
+    final choice = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.insert_drive_file_outlined),
+              title: const Text('Choose files'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder_outlined),
+              title: const Text('Choose a folder'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null) return null;
+    folder = choice;
+  }
+  if (folder) {
+    final uri = await FilePicker.pickDirectory(
+      dialogTitle: 'Choose a folder to send',
+    );
+    return uri == null || uri.scheme != 'file' ? null : [uri.toFilePath()];
+  }
+  final files = await FilePicker.pickFiles(dialogTitle: 'Choose files to send');
+  final paths = [
+    for (final f in files)
+      if (f.path != null) f.path!,
+  ];
+  return paths.isEmpty ? null : paths;
+}
+
+/// Picks files, starts sending them to `device` and opens the progress screen.
+Future<void> sendTo(
+  BuildContext context,
+  WidgetRef ref,
+  NearbyDevice device, {
+  bool replace = false,
+}) async {
+  final paths = await ref.read(pathPickerProvider)(context);
+  if (paths == null || !context.mounted) return;
+  ref.read(outgoingProvider.notifier).start(device, paths);
+  final route = MaterialPageRoute<void>(builder: (_) => const SendScreen());
+  if (replace) {
+    await Navigator.of(context).pushReplacement(route);
+  } else {
+    await Navigator.of(context).push(route);
+  }
+}

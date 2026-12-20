@@ -1,0 +1,349 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../format.dart';
+import '../rust/api/types.dart';
+import '../send_flow.dart';
+import '../state/incoming.dart';
+import '../state/nearby.dart';
+import '../state/outgoing.dart';
+import '../state/providers.dart';
+import '../widgets/common.dart';
+import 'pairing_screen.dart';
+import 'receive_screen.dart';
+import 'send_screen.dart';
+
+/// First screen: nearby devices to send to, and this device's details.
+class HomeScreen extends ConsumerWidget {
+  const HomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final nearby = ref.watch(nearbyProvider);
+    final devices = nearby.devices;
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Way2Go'),
+        actions: [
+          IconButton(
+            tooltip: 'Pair with a QR code',
+            icon: const Icon(Icons.qr_code_2),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const PairingScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Scan the network',
+            icon: const Icon(Icons.refresh),
+            onPressed: nearby.scanning
+                ? null
+                : () => ref.read(nearbyProvider.notifier).scan(),
+          ),
+        ],
+        bottom: nearby.scanning
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(4),
+                child: LinearProgressIndicator(),
+              )
+            : null,
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => ref.read(nearbyProvider.notifier).scan(),
+        child: Readable(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const _ActiveTransfers(),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Send to', style: theme.textTheme.titleMedium),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.dialpad),
+                    label: const Text('Enter IP address'),
+                    onPressed: () => _enterAddress(context, ref),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (devices.isEmpty)
+                _NoDevices(scanning: nearby.scanning)
+              else
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (final device in devices)
+                        ListTile(
+                          leading: Icon(deviceIcon(device.kind)),
+                          title: Text(device.name),
+                          subtitle: Text(
+                            '${device.ip} · ${shortFingerprint(device.fingerprint)}',
+                          ),
+                          trailing: const Icon(Icons.send_outlined),
+                          onTap: () => sendTo(context, ref, device),
+                        ),
+                    ],
+                  ),
+                ),
+              for (final entry in nearby.incompatible.entries)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    '${entry.value.isEmpty ? entry.key : entry.value} uses another '
+                    'version of Way2Go. Update both apps to send between them.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              const SizedBox(height: 24),
+              const _ThisDeviceCard(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _enterAddress(BuildContext context, WidgetRef ref) async {
+  final device = await showDialog<NearbyDevice>(
+    context: context,
+    builder: (_) => const EnterAddressDialog(),
+  );
+  if (device != null && context.mounted) {
+    await sendTo(context, ref, device);
+  }
+}
+
+class _NoDevices extends ConsumerWidget {
+  const _NoDevices({required this.scanning});
+
+  final bool scanning;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            Icon(Icons.wifi_find, size: 40, color: theme.colorScheme.outline),
+            const SizedBox(height: 12),
+            Text(
+              scanning ? 'Looking for devices…' : 'No devices found yet',
+              style: theme.textTheme.titleSmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Open Way2Go on another device on the same Wi-Fi or hotspot. '
+              'If it does not appear, pair with a QR code or enter its IP address.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.qr_code_scanner),
+              label: const Text('Pair with a QR code'),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const PairingScreen()),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Banners for transfers running behind other screens.
+class _ActiveTransfers extends ConsumerWidget {
+  const _ActiveTransfers();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final incoming = ref.watch(incomingProvider);
+    final outgoing = ref.watch(outgoingProvider);
+    final banners = <Widget>[
+      if (incoming != null &&
+          (incoming.status == IncomingStatus.asking ||
+              incoming.status == IncomingStatus.receiving))
+        _Banner(
+          icon: Icons.download,
+          text: incoming.status == IncomingStatus.asking
+              ? '${incoming.senderName} wants to send you files'
+              : 'Receiving from ${incoming.senderName} · '
+                    '${(incoming.fraction * 100).round()}%',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const ReceiveScreen()),
+          ),
+        ),
+      if (outgoing != null && !outgoing.isOver)
+        _Banner(
+          icon: Icons.upload,
+          text:
+              'Sending to ${outgoing.device.name} · '
+              '${(outgoing.fraction * 100).round()}%',
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => const SendScreen())),
+        ),
+    ];
+    return Column(children: banners);
+  }
+}
+
+class _Banner extends StatelessWidget {
+  const _Banner({required this.icon, required this.text, required this.onTap});
+
+  final IconData icon;
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Card.filled(
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        leading: Icon(icon),
+        title: Text(text),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      ),
+    ),
+  );
+}
+
+class _ThisDeviceCard extends ConsumerWidget {
+  const _ThisDeviceCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final device = ref.watch(thisDeviceProvider);
+    final summary = ref.watch(cryptoSummaryProvider);
+    final saveDir = ref.watch(saveDirProvider);
+    final theme = Theme.of(context);
+    return Card.outlined(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('This device', style: theme.textTheme.labelLarge),
+            const SizedBox(height: 4),
+            Text(device.name, style: theme.textTheme.titleLarge),
+            const SizedBox(height: 12),
+            Text('Fingerprint', style: theme.textTheme.labelMedium),
+            SelectableText(
+              groupFingerprint(device.fingerprint),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontFamily: 'monospace',
+              ),
+            ),
+            if (saveDir.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text('Received files go to', style: theme.textTheme.labelMedium),
+              SelectableText(saveDir, style: theme.textTheme.bodyMedium),
+            ],
+            if (summary.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(
+                    Icons.lock_outline,
+                    size: 18,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(summary, style: theme.textTheme.bodySmall),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks for an IP address and looks the device up. Pops with the device found.
+class EnterAddressDialog extends ConsumerStatefulWidget {
+  const EnterAddressDialog({super.key});
+
+  @override
+  ConsumerState<EnterAddressDialog> createState() => _EnterAddressDialogState();
+}
+
+class _EnterAddressDialogState extends ConsumerState<EnterAddressDialog> {
+  final _controller = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _connect() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty) {
+      setState(() => _error = 'Enter an address such as 192.168.1.20');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final device = await ref.read(nearbyProvider.notifier).lookup(text);
+      if (mounted) Navigator.of(context).pop(device);
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error =
+              'No Way2Go device answered at $text. Check the address, and that '
+              'Way2Go is open there.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Enter IP address'),
+    content: TextField(
+      controller: _controller,
+      autofocus: true,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      enabled: !_busy,
+      onChanged: (_) {
+        if (_error != null) setState(() => _error = null);
+      },
+      onSubmitted: (_) => _connect(),
+      decoration: InputDecoration(
+        labelText: 'IP address',
+        hintText: '192.168.1.20',
+        helperText: 'Shown on the other device under Pair with a QR code',
+        errorText: _error,
+        errorMaxLines: 3,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: _busy ? null : _connect,
+        child: Text(_busy ? 'Connecting…' : 'Connect'),
+      ),
+    ],
+  );
+}

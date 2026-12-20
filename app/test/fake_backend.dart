@@ -1,0 +1,96 @@
+import 'dart:async';
+
+import 'package:way2go/src/backend.dart';
+import 'package:way2go/src/rust/api/types.dart';
+
+/// A [Way2GoBackend] the tests drive by hand.
+class FakeBackend implements Way2GoBackend {
+  final _events = StreamController<NodeEvent>.broadcast();
+  final sends = <int, StreamController<SendUpdate>>{};
+  final sendCalls =
+      <({int id, SendTarget target, List<String> paths, String? pin})>[];
+  final responses = <(String, bool)>[];
+  final cancelledSends = <int>[];
+  final cancelledIncoming = <String>[];
+  List<NearbyDevice> scanResult = [];
+  int scans = 0;
+  Map<String, NearbyDevice> lookups = {};
+  List<PairingLink> links = [];
+  bool offerStillWaiting = true;
+
+  @override
+  String get fingerprint => 'ff' * 32;
+
+  @override
+  Stream<NodeEvent> get events => _events.stream;
+
+  void emit(NodeEvent event) => _events.add(event);
+
+  void update(int id, SendUpdate update) => sends[id]!.add(update);
+
+  @override
+  List<NearbyDevice> nearby() => const [];
+
+  @override
+  void refresh() {}
+
+  @override
+  List<PairingLink> pairingLinks() => links;
+
+  @override
+  Future<List<NearbyDevice>> scan() async {
+    scans++;
+    return scanResult;
+  }
+
+  @override
+  Future<NearbyDevice> lookup(String address) async {
+    final found = lookups[address];
+    if (found == null) throw Exception('no device at $address');
+    return found;
+  }
+
+  @override
+  bool respondToOffer(String session, {required bool accept}) {
+    responses.add((session, accept));
+    return offerStillWaiting;
+  }
+
+  @override
+  bool cancelIncoming(String session) {
+    cancelledIncoming.add(session);
+    return true;
+  }
+
+  @override
+  Stream<SendUpdate> send(
+    int id,
+    SendTarget target,
+    List<String> paths, {
+    String? pin,
+  }) {
+    sendCalls.add((id: id, target: target, paths: paths, pin: pin));
+    final controller = StreamController<SendUpdate>();
+    sends[id] = controller;
+    return controller.stream;
+  }
+
+  @override
+  bool cancelSend(int id) {
+    cancelledSends.add(id);
+    sends[id]?.add(const SendUpdate.cancelled());
+    return true;
+  }
+
+  @override
+  SendTarget parsePairingLink(String link) {
+    final match = RegExp(r'^way2go://([\d.]+):(\d+)/([0-9a-f]{64})$')
+        .firstMatch(link);
+    if (match == null) throw Exception('not a link');
+    return SendTarget(
+      ip: match[1]!,
+      port: int.parse(match[2]!),
+      fingerprint: match[3],
+    );
+  }
+}

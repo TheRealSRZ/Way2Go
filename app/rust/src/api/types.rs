@@ -108,7 +108,10 @@ impl From<&FileOffer> for TransferFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NodeEvent {
     /// A device appeared, or its name, kind or address changed.
-    DeviceFound(NearbyDevice),
+    DeviceFound {
+        /// The device.
+        device: NearbyDevice,
+    },
     /// A device has gone quiet.
     DeviceLost {
         /// Its fingerprint.

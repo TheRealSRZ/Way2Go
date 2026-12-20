@@ -1114,8 +1114,8 @@ impl SseDecode for crate::api::types::NodeEvent {
         let mut tag_ = <i32>::sse_decode(deserializer);
         match tag_ {
             0 => {
-                let mut var_field0 = <crate::api::types::NearbyDevice>::sse_decode(deserializer);
-                return crate::api::types::NodeEvent::DeviceFound(var_field0);
+                let mut var_device = <crate::api::types::NearbyDevice>::sse_decode(deserializer);
+                return crate::api::types::NodeEvent::DeviceFound { device: var_device };
             }
             1 => {
                 let mut var_fingerprint = <String>::sse_decode(deserializer);
@@ -1534,8 +1534,8 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::NodeConfig>
 impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
-            crate::api::types::NodeEvent::DeviceFound(field0) => {
-                [0.into_dart(), field0.into_into_dart().into_dart()].into_dart()
+            crate::api::types::NodeEvent::DeviceFound { device } => {
+                [0.into_dart(), device.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::NodeEvent::DeviceLost { fingerprint } => {
                 [1.into_dart(), fingerprint.into_into_dart().into_dart()].into_dart()
@@ -1939,9 +1939,9 @@ impl SseEncode for crate::api::types::NodeEvent {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         match self {
-            crate::api::types::NodeEvent::DeviceFound(field0) => {
+            crate::api::types::NodeEvent::DeviceFound { device } => {
                 <i32>::sse_encode(0, serializer);
-                <crate::api::types::NearbyDevice>::sse_encode(field0, serializer);
+                <crate::api::types::NearbyDevice>::sse_encode(device, serializer);
             }
             crate::api::types::NodeEvent::DeviceLost { fingerprint } => {
                 <i32>::sse_encode(1, serializer);

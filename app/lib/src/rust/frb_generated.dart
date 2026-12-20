@@ -934,7 +934,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     switch (raw[0]) {
       case 0:
         return NodeEvent_DeviceFound(
-          dco_decode_box_autoadd_nearby_device(raw[1]),
+          device: dco_decode_box_autoadd_nearby_device(raw[1]),
         );
       case 1:
         return NodeEvent_DeviceLost(fingerprint: dco_decode_String(raw[1]));
@@ -1333,8 +1333,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var tag_ = sse_decode_i_32(deserializer);
     switch (tag_) {
       case 0:
-        var var_field0 = sse_decode_box_autoadd_nearby_device(deserializer);
-        return NodeEvent_DeviceFound(var_field0);
+        var var_device = sse_decode_box_autoadd_nearby_device(deserializer);
+        return NodeEvent_DeviceFound(device: var_device);
       case 1:
         var var_fingerprint = sse_decode_String(deserializer);
         return NodeEvent_DeviceLost(fingerprint: var_fingerprint);
@@ -1777,9 +1777,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_node_event(NodeEvent self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     switch (self) {
-      case NodeEvent_DeviceFound(field0: final field0):
+      case NodeEvent_DeviceFound(device: final device):
         sse_encode_i_32(0, serializer);
-        sse_encode_box_autoadd_nearby_device(field0, serializer);
+        sse_encode_box_autoadd_nearby_device(device, serializer);
       case NodeEvent_DeviceLost(fingerprint: final fingerprint):
         sse_encode_i_32(1, serializer);
         sse_encode_String(fingerprint, serializer);
