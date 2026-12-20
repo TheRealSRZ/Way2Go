@@ -5,6 +5,8 @@ import 'package:way2go/src/rust/api/types.dart';
 
 /// A [Way2GoBackend] the tests drive by hand.
 class FakeBackend implements Way2GoBackend {
+  FakeBackend({String? fingerprint}) : fingerprint = fingerprint ?? 'ff' * 32;
+
   final _events = StreamController<NodeEvent>.broadcast();
   final sends = <int, StreamController<SendUpdate>>{};
   final sendCalls =
@@ -17,9 +19,11 @@ class FakeBackend implements Way2GoBackend {
   Map<String, NearbyDevice> lookups = {};
   List<PairingLink> links = [];
   bool offerStillWaiting = true;
+  final settingsCalls = <({String deviceName, String saveDir, String pin})>[];
+  Object? settingsError;
 
   @override
-  String get fingerprint => 'ff' * 32;
+  final String fingerprint;
 
   @override
   Stream<NodeEvent> get events => _events.stream;
@@ -92,5 +96,15 @@ class FakeBackend implements Way2GoBackend {
       port: int.parse(match[2]!),
       fingerprint: match[3],
     );
+  }
+
+  @override
+  Future<void> updateSettings({
+    required String deviceName,
+    required String saveDir,
+    required String pin,
+  }) async {
+    if (settingsError != null) throw settingsError!;
+    settingsCalls.add((deviceName: deviceName, saveDir: saveDir, pin: pin));
   }
 }

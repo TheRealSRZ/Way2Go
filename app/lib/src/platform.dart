@@ -63,12 +63,13 @@ Future<String> defaultSaveDir() async {
 
   for (final base in candidates) {
     final dir = Directory('$base${Platform.pathSeparator}Way2Go');
-    if (await _writable(dir)) return dir.path;
+    if (await isWritableDir(dir)) return dir.path;
   }
   return candidates.last;
 }
 
-Future<bool> _writable(Directory dir) async {
+/// Whether Way2Go can create files in `dir`, creating it if needed.
+Future<bool> isWritableDir(Directory dir) async {
   try {
     await dir.create(recursive: true);
     final probe = File(

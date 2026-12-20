@@ -1,61 +1,8 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:way2go/main.dart';
-import 'package:way2go/src/identity_store.dart';
 import 'package:way2go/src/rust/api/types.dart';
-import 'package:way2go/src/screens/pairing_screen.dart';
-import 'package:way2go/src/send_flow.dart';
-import 'package:way2go/src/state/providers.dart';
 
-import 'fake_backend.dart';
-
-const myFingerprint =
-    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
-final phoneFingerprint = 'aa' * 32;
-
-NearbyDevice phone({String ip = '192.168.1.30'}) => NearbyDevice(
-  fingerprint: phoneFingerprint,
-  name: 'Pixel',
-  kind: DeviceKind.phone,
-  ip: ip,
-  port: 52020,
-);
-
-TransferFile file(String id, String name, int size) =>
-    TransferFile(id: id, name: name, size: BigInt.from(size));
-
-Future<FakeBackend> pumpApp(
-  WidgetTester tester, {
-  List<String>? pick = const ['/tmp/photo.jpg'],
-}) async {
-  final backend = FakeBackend();
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        backendProvider.overrideWithValue(backend),
-        thisDeviceProvider.overrideWithValue(
-          const DeviceInfo(name: 'Test PC', fingerprint: myFingerprint),
-        ),
-        saveDirProvider.overrideWithValue(r'C:\Users\me\Downloads\Way2Go'),
-        cryptoSummaryProvider.overrideWithValue('w2g-pq1: test'),
-        autoScanDelayProvider.overrideWithValue(null),
-        canScanProvider.overrideWithValue(false),
-        pathPickerProvider.overrideWithValue((_) async => pick),
-      ],
-      child: const Way2GoApp(),
-    ),
-  );
-  return backend;
-}
-
-/// Lets stream events arrive, widgets rebuild and route transitions finish. Not
-/// `pumpAndSettle`, because the send screen's progress bar never settles.
-Future<void> settle(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 500));
-  await tester.pump(const Duration(milliseconds: 500));
-}
+import 'helpers.dart';
 
 void main() {
   testWidgets('home shows this device and an empty list', (tester) async {

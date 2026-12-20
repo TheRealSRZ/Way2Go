@@ -166,9 +166,18 @@ class _ScanCodeState extends ConsumerState<_ScanCode> {
           'That is not a Way2Go code. Paste a link that starts with way2go://',
         );
       }
+      if (target.fingerprint == backend.fingerprint) {
+        throw const _PairingError(
+          'That is this device\'s own code. Scan the code on the other device.',
+        );
+      }
       final NearbyDevice device;
       try {
         device = await ref.read(nearbyProvider.notifier).lookup(text.trim());
+      } on OwnDeviceException {
+        throw const _PairingError(
+          'That address is this device. Scan the code on the other device.',
+        );
       } on Object {
         throw _PairingError(
           'No Way2Go device answered at ${target.ip}. Check that both devices '

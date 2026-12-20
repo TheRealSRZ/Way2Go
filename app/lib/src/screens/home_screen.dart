@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../brand.dart';
 import '../format.dart';
 import '../rust/api/types.dart';
 import '../send_flow.dart';
@@ -8,10 +9,13 @@ import '../state/incoming.dart';
 import '../state/nearby.dart';
 import '../state/outgoing.dart';
 import '../state/providers.dart';
+import '../state/settings.dart';
 import '../widgets/common.dart';
+import 'history_screen.dart';
 import 'pairing_screen.dart';
 import 'receive_screen.dart';
 import 'send_screen.dart';
+import 'settings_screen.dart';
 
 /// First screen: nearby devices to send to, and this device's details.
 class HomeScreen extends ConsumerWidget {
@@ -24,7 +28,7 @@ class HomeScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Way2Go'),
+        title: const Way2GoTitle(),
         actions: [
           IconButton(
             tooltip: 'Pair with a QR code',
@@ -39,6 +43,20 @@ class HomeScreen extends ConsumerWidget {
             onPressed: nearby.scanning
                 ? null
                 : () => ref.read(nearbyProvider.notifier).scan(),
+          ),
+          IconButton(
+            tooltip: 'History',
+            icon: const Icon(Icons.history),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const HistoryScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+            ),
           ),
         ],
         bottom: nearby.scanning
@@ -223,6 +241,7 @@ class _ThisDeviceCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final device = ref.watch(thisDeviceProvider);
+    final name = ref.watch(settingsProvider.select((s) => s.deviceName));
     final summary = ref.watch(cryptoSummaryProvider);
     final saveDir = ref.watch(saveDirProvider);
     final theme = Theme.of(context);
@@ -234,7 +253,7 @@ class _ThisDeviceCard extends ConsumerWidget {
           children: [
             Text('This device', style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
-            Text(device.name, style: theme.textTheme.titleLarge),
+            Text(name, style: theme.textTheme.titleLarge),
             const SizedBox(height: 12),
             Text('Fingerprint', style: theme.textTheme.labelMedium),
             SelectableText(
@@ -303,6 +322,15 @@ class _EnterAddressDialogState extends ConsumerState<EnterAddressDialog> {
     try {
       final device = await ref.read(nearbyProvider.notifier).lookup(text);
       if (mounted) Navigator.of(context).pop(device);
+    } on OwnDeviceException {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error =
+              'That is this device. Enter the address shown on the other '
+              'device, under Pair with a QR code.';
+        });
+      }
     } on Object {
       if (mounted) {
         setState(() {
