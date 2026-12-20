@@ -7,6 +7,11 @@ name: Release
 #
 # Run it by hand (Actions > Release > Run workflow) to build the files without a release.
 # Pull requests that change the release setup also build the files, without a release.
+#
+# Windows signing: once the SignPath Foundation has accepted Way2Go and the SIGNPATH_API_TOKEN
+# secret and SIGNPATH_ORGANIZATION_ID variable exist, tag builds send the Windows app and then the
+# installer to SignPath and wait for a maintainer to approve each request. Until then, and for
+# every build that isn't a tag, the files stay unsigned. See docs/code-signing.md.
 on:
   push:
     tags: ["v*"]
@@ -15,6 +20,7 @@ on:
       - .github/workflows/release.yml
       - .github/release/**
       - app/windows/installer/**
+      - app/rust/build.rs
       - app/android/app/build.gradle.kts
   workflow_dispatch:
 
@@ -35,13 +41,21 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.read.outputs.version }}
+      full_version: ${{ steps.read.outputs.full_version }}
+      numeric_version: ${{ steps.read.outputs.numeric_version }}
     steps:
       - uses: actions/checkout@v7
       - id: read
         name: Read pubspec version and compare it with the tag
         run: |
           version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' app/pubspec.yaml)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          full_version=$(sed -n 's/^version: *\([0-9.+]*\).*/\1/p' app/pubspec.yaml)
+          build=$(echo "$full_version" | sed -n 's/.*+\([0-9]*\)$/\1/p')
+          {
+            echo "version=$version"
+            echo "full_version=$full_version"
+            echo "numeric_version=$version.${build:-0}"
+          } >> "$GITHUB_OUTPUT"
           if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$version" ]; then
             echo "::error::Tag ${GITHUB_REF_NAME} does not match app/pubspec.yaml version $version."
             exit 1
@@ -116,6 +130,15 @@ jobs:
     name: Windows installer and portable zip
     needs: version
     runs-on: windows-latest
+    permissions:
+      contents: read
+      # SignPath reads this job's details and downloads its artifacts.
+      actions: read
+    outputs:
+      signed: ${{ steps.signpath.outputs.enabled }}
+    env:
+      RELEASE_DIR: app\build\windows\x64\runner\Release
+      FULL_VERSION: ${{ needs.version.outputs.full_version }}
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
@@ -134,6 +157,71 @@ jobs:
           foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
             Copy-Item "$env:WINDIR\System32\$dll" $release
           }
+      - name: Check the product name and version of Way2Go's own files
+        # Code signing only signs files whose metadata matches the project.
+        shell: pwsh
+        run: |
+          foreach ($file in "way2go.exe", "way2go_bridge.dll") {
+            $info = (Get-Item "$env:RELEASE_DIR\$file").VersionInfo
+            Write-Host "${file}: [$($info.ProductName)] [$($info.ProductVersion)]"
+            if ($info.ProductName -ne "Way2Go" -or $info.ProductVersion -ne $env:FULL_VERSION) {
+              Write-Error "$file should say Way2Go $env:FULL_VERSION."
+              exit 1
+            }
+          }
+      - name: Check whether SignPath signing is set up
+        id: signpath
+        shell: bash
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ -n "$SIGNPATH_API_TOKEN" ] && [ -n "$SIGNPATH_ORGANIZATION_ID" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "The Windows files will be signed through SignPath."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::The Windows files are not signed: SignPath runs only for tags, once its secret and variable exist."
+          fi
+      - name: Upload the unsigned app for signing
+        id: unsigned-app
+        if: steps.signpath.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-app-unsigned
+          path: app/build/windows/x64/runner/Release/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Sign the app through SignPath (approve the request in SignPath)
+        if: steps.signpath.outputs.enabled == 'true'
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'Way2Go' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_APP_CONFIGURATION_SLUG || 'app' }}
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          parameters: |
+            version: "${{ needs.version.outputs.full_version }}"
+          wait-for-completion: true
+          # Each request waits for a maintainer to approve it, for up to 4 hours.
+          wait-for-completion-timeout-in-seconds: 14400
+          output-artifact-directory: signed-app
+      - name: Use the signed app
+        if: steps.signpath.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force $env:RELEASE_DIR
+          Copy-Item -Recurse signed-app $env:RELEASE_DIR
+          foreach ($file in "way2go.exe", "way2go_bridge.dll") {
+            $sig = Get-AuthenticodeSignature "$env:RELEASE_DIR\$file"
+            if ($sig.Status -ne "Valid") {
+              Write-Error "$file is not validly signed: $($sig.Status)"
+              exit 1
+            }
+            Write-Host "${file}: signed by $($sig.SignerCertificate.Subject)"
+          }
       - name: Portable zip
         shell: pwsh
         run: |
@@ -147,9 +235,51 @@ jobs:
             choco install innosetup --no-progress -y
           }
           & $iscc /Qp "/DAppVersion=${{ needs.version.outputs.version }}" `
+            "/DFullVersion=$env:FULL_VERSION" "/DNumericVersion=${{ needs.version.outputs.numeric_version }}" `
             "/DSourceDir=$PWD\app\build\windows\x64\runner\Release" `
             "/DOutputDir=$PWD\dist" app\windows\installer\way2go.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $info = (Get-Item "dist\Way2Go-Setup-x64.exe").VersionInfo
+          Write-Host "Installer: [$($info.ProductName)] [$($info.ProductVersion)]"
+          if ($info.ProductName.Trim() -ne "Way2Go" -or $info.ProductVersion.Trim() -ne $env:FULL_VERSION) {
+            Write-Error "The installer should say Way2Go $env:FULL_VERSION."
+            exit 1
+          }
+      - name: Upload the unsigned installer for signing
+        id: unsigned-installer
+        if: steps.signpath.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer-unsigned
+          path: dist/Way2Go-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Sign the installer through SignPath (approve the request in SignPath)
+        if: steps.signpath.outputs.enabled == 'true'
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'Way2Go' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_CONFIGURATION_SLUG || 'installer' }}
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          parameters: |
+            version: "${{ needs.version.outputs.full_version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 14400
+          output-artifact-directory: signed-installer
+      - name: Use the signed installer
+        if: steps.signpath.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          Copy-Item -Force signed-installer\Way2Go-Setup-x64.exe dist\Way2Go-Setup-x64.exe
+          $sig = Get-AuthenticodeSignature dist\Way2Go-Setup-x64.exe
+          if ($sig.Status -ne "Valid") {
+            Write-Error "The installer is not validly signed: $($sig.Status)"
+            exit 1
+          }
+          Write-Host "Installer: signed by $($sig.SignerCertificate.Subject)"
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -167,10 +297,15 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v7
+      # Only the finished files: never the unsigned copies that were sent for signing.
       - uses: actions/download-artifact@v8
         with:
+          name: android
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: dist
       - name: Checksums
         working-directory: dist
         run: sha256sum Way2Go-* > SHA256SUMS.txt && cat SHA256SUMS.txt
@@ -180,7 +315,13 @@ jobs:
       - name: Release notes
         run: |
           version="${{ needs.version.outputs.version }}"
-          cp .github/release/notes-intro.md notes.md
+          if [ "${{ needs.windows.outputs.signed }}" = "true" ]; then
+            windows_note=.github/release/windows-signed.md
+          else
+            windows_note=.github/release/windows-unsigned.md
+          fi
+          awk -v f="$windows_note" '$0 == "{{WINDOWS_NOTE}}" { while ((getline l < f) > 0) print l; next } { print }' \
+            .github/release/notes-intro.md > notes.md
           echo "### What's in $version" >> notes.md
           awk -v v="## $version" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md >> notes.md
       - name: Create the draft

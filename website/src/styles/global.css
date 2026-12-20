@@ -706,10 +706,90 @@ ol.steps li:hover {
 }
 
 .site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
   border-top: 1px solid var(--border);
   padding-block: 28px;
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+.site-footer p {
+  margin: 0;
+}
+
+/* ---- Text pages (privacy, code signing policy) ----------------------------------------- */
+
+.page-intro {
+  padding-bottom: 24px;
+}
+
+.eyebrow {
+  margin: 0 0 12px;
+  color: var(--highlight);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.page-intro .lead {
+  margin: 0 0 32px;
+}
+
+.callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  max-width: 760px;
+  padding: 20px 24px;
+  border: 1px solid color-mix(in srgb, var(--highlight) 45%, var(--border));
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(420px circle at 0% 0%, var(--glow), transparent 70%),
+    var(--surface);
+  box-shadow: 0 16px 40px -24px var(--glow-strong);
+}
+
+.callout .card-icon {
+  flex: none;
+  margin: 0;
+}
+
+.callout p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.callout .callout-title {
+  margin-bottom: 6px;
+  color: var(--text);
+  font-family: var(--display);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.card .member {
+  margin-top: 16px;
+  font-weight: 600;
+}
+
+.aside {
+  margin: 24px 0 0;
+  color: var(--muted);
+}
+
+code {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 0.875em;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
 }
 
 /* ---- Small screens ------------------------------------------------------------------- */
