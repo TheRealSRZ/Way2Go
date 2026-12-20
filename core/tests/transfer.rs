@@ -528,3 +528,43 @@ async fn sender_cancel_cleans_up_partial_files() {
     .await
     .unwrap_or_else(|_| panic!("left behind: {:?}", tree(rx.dir.path())));
 }
+
+#[tokio::test]
+async fn subnet_scan_finds_only_way2go_devices() {
+    let rx = TestReceiver::start(None).await;
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let identity = Identity::generate().unwrap();
+    let hits = way2go_core::scan::scan(
+        &identity,
+        vec![closed, rx.addr()],
+        Duration::from_secs(5),
+        8,
+    )
+    .await;
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].addr, rx.addr());
+    assert_eq!(hits[0].fingerprint, rx.fingerprint);
+    assert_eq!(hits[0].info.device.name, "Receiver PC");
+}
+
+#[tokio::test]
+async fn pairing_link_pins_the_first_connection() {
+    let rx = TestReceiver::start(None).await;
+    let SocketAddr::V4(addr) = rx.addr() else {
+        unreachable!()
+    };
+    let link = way2go_core::uri::PairingUri {
+        addr,
+        fingerprint: rx.fingerprint,
+    }
+    .to_string();
+    let parsed: way2go_core::uri::PairingUri = link.parse().unwrap();
+    let identity = Identity::generate().unwrap();
+    let conn = connect(&identity, parsed.socket_addr(), Some(parsed.fingerprint))
+        .await
+        .unwrap();
+    assert_eq!(conn.peer().peer_fingerprint, rx.fingerprint);
+}

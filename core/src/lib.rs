@@ -8,6 +8,11 @@
 //! 2. Hybrid Ed25519 + ML-DSA-65 device identities ([`identity`]).
 //! 3. Channel binding that signs the TLS exporter with both keys ([`channel`]).
 //! 4. A 12-character verification code for first contact ([`sas`]).
+//!
+//! On top of that:
+//! - [`discovery`] finds nearby devices with signed UDP hellos; [`scan`] and [`uri`] are the
+//!   fallbacks for networks that drop multicast.
+//! - [`transfer`] moves files: offer, accept, upload and a SHA-256 check before anything is saved.
 
 pub mod channel;
 pub mod device;
@@ -17,8 +22,10 @@ mod hexser;
 pub mod identity;
 pub mod net;
 pub mod sas;
+pub mod scan;
 pub mod tls;
 pub mod transfer;
+pub mod uri;
 
 pub use channel::{Authenticated, SUITE, authenticate_client, authenticate_server};
 pub use device::{DeviceInfo, DeviceType};
