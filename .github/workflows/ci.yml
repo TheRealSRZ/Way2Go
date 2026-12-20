@@ -51,12 +51,26 @@ jobs:
   android:
     name: Android debug APK
     runs-on: ubuntu-latest
+    env:
+      # Debug info for four copies of the crypto library filled the runner's disk.
+      # CI only needs to know the APK builds, so leave Rust debug info out.
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
+      - name: Free disk space
+        # Preinstalled toolchains this job never uses.
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
+      - name: Cache Gradle downloads
+        # Most runs then skip the Gradle Plugin Portal, whose brief outage failed PR 1.
+        uses: gradle/actions/setup-gradle@v6
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -64,11 +78,15 @@ jobs:
           cache: true
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
-      - name: Build APK
+      - name: Build APK (arm64)
+        # Real phones are arm64; release builds still cover every ABI.
+        # One retry absorbs a transient download failure; a real build error fails both attempts.
         working-directory: app
-        run: flutter build apk --debug
+        run: |
+          flutter build apk --debug --target-platform android-arm64 \
+            || { echo "::warning::APK build failed; retrying once"; flutter build apk --debug --target-platform android-arm64; }
       - uses: actions/upload-artifact@v7
         with:
           name: way2go-android-debug
