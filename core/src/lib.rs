@@ -18,6 +18,7 @@ pub mod identity;
 pub mod net;
 pub mod sas;
 pub mod tls;
+pub mod transfer;
 
 pub use channel::{Authenticated, SUITE, authenticate_client, authenticate_server};
 pub use device::{DeviceInfo, DeviceType};
@@ -25,6 +26,7 @@ pub use discovery::{Discovery, DiscoveryConfig, DiscoveryEvent, Peer};
 pub use error::{Error, Result};
 pub use identity::{Fingerprint, HybridSignature, Identity, PublicIdentity};
 pub use sas::verification_code;
+pub use transfer::{Receiver, ReceiverConfig, ReceiverEvent, SendEvent, SendOptions, send_files};
 
 /// Way2Go protocol version spoken by this build.
 pub const PROTOCOL_VERSION: u32 = 1;
