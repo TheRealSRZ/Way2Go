@@ -14,14 +14,22 @@
   color-scheme: light dark;
   --bg: #f3f7f5;
   --surface: #ffffff;
+  --surface-2: #e8f3ef;
   --border: #cfe0da;
   --text: #0a1f1e;
   --muted: #3c5553;
   --accent: #0b4f4a;
   --accent-text: #ffffff;
   --highlight: #12a383;
+  --glow: rgba(18, 163, 131, 0.22);
+  --glow-strong: rgba(18, 163, 131, 0.35);
+  --header-bg: rgba(243, 247, 245, 0.82);
+  --gradient-a: #0b4f4a;
+  --gradient-b: #12a383;
   --radius: 8px;
+  --radius-lg: 16px;
   --measure: 68ch;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --display: 'Montserrat', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.6;
@@ -31,12 +39,18 @@
   :root {
     --bg: #0a1f1e;
     --surface: #0f2b29;
+    --surface-2: #133431;
     --border: #1f4542;
     --text: #f3f7f5;
     --muted: #b5e8d8;
     --accent: #7cf2c9;
     --accent-text: #0a1f1e;
     --highlight: #7cf2c9;
+    --glow: rgba(124, 242, 201, 0.14);
+    --glow-strong: rgba(124, 242, 201, 0.32);
+    --header-bg: rgba(10, 31, 30, 0.78);
+    --gradient-a: #7cf2c9;
+    --gradient-b: #b5e8d8;
   }
 }
 
@@ -44,10 +58,36 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+}
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
+  overflow-x: hidden;
+}
+
+/* Soft brand light behind the page, and a faint dot grid that fades out downwards. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60vw 50vh at 78% 18%, var(--glow), transparent 70%),
+    radial-gradient(50vw 40vh at 0% 100%, var(--glow), transparent 70%);
+}
+
+.backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(color-mix(in srgb, var(--text) 9%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(to bottom, black, transparent 70%);
 }
 
 a {
@@ -57,25 +97,44 @@ a {
 a:focus-visible,
 .button:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 
-.site-header,
 main,
-.site-footer {
-  max-width: 1040px;
+.site-footer,
+.site-header-inner {
+  max-width: 1120px;
   margin: 0 auto;
   padding: 0 24px;
 }
 
+/* ---- Header ------------------------------------------------------------------------- */
+
 .site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid transparent;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+.site-header.is-scrolled {
+  background: var(--header-bg);
+  border-bottom-color: var(--border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.site-header-inner {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 24px;
   align-items: center;
   justify-content: space-between;
   padding-block: 16px;
-  border-bottom: 1px solid var(--border);
 }
 
 .brand {
@@ -93,6 +152,11 @@ main,
 .brand img {
   width: 32px;
   height: 32px;
+  transition: transform 400ms var(--ease-out);
+}
+
+.brand:hover img {
+  transform: rotate(-8deg) scale(1.08);
 }
 
 .brand .two {
@@ -102,38 +166,74 @@ main,
 nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 4px 20px;
 }
 
 nav a {
+  position: relative;
   color: var(--muted);
   text-decoration: none;
+  padding-block: 4px;
+  transition: color 150ms ease;
+}
+
+nav a::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--highlight);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 250ms var(--ease-out);
 }
 
 nav a:hover {
   color: var(--text);
 }
 
+nav a:hover::after {
+  transform: scaleX(1);
+}
+
+/* ---- Type ----------------------------------------------------------------------------- */
+
 section {
-  padding-block: 48px;
+  padding-block: 56px;
 }
 
 h1,
-h2 {
+h2,
+h3 {
   font-family: var(--display);
   letter-spacing: -0.01em;
 }
 
 h1 {
-  font-size: clamp(2rem, 5vw, 3rem);
-  line-height: 1.15;
-  margin: 0 0 16px;
-  max-width: 20ch;
+  font-size: clamp(2.25rem, 5.2vw, 3.5rem);
+  line-height: 1.1;
+  margin: 0 0 20px;
+  letter-spacing: -0.02em;
+  max-width: 17ch;
+  text-wrap: balance;
+}
+
+h1 .accent {
+  background: linear-gradient(100deg, var(--gradient-a), var(--gradient-b) 60%, var(--gradient-a));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 h2 {
-  font-size: 1.5rem;
-  margin: 0 0 16px;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  line-height: 1.2;
+  margin: 0 0 28px;
+  max-width: 28ch;
 }
 
 p,
@@ -146,35 +246,370 @@ li {
   color: var(--muted);
 }
 
+/* ---- Hero ----------------------------------------------------------------------------- */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  align-items: center;
+  gap: 24px;
+  padding-block: 40px 64px;
+  min-height: min(680px, calc(100svh - 72px));
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 24px;
+  margin-top: 28px;
 }
 
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 20px;
-  border-radius: var(--radius);
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
+  overflow: hidden;
+  transition:
+    transform 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out),
+    border-color 200ms ease;
+}
+
+.button:hover {
+  transform: translateY(-2px);
+  border-color: var(--highlight);
+  box-shadow: 0 8px 24px -8px var(--glow-strong);
+}
+
+.button:active {
+  transform: translateY(0);
 }
 
 .button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
+  box-shadow: 0 6px 20px -10px var(--glow-strong);
+}
+
+.button.primary:hover {
+  box-shadow: 0 12px 32px -8px var(--glow-strong);
+}
+
+/* A light sweep across the primary button on hover. */
+.button.primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
+  transform: translateX(-120%);
+}
+
+.button.primary:hover::after {
+  transform: translateX(120%);
+  transition: transform 700ms var(--ease-out);
+}
+
+.button-icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 200ms var(--ease-out);
+}
+
+.button:hover .button-icon {
+  transform: translateY(2px);
 }
 
 .note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   color: var(--muted);
   font-size: 0.875rem;
+  margin-top: 20px;
+}
+
+.pulse {
+  position: relative;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--highlight);
+}
+
+.pulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--highlight);
+  animation: pulse 2s var(--ease-out) infinite;
+}
+
+@keyframes pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+
+/* The hero's phone: a CSS phone first, then the 3D canvas over it. */
+.hero-visual {
+  --tilt-x: 0;
+  --tilt-y: 0;
+  position: relative;
+  aspect-ratio: 20 / 21;
+  width: 100%;
+  max-width: 560px;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  perspective: 900px;
+}
+
+.hero-glow {
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--glow-strong), transparent);
+  filter: blur(20px);
+  animation: breathe 6s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    transform: scale(0.92);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
+.phone-flat {
+  position: relative;
+  width: 46%;
+  aspect-ratio: 75 / 158;
+  padding: 2.6%;
+  border-radius: 13% / 6.2%;
+  background: linear-gradient(145deg, #1a6e66, #0b4f4a 45%, #08302d);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 30px 60px -20px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.3);
+  transform: rotateY(calc(-20deg + var(--tilt-x) * 12deg)) rotateX(calc(5deg - var(--tilt-y) * 6deg));
+  transition:
+    transform 500ms var(--ease-out),
+    opacity 600ms ease;
+  animation: float 6s ease-in-out infinite;
+}
+
+.phone-flat::before {
+  content: '';
+  position: absolute;
+  inset: 1.2%;
+  border-radius: 12% / 5.6%;
+  background: #030606;
+}
+
+.phone-flat canvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 10% / 4.6%;
+}
+
+@keyframes float {
+  50% {
+    translate: 0 -10px;
+  }
+}
+
+.hero-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 700ms ease;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.hero-visual.is-dragging .hero-canvas {
+  cursor: grabbing;
+}
+
+.hero-visual.is-3d .hero-canvas {
+  opacity: 1;
+}
+
+.hero-visual.is-3d .phone-flat {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 600ms ease,
+    visibility 0s 600ms;
+}
+
+.hero-hint {
+  position: absolute;
+  bottom: -12px;
+  left: 50%;
+  translate: -50% 0;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  color: var(--muted);
+  font-size: 0.75rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 400ms ease 1.6s;
+}
+
+.hero-visual.is-3d .hero-hint {
+  opacity: 1;
+}
+
+/* Hero text rises in on load. */
+.hero-copy > * {
+  animation: rise 800ms var(--ease-out) both;
+}
+
+.hero-copy .lead {
+  animation-delay: 120ms;
+}
+
+.hero-copy .actions {
+  animation-delay: 220ms;
+}
+
+.hero-copy .note {
+  animation-delay: 320ms;
+}
+
+.hero-copy h1 .accent {
+  animation: sheen 6s ease-in-out 1s infinite;
+}
+
+.hero-visual {
+  animation: appear 1000ms var(--ease-out) 200ms both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@keyframes sheen {
+  0%,
+  60% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+/* ---- Sections -------------------------------------------------------------------------- */
+
+[data-reveal] {
+  transition:
+    opacity 800ms var(--ease-out),
+    transform 800ms var(--ease-out);
+}
+
+.reveal-ready [data-reveal]:not(.is-visible) {
+  opacity: 0;
+  transform: translateY(24px);
+}
+
+ol.steps {
+  counter-reset: step;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  position: relative;
+}
+
+/* A dashed line joins the steps, with dashes flowing along it like data. */
+ol.steps::before {
+  content: '';
+  position: absolute;
+  top: 44px;
+  left: 16%;
+  right: 16%;
+  height: 2px;
+  background-image: linear-gradient(90deg, var(--highlight) 50%, transparent 50%);
+  background-size: 14px 2px;
+  opacity: 0.5;
+  animation: flow 1.2s linear infinite;
+}
+
+@keyframes flow {
+  to {
+    background-position: 14px 0;
+  }
+}
+
+ol.steps li {
+  counter-increment: step;
+  position: relative;
+  margin: 0;
+  padding: 88px 24px 24px;
+}
+
+ol.steps li::before {
+  content: counter(step, decimal-leading-zero);
+  position: absolute;
+  top: 20px;
+  left: 24px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 1rem;
+  box-shadow: 0 0 0 6px var(--bg), 0 8px 24px -6px var(--glow-strong);
 }
 
 .grid {
@@ -183,16 +618,56 @@ li {
   gap: 16px;
 }
 
-.card {
+/* Cards and steps share a surface that lights up under the pointer. */
+.card,
+ol.steps li {
+  --mx: 50%;
+  --my: 0%;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 20px;
-  background: var(--surface);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(320px circle at var(--mx) var(--my), var(--glow), transparent 70%),
+    var(--surface);
+  transition:
+    transform 250ms var(--ease-out),
+    border-color 250ms ease,
+    box-shadow 250ms var(--ease-out);
+}
+
+.card:hover,
+ol.steps li:hover {
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--highlight) 55%, var(--border));
+  box-shadow: 0 16px 40px -20px var(--glow-strong);
+}
+
+.card {
+  padding: 24px;
+}
+
+.card-icon {
+  width: 40px;
+  height: 40px;
+  padding: 8px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  fill: none;
+  stroke: var(--highlight);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 300ms var(--ease-out);
+}
+
+.card:hover .card-icon {
+  transform: rotate(-6deg) scale(1.08);
 }
 
 .card h3 {
   margin: 0 0 8px;
-  font-size: 1rem;
+  font-size: 1.0625rem;
+  line-height: 1.35;
 }
 
 .card p {
@@ -200,13 +675,119 @@ li {
   color: var(--muted);
 }
 
-ol.steps li {
-  margin-bottom: 8px;
+/* Stagger cards and steps as their section comes in. */
+.reveal-ready [data-reveal] :is(.card, ol.steps li) {
+  transition:
+    opacity 700ms var(--ease-out),
+    transform 700ms var(--ease-out),
+    border-color 250ms ease,
+    box-shadow 250ms var(--ease-out);
+}
+
+.reveal-ready [data-reveal]:not(.is-visible) :is(.card, ol.steps li) {
+  opacity: 0;
+  transform: translateY(20px);
+}
+
+.reveal-ready [data-reveal] :is(.card, ol.steps li):nth-child(2) {
+  transition-delay: 80ms;
+}
+
+.reveal-ready [data-reveal] :is(.card, ol.steps li):nth-child(3) {
+  transition-delay: 160ms;
+}
+
+.reveal-ready [data-reveal] :is(.card, ol.steps li):nth-child(4) {
+  transition-delay: 240ms;
+}
+
+.reveal-ready [data-reveal].is-visible :is(.card, ol.steps li):hover {
+  transition-delay: 0ms;
 }
 
 .site-footer {
   border-top: 1px solid var(--border);
-  padding-block: 24px;
+  padding-block: 28px;
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+/* ---- Small screens ------------------------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: 1fr;
+    min-height: 0;
+    padding-top: 24px;
+  }
+
+  .hero-visual {
+    max-width: 420px;
+    aspect-ratio: 1 / 1;
+  }
+
+  .phone-flat {
+    width: 36%;
+  }
+}
+
+@media (max-width: 720px) {
+  ol.steps {
+    grid-template-columns: 1fr;
+  }
+
+  ol.steps::before {
+    top: 16%;
+    bottom: 16%;
+    left: 47px;
+    right: auto;
+    width: 2px;
+    height: auto;
+    background-image: linear-gradient(180deg, var(--highlight) 50%, transparent 50%);
+    background-size: 2px 14px;
+    animation-name: flow-down;
+  }
+
+  @keyframes flow-down {
+    to {
+      background-position: 0 14px;
+    }
+  }
+
+  ol.steps li {
+    padding: 20px 20px 20px 92px;
+    min-height: 88px;
+  }
+
+  ol.steps li::before {
+    top: 20px;
+    left: 24px;
+  }
+
+  nav {
+    gap: 4px 16px;
+    font-size: 0.9375rem;
+  }
+}
+
+/* ---- Reduced motion: no movement, only what is needed to read the page. ---------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  .button:hover,
+  .card:hover,
+  ol.steps li:hover {
+    transform: none;
+  }
 }

@@ -10,10 +10,12 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "astro": "^7.5.2"
+    "astro": "^7.5.2",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@types/three": "^0.187.0",
     "typescript": "^6.0.3",
     "wrangler": "^4.176.0"
   }
