@@ -1,0 +1,125 @@
+//! This device's running Way2Go service, exposed to Dart as `Way2GoNode`.
+
+use std::sync::Arc;
+
+use flutter_rust_bridge::frb;
+use way2go_core::uri::PairingUri;
+
+use crate::api::types::{NearbyDevice, NodeConfig, NodeEvent, PairingLink, SendTarget, SendUpdate};
+use crate::frb_generated::StreamSink;
+use crate::node::Node;
+
+/// Discovery, receiving and sending for this device. Create one with [`Way2GoNode::start`]
+/// when the app opens; dropping it stops everything.
+#[frb(opaque)]
+pub struct Way2GoNode {
+    inner: Node,
+}
+
+impl Way2GoNode {
+    /// Starts discovery and the receiver.
+    pub async fn start(config: NodeConfig) -> anyhow::Result<Way2GoNode> {
+        Ok(Self {
+            inner: Node::start(config).await?,
+        })
+    }
+
+    /// This device's fingerprint as hex.
+    #[frb(sync, getter)]
+    pub fn fingerprint(&self) -> String {
+        self.inner.fingerprint()
+    }
+
+    /// The TCP port this device receives on.
+    #[frb(sync, getter)]
+    pub fn port(&self) -> u16 {
+        self.inner.port()
+    }
+
+    /// Streams nearby-device and incoming-transfer events. Call once, right after `start`.
+    pub fn events(&self, sink: StreamSink<NodeEvent>) {
+        self.inner.listen(Arc::new(move |event| {
+            let _ = sink.add(event);
+        }));
+    }
+
+    /// Devices discovery currently lists.
+    #[frb(sync)]
+    pub fn nearby(&self) -> Vec<NearbyDevice> {
+        self.inner.nearby()
+    }
+
+    /// Announces this device now, so others see it straight away.
+    #[frb(sync)]
+    pub fn refresh(&self) {
+        self.inner.refresh();
+    }
+
+    /// One `way2go://` link per local network, to show as a QR code.
+    #[frb(sync)]
+    pub fn pairing_links(&self) -> Vec<PairingLink> {
+        self.inner.pairing_links()
+    }
+
+    /// Probes this device's /24 networks for Way2Go devices, for networks that drop
+    /// multicast. Takes a few seconds.
+    pub async fn scan(&self) -> Vec<NearbyDevice> {
+        self.inner.scan(way2go_core::discovery::DEFAULT_PORT).await
+    }
+
+    /// Looks up a device by the address the user typed.
+    pub async fn lookup(&self, address: String) -> anyhow::Result<NearbyDevice> {
+        self.inner.lookup(&address).await
+    }
+
+    /// Accepts or declines an incoming offer. Returns `false` if it is no longer waiting.
+    #[frb(sync)]
+    pub fn respond_to_offer(&self, session: String, accept: bool) -> bool {
+        self.inner.respond_to_offer(&session, accept)
+    }
+
+    /// Cancels an incoming transfer and deletes its partial files.
+    #[frb(sync)]
+    pub fn cancel_incoming(&self, session: String) -> bool {
+        self.inner.cancel_incoming(&session)
+    }
+
+    /// Sends files or folders. `id` is the app's own number for this send, for
+    /// [`Way2GoNode::cancel_send`]. Updates arrive on `updates`, ending with `Done`,
+    /// `Cancelled` or `Failed`.
+    pub fn send(
+        &self,
+        id: u32,
+        target: SendTarget,
+        paths: Vec<String>,
+        pin: Option<String>,
+        updates: StreamSink<SendUpdate>,
+    ) -> anyhow::Result<()> {
+        self.inner.send(
+            id,
+            &target,
+            paths,
+            pin,
+            Arc::new(move |update| {
+                let _ = updates.add(update);
+            }),
+        )
+    }
+
+    /// Cancels a running send.
+    #[frb(sync)]
+    pub fn cancel_send(&self, id: u32) -> bool {
+        self.inner.cancel_send(id)
+    }
+}
+
+/// Reads a scanned or pasted `way2go://` link into a send target pinned to its fingerprint.
+#[frb(sync)]
+pub fn parse_pairing_link(link: String) -> anyhow::Result<SendTarget> {
+    let parsed: PairingUri = link.parse()?;
+    Ok(SendTarget {
+        ip: parsed.addr.ip().to_string(),
+        port: parsed.addr.port(),
+        fingerprint: Some(parsed.fingerprint.to_hex()),
+    })
+}

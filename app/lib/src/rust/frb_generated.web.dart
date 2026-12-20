@@ -7,6 +7,8 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/device.dart';
+import 'api/node.dart';
+import 'api/types.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -23,14 +25,69 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     required super.portManager,
   });
 
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_Way2GoNodePtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode;
+
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw);
+
+  @protected
+  Way2GoNode
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    dynamic raw,
+  );
+
+  @protected
+  Way2GoNode
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    dynamic raw,
+  );
+
+  @protected
+  Way2GoNode
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    dynamic raw,
+  );
+
+  @protected
+  RustStreamSink<NodeEvent> dco_decode_StreamSink_node_event_Sse(dynamic raw);
+
+  @protected
+  RustStreamSink<SendUpdate> dco_decode_StreamSink_send_update_Sse(dynamic raw);
 
   @protected
   String dco_decode_String(dynamic raw);
 
   @protected
+  bool dco_decode_bool(dynamic raw);
+
+  @protected
+  NearbyDevice dco_decode_box_autoadd_nearby_device(dynamic raw);
+
+  @protected
+  NodeConfig dco_decode_box_autoadd_node_config(dynamic raw);
+
+  @protected
+  SendTarget dco_decode_box_autoadd_send_target(dynamic raw);
+
+  @protected
   DeviceIdentity dco_decode_device_identity(dynamic raw);
+
+  @protected
+  DeviceKind dco_decode_device_kind(dynamic raw);
+
+  @protected
+  int dco_decode_i_32(dynamic raw);
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<NearbyDevice> dco_decode_list_nearby_device(dynamic raw);
+
+  @protected
+  List<PairingLink> dco_decode_list_pairing_link(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -39,19 +96,120 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<TransferFile> dco_decode_list_transfer_file(dynamic raw);
+
+  @protected
+  NearbyDevice dco_decode_nearby_device(dynamic raw);
+
+  @protected
+  NodeConfig dco_decode_node_config(dynamic raw);
+
+  @protected
+  NodeEvent dco_decode_node_event(dynamic raw);
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  PairingLink dco_decode_pairing_link(dynamic raw);
+
+  @protected
+  SendFailure dco_decode_send_failure(dynamic raw);
+
+  @protected
+  SendTarget dco_decode_send_target(dynamic raw);
+
+  @protected
+  SendUpdate dco_decode_send_update(dynamic raw);
+
+  @protected
+  TransferFile dco_decode_transfer_file(dynamic raw);
+
+  @protected
+  int dco_decode_u_16(dynamic raw);
+
+  @protected
+  int dco_decode_u_32(dynamic raw);
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw);
+
+  @protected
   int dco_decode_u_8(dynamic raw);
 
   @protected
   void dco_decode_unit(dynamic raw);
 
   @protected
+  BigInt dco_decode_usize(dynamic raw);
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
+
+  @protected
+  Way2GoNode
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Way2GoNode
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Way2GoNode
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<NodeEvent> sse_decode_StreamSink_node_event_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<SendUpdate> sse_decode_StreamSink_send_update_Sse(
+    SseDeserializer deserializer,
+  );
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  NearbyDevice sse_decode_box_autoadd_nearby_device(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NodeConfig sse_decode_box_autoadd_node_config(SseDeserializer deserializer);
+
+  @protected
+  SendTarget sse_decode_box_autoadd_send_target(SseDeserializer deserializer);
+
+  @protected
   DeviceIdentity sse_decode_device_identity(SseDeserializer deserializer);
+
+  @protected
+  DeviceKind sse_decode_device_kind(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer);
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<NearbyDevice> sse_decode_list_nearby_device(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PairingLink> sse_decode_list_pairing_link(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
@@ -60,16 +218,54 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<TransferFile> sse_decode_list_transfer_file(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NearbyDevice sse_decode_nearby_device(SseDeserializer deserializer);
+
+  @protected
+  NodeConfig sse_decode_node_config(SseDeserializer deserializer);
+
+  @protected
+  NodeEvent sse_decode_node_event(SseDeserializer deserializer);
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  PairingLink sse_decode_pairing_link(SseDeserializer deserializer);
+
+  @protected
+  SendFailure sse_decode_send_failure(SseDeserializer deserializer);
+
+  @protected
+  SendTarget sse_decode_send_target(SseDeserializer deserializer);
+
+  @protected
+  SendUpdate sse_decode_send_update(SseDeserializer deserializer);
+
+  @protected
+  TransferFile sse_decode_transfer_file(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_u_16(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_8(SseDeserializer deserializer);
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer);
-
-  @protected
-  bool sse_decode_bool(SseDeserializer deserializer);
+  BigInt sse_decode_usize(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -78,11 +274,86 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    Way2GoNode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    Way2GoNode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    Way2GoNode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_node_event_Sse(
+    RustStreamSink<NodeEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_send_update_Sse(
+    RustStreamSink<SendUpdate> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_nearby_device(
+    NearbyDevice self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_node_config(
+    NodeConfig self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_send_target(
+    SendTarget self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_device_identity(
     DeviceIdentity self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_device_kind(DeviceKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_nearby_device(
+    List<NearbyDevice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_pairing_link(
+    List<PairingLink> self,
     SseSerializer serializer,
   );
 
@@ -96,22 +367,77 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_transfer_file(
+    List<TransferFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_nearby_device(NearbyDevice self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_node_config(NodeConfig self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_node_event(NodeEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pairing_link(PairingLink self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_send_failure(SendFailure self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_send_target(SendTarget self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_send_update(SendUpdate self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_transfer_file(TransferFile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_16(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
 
   @protected
-  void sse_encode_i_32(int self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer);
+  void sse_encode_usize(BigInt self, SseSerializer serializer);
 }
 
 // Section: wire_class
 
 class RustLibWire implements BaseWire {
   RustLibWire.fromExternalLibrary(ExternalLibrary lib);
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+        ptr,
+      );
 }
 
 @JS('wasm_bindgen')
@@ -119,4 +445,14 @@ external RustLibWasmModule get wasmModule;
 
 @JS()
 @anonymous
-extension type RustLibWasmModule._(JSObject _) implements JSObject {}
+extension type RustLibWasmModule._(JSObject _) implements JSObject {
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    int ptr,
+  );
+}

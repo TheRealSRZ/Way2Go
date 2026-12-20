@@ -1,0 +1,275 @@
+//! Plain data the Flutter app receives from the Rust side. flutter_rust_bridge turns each of
+//! these into a Dart class.
+
+use way2go_core::DeviceType;
+use way2go_core::discovery::Peer;
+use way2go_core::transfer::FileOffer;
+
+/// The kind of device, used to pick an icon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceKind {
+    /// A Windows PC or laptop.
+    Desktop,
+    /// A phone.
+    Phone,
+    /// A tablet.
+    Tablet,
+}
+
+impl From<DeviceType> for DeviceKind {
+    fn from(t: DeviceType) -> Self {
+        match t {
+            DeviceType::Desktop => Self::Desktop,
+            DeviceType::Phone => Self::Phone,
+            DeviceType::Tablet => Self::Tablet,
+        }
+    }
+}
+
+impl From<DeviceKind> for DeviceType {
+    fn from(k: DeviceKind) -> Self {
+        match k {
+            DeviceKind::Desktop => Self::Desktop,
+            DeviceKind::Phone => Self::Phone,
+            DeviceKind::Tablet => Self::Tablet,
+        }
+    }
+}
+
+/// What the app needs to start this device's Way2Go service.
+#[derive(Debug, Clone)]
+pub struct NodeConfig {
+    /// The stored identity blob from secure storage.
+    pub secret: Vec<u8>,
+    /// Name other devices see.
+    pub device_name: String,
+    /// Kind of device.
+    pub device_kind: DeviceKind,
+    /// Folder received files are saved in.
+    pub save_dir: String,
+    /// Port for discovery (UDP) and transfers (TCP). 52020 unless testing.
+    pub port: u16,
+    /// If set, senders must know this PIN.
+    pub pin: Option<String>,
+}
+
+/// A Way2Go device on the local network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NearbyDevice {
+    /// 64-character hex fingerprint. Proven when connecting.
+    pub fingerprint: String,
+    /// Name the device gave.
+    pub name: String,
+    /// Kind of device.
+    pub kind: DeviceKind,
+    /// IPv4 address.
+    pub ip: String,
+    /// Transfer port.
+    pub port: u16,
+}
+
+impl From<&Peer> for NearbyDevice {
+    fn from(p: &Peer) -> Self {
+        Self {
+            fingerprint: p.fingerprint.to_hex(),
+            name: p.name.clone(),
+            kind: p.device_type.into(),
+            ip: p.addr.ip().to_string(),
+            port: p.addr.port(),
+        }
+    }
+}
+
+/// One file in a transfer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransferFile {
+    /// File id within the transfer: `"1"`, `"2"`, ...
+    pub id: String,
+    /// File name.
+    pub name: String,
+    /// Relative folder, such as `Trip/Day 1/`, for folder transfers.
+    pub folder: Option<String>,
+    /// Size in bytes.
+    pub size: u64,
+}
+
+impl From<&FileOffer> for TransferFile {
+    fn from(f: &FileOffer) -> Self {
+        Self {
+            id: f.id.clone(),
+            name: f.name.clone(),
+            folder: f.path.clone(),
+            size: f.size,
+        }
+    }
+}
+
+/// Something that happened on this device: nearby devices and incoming transfers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NodeEvent {
+    /// A device appeared, or its name, kind or address changed.
+    DeviceFound(NearbyDevice),
+    /// A device has gone quiet.
+    DeviceLost {
+        /// Its fingerprint.
+        fingerprint: String,
+    },
+    /// A device speaks another protocol version.
+    DeviceIncompatible {
+        /// Where it is.
+        ip: String,
+        /// The name it gave.
+        name: String,
+        /// Its protocol version.
+        version: u32,
+    },
+    /// Someone wants to send files. Answer with `respond_to_offer`.
+    IncomingOffer {
+        /// Session id.
+        session: String,
+        /// The sender's proven fingerprint.
+        fingerprint: String,
+        /// Name the sender gave.
+        sender_name: String,
+        /// Kind of device the sender says it is.
+        sender_kind: DeviceKind,
+        /// The code both screens show.
+        verification_code: String,
+        /// The files on offer.
+        files: Vec<TransferFile>,
+        /// Sum of the file sizes.
+        total_size: u64,
+    },
+    /// Bytes arrived for a file.
+    IncomingProgress {
+        /// Session id.
+        session: String,
+        /// File id.
+        file_id: String,
+        /// Bytes so far.
+        received: u64,
+        /// File size.
+        size: u64,
+    },
+    /// A file arrived intact and was saved.
+    FileReceived {
+        /// Session id.
+        session: String,
+        /// File id.
+        file_id: String,
+        /// Where it was saved.
+        path: String,
+    },
+    /// A file failed and its partial data was deleted.
+    FileFailed {
+        /// Session id.
+        session: String,
+        /// File id.
+        file_id: String,
+        /// What went wrong.
+        error: String,
+    },
+    /// Every file of the session arrived or failed.
+    IncomingFinished {
+        /// Session id.
+        session: String,
+    },
+    /// The incoming session was cancelled.
+    IncomingCancelled {
+        /// Session id.
+        session: String,
+        /// `true` if the sender cancelled or went away.
+        by_peer: bool,
+    },
+}
+
+/// Where to send files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SendTarget {
+    /// IPv4 address.
+    pub ip: String,
+    /// Transfer port.
+    pub port: u16,
+    /// The fingerprint the receiver must prove, when known (discovered or scanned device).
+    pub fingerprint: Option<String>,
+}
+
+/// Why a send failed, so the app can say what to do next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SendFailure {
+    /// The receiver said no, or did not answer in time.
+    Declined,
+    /// The receiver is busy with another transfer.
+    Busy,
+    /// The receiver needs a PIN, or the PIN was wrong.
+    PinRequired,
+    /// Too many wrong PINs.
+    RateLimited,
+    /// The device at that address is not the one expected.
+    WrongDevice,
+    /// The device speaks another protocol or did not use post-quantum TLS.
+    Incompatible,
+    /// Could not reach the device, or the connection dropped.
+    Unreachable,
+    /// A file could not be read on this device.
+    FileError,
+    /// Anything else.
+    Other,
+}
+
+/// Progress of one outgoing transfer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SendUpdate {
+    /// The files that will be offered, with their ids.
+    Prepared {
+        /// Files in offer order.
+        files: Vec<TransferFile>,
+        /// Sum of the file sizes.
+        total_size: u64,
+    },
+    /// The secure channel is up; show the code while the receiver decides.
+    Connected {
+        /// The receiver's proven fingerprint.
+        fingerprint: String,
+        /// The code both screens show.
+        verification_code: String,
+    },
+    /// The receiver accepted.
+    Accepted,
+    /// Bytes sent for one file.
+    Progress {
+        /// File id.
+        file_id: String,
+        /// Bytes sent so far.
+        sent: u64,
+        /// File size.
+        size: u64,
+    },
+    /// The receiver confirmed one file.
+    FileSent {
+        /// File id.
+        file_id: String,
+    },
+    /// Every file arrived intact.
+    Done,
+    /// This device cancelled.
+    Cancelled,
+    /// The transfer failed.
+    Failed {
+        /// What kind of failure.
+        reason: SendFailure,
+        /// Details, for logs.
+        message: String,
+    },
+}
+
+/// A link another device can scan to reach this one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairingLink {
+    /// Network interface name, such as `wlan0` or `Wi-Fi`.
+    pub interface_name: String,
+    /// This device's address on it.
+    pub ip: String,
+    /// The `way2go://` link to show as a QR code.
+    pub link: String,
+}

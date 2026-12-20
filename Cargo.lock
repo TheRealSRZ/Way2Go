@@ -1534,6 +1534,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",
+ "tempfile",
+ "tokio",
+ "tokio-util",
  "way2go_core",
 ]
 
