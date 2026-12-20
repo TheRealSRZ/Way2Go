@@ -1,0 +1,41 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const {
+  title,
+  description = 'Free, open-source file transfer between Windows and Android over your own Wi-Fi or hotspot, with post-quantum encryption.',
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">Way2Go</a>
+      <nav aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#security">Security</a>
+        <a href="/privacy">Privacy</a>
+        <a href="https://github.com/TheRealSRZ/Way2Go">GitHub</a>
+      </nav>
+    </header>
+    <main>
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <p>Way2Go is free software under the GNU GPL v3. No accounts, no cloud, no tracking.</p>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,53 @@
+---
+import Base from '../layouts/Base.astro';
+
+// Release files keep fixed names, so these links always point at the newest version.
+const releases = 'https://github.com/TheRealSRZ/Way2Go/releases/latest/download';
+---
+
+<Base title="Way2Go: send files between Windows and Android over your own Wi-Fi">
+  <section>
+    <h1>Send files between your PC and phone, without the internet.</h1>
+    <p class="lead">
+      Way2Go moves files straight from one device to another over the Wi-Fi network or phone
+      hotspot they share. No account, no cloud, no size limit, and every transfer is protected
+      with post-quantum encryption.
+    </p>
+    <div class="actions">
+      <a class="button primary" href={`${releases}/Way2Go-Setup-x64.exe`}>Download for Windows 11</a>
+      <a class="button" href={`${releases}/Way2Go-android-universal.apk`}>Download for Android</a>
+    </div>
+    <p class="note">Way2Go is in early development. The first release is on its way.</p>
+  </section>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li>Open Way2Go on both devices while they're on the same Wi-Fi or hotspot.</li>
+      <li>Each device appears in the other's list. If it doesn't, scan the QR code instead.</li>
+      <li>Pick files and a device. The other person taps Accept, and the files arrive at full local speed.</li>
+    </ol>
+  </section>
+
+  <section id="security">
+    <h2>Built to stay private, even against future quantum computers</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Hybrid post-quantum key exchange</h3>
+        <p>TLS 1.3 with X25519 + ML-KEM-768 only. Traffic recorded today stays secret tomorrow.</p>
+      </div>
+      <div class="card">
+        <h3>Two signatures on every identity</h3>
+        <p>Each device proves who it is with both Ed25519 and ML-DSA-65, tied to the live connection.</p>
+      </div>
+      <div class="card">
+        <h3>You decide what arrives</h3>
+        <p>Nothing is saved until the receiver taps Accept. A 12-character code confirms first contact.</p>
+      </div>
+      <div class="card">
+        <h3>Nothing leaves your network</h3>
+        <p>No servers, no analytics, no tracking. The code is open for anyone to check.</p>
+      </div>
+    </div>
+  </section>
+</Base>
