@@ -244,6 +244,12 @@ async fn receive(
                 progress.clear_line();
                 println!("Saved {}", path.display());
             }
+            ReceiverEvent::Interrupted { file_id, .. } => {
+                progress.clear_line();
+                println!(
+                    "Connection lost during file {file_id}; waiting for the sender to resume."
+                );
+            }
             ReceiverEvent::FileFailed { file_id, error, .. } => {
                 progress.clear_line();
                 println!("File {file_id} failed: {error}");
@@ -358,6 +364,10 @@ async fn send(
                 Some(SendEvent::Accepted { .. }) => println!("Accepted, sending {} in {} file(s).", bytes(total), sizes.len()),
                 Some(SendEvent::Progress { file_id, sent, .. }) => progress.update(&file_id, sent),
                 Some(SendEvent::FileSent { .. }) => sent_files += 1,
+                Some(SendEvent::Reconnecting { file_id, attempt }) => {
+                    progress.clear_line();
+                    println!("Connection lost during file {file_id}; reconnecting to resume (attempt {attempt})...");
+                }
                 None => break,
             },
         }

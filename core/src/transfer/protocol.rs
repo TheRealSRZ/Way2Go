@@ -11,6 +11,20 @@ use crate::identity::Fingerprint;
 pub const MAX_FILES_PER_OFFER: usize = 10_000;
 /// Longest file id, in bytes.
 pub const MAX_FILE_ID_LEN: usize = 64;
+/// Feature name for resuming interrupted uploads (`docs/protocol.md`, "Resume").
+pub const FEATURE_RESUME: &str = "resume";
+/// Header that carries the bytes a receiver holds (`HEAD`) and where an upload starts (`PUT`).
+/// The name follows the IETF resumable uploads draft.
+pub const UPLOAD_OFFSET: &str = "upload-offset";
+/// Header in a resume check's answer: `?1` if the receiver holds every byte of the file and only
+/// waits for its hash, `?0` otherwise (a structured-field boolean, as in the same draft).
+pub const UPLOAD_COMPLETE: &str = "upload-complete";
+
+/// Whether a peer's `features` list names `feature`. Devices before v0.2 send no list.
+#[must_use]
+pub fn has_feature(features: &[String], feature: &str) -> bool {
+    features.iter().any(|f| f == feature)
+}
 
 /// `GET /api/v1/info`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +41,9 @@ pub struct InfoResponse {
     pub fingerprint: Fingerprint,
     /// App version, such as `0.1.0`.
     pub version: String,
+    /// Optional protocol features the device supports, such as `"resume"`. Empty before v0.2.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
 }
 
 /// One file in an offer.
@@ -56,6 +73,10 @@ pub struct OfferRequest {
     /// The receiver's PIN, if it asked for one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin: Option<String>,
+    /// Optional features the sender supports, such as `"resume"`. Empty before v0.2, and
+    /// ignored by v0.1 receivers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
 }
 
 /// `200` answer to an offer the receiver accepted.
@@ -65,6 +86,10 @@ pub struct OfferResponse {
     pub session: String,
     /// Upload token for each file id.
     pub tokens: HashMap<String, String>,
+    /// Optional features the receiver will use for this session, such as `"resume"`: those the
+    /// sender offered and the receiver supports. Empty before v0.2.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
 }
 
 /// `POST .../complete` body.

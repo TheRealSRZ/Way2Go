@@ -12,6 +12,10 @@
 //! 4. The sender reports the SHA-256 (`POST .../complete`); the receiver renames the file into
 //!    place only if it matches.
 //!
+//! Between v0.2 devices, an upload whose connection drops resumes on a new connection from the
+//! last byte the receiver holds (`HEAD` then `PUT` with `Upload-Offset`); the receiver rebuilds
+//! the hash from disk and the final SHA-256 check still decides.
+//!
 //! [`Receiver`] is the server side and [`send_files`] the client side.
 
 mod client;
@@ -20,10 +24,11 @@ pub mod protocol;
 mod server;
 
 pub use client::{
-    Connection, OutgoingFile, SendEvent, SendOptions, collect_files, connect, send_files,
+    Connection, DEFAULT_RETRIES, OutgoingFile, SendEvent, SendOptions, UploadStatus, collect_files,
+    connect, send_files,
 };
 pub use protocol::{FileOffer, InfoResponse, OfferRequest, OfferResponse};
-pub use server::{IncomingOffer, Receiver, ReceiverConfig, ReceiverEvent};
+pub use server::{IncomingOffer, RESUME_WINDOW, Receiver, ReceiverConfig, ReceiverEvent};
 
 /// Up to this many files upload at the same time.
 pub const MAX_PARALLEL_UPLOADS: usize = 3;

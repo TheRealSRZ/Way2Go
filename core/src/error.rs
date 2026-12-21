@@ -76,6 +76,9 @@ pub enum Error {
     /// trust. Both devices need Way2Go 0.2 or later.
     #[error("the other device runs an older Way2Go; update both devices to 0.2 or later")]
     PeerOutdated,
+    /// The receiver does not have room for the offered files.
+    #[error("the receiver does not have enough free space")]
+    InsufficientStorage,
 }
 
 impl From<aws_lc_rs::error::Unspecified> for Error {
