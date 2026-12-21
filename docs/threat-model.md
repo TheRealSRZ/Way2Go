@@ -1,0 +1,276 @@
+# Way2Go threat model and security review (v0.2)
+
+> **This is an internal review by the Way2Go project, not an independent security audit.** It was
+> written by the project (with AI-assisted code review) while preparing v0.2, from the source
+> code in this repository. Nobody outside the project has checked it. Please read it as a map of
+> what we think the risks are, and tell us where it is wrong: see [SECURITY.md](../SECURITY.md).
+
+Last reviewed: December 2026, for v0.2. Design details: [crypto.md](crypto.md) and
+[protocol.md](protocol.md).
+
+## Contents
+
+1. [What Way2Go protects](#1-what-way2go-protects)
+2. [Trust boundaries](#2-trust-boundaries)
+3. [Attackers](#3-attackers)
+4. [Review by area](#4-review-by-area)
+5. [Findings and their status](#5-findings-and-their-status)
+6. [Assumptions and out of scope](#6-assumptions-and-out-of-scope)
+
+How to read section 4: each area lists the threats (tagged with STRIDE: **S**poofing,
+**T**ampering, **R**epudiation, **I**nformation disclosure, **D**enial of service, **E**levation of
+privilege), the controls that exist, what risk remains, and its status. Finding ids (W2G-xx) point
+to the table in section 5.
+
+## 1. What Way2Go protects
+
+| Asset | Why it matters |
+| --- | --- |
+| File contents and names in transit | The reason the app exists. Must stay confidential and unmodified, also against "record now, decrypt later" with a future quantum computer. |
+| Device identity secret keys (Ed25519 + ML-DSA-65) | Whoever holds them can pose as the device to every device that trusts it. |
+| Pinned / trusted fingerprints | Decide who may skip the verification code. Tampering with them lets an attacker in later. |
+| Receive PIN | Gate against unwanted offers. |
+| The save folder and the rest of the file system | Received files must land only where the user chose and never overwrite or escape it. |
+| Availability of receiving | A user should be able to receive when they want to. |
+| Settings and transfer history | Reveal who the user exchanged files with and when (history keeps no paths, addresses or fingerprints). |
+| Release artifacts (exe, installer, APKs) | A tampered build defeats every other control. |
+
+## 2. Trust boundaries
+
+```
+ +---------------------- device ----------------------+        local network / hotspot
+ | Flutter UI  <--FRB-->  Rust core (way2go_core)     |   UDP 52020 (hellos, untrusted)
+ |   settings.json, history.json (app data dir)      | <-------------------------------->
+ |   identity blob (Keystore / DPAPI secure storage) |   TCP 52020: TLS 1.3 X25519MLKEM768
+ |   save folder (Downloads/Way2Go)                  | <-------------------------------->
+ +----------------------------------------------------+        other Way2Go devices
+            ^ OS: other apps, malware, backups                 ^ attacker on the same LAN
+ Build & release: GitHub Actions, crates.io, pub.dev, npm, Flutter SDK, Gradle, SignPath
+```
+
+1. **Network to core.** Every UDP datagram and every byte before channel binding completes is
+   hostile. After channel binding, the peer is a *proven identity* but not necessarily a *wanted*
+   one: anyone can generate an identity.
+2. **Core to UI.** Names, file names and codes from peers are shown to the user; they are cleaned
+   in the core (control and bidi characters removed, lengths bounded).
+3. **App to operating system.** Secret keys go to platform secure storage; settings, history and
+   received files are ordinary files readable by the user's account.
+4. **Source to release.** Dependencies, CI actions and toolchains run with access to signing
+   material in the release workflow.
+
+## 3. Attackers
+
+| Attacker | Can | Cannot (assumed) |
+| --- | --- | --- |
+| **A1 Same-LAN active attacker** | See, drop, inject, reorder and redirect any packet (ARP spoofing, rogue DHCP, spoofed hellos); run many identities and IP addresses; precompute offline. | Break X25519 *and* ML-KEM-768, or Ed25519 *and* ML-DSA-65, or SHA-256. |
+| **A2 Malicious peer** | Run a modified Way2Go, complete channel binding with its own identity, send crafted offers, names, paths and bodies. | Prove someone else's identity. |
+| **A3 Malicious hotspot host** | All of A1, and it is the router: it controls addressing, client isolation and multicast forwarding. | Same as A1. |
+| **A4 Local malware / other apps** | Read files the user can read; on rooted or unlocked devices, much more. Other Android apps without root: only what Android exposes (public storage, backups if enabled). | Read Android Keystore-protected or DPAPI-protected secrets without running as the user (Windows) or rooting the device (Android). |
+| **A5 Supply chain** | Publish a malicious version of a dependency or GitHub Action, or a hijacked tag; tamper with a download in transit. | Change a pinned commit SHA or a crates.io checksum in `Cargo.lock`. |
+| **A6 Future quantum attacker** | Decrypt recorded classical key exchanges; forge classical signatures. | Break ML-KEM-768 / ML-DSA-65 (assumed). |
+
+## 4. Review by area
+
+### 4.1 TLS and post-quantum key exchange (`core/src/tls.rs`)
+
+- **Threats:** I (passive recording, A6), T/S (MITM, A1), D (handshake floods).
+- **Controls:** TLS 1.3 only (the `tls12` feature is compiled out); one key-exchange group,
+  X25519MLKEM768 (RFC 10024, published August 2026; FIPS 203 ML-KEM); AES-256-GCM and
+  ChaCha20-Poly1305 only; both sides re-check the negotiated group (`ensure_post_quantum`).
+  rustls 0.23.49 with aws-lc-rs 1.20 (AWS-LC). **v0.2:** no
+  session resumption, tickets or 0-RTT (no replay surface, no per-client cache); the client
+  accepts only Ed25519 `CertificateVerify`, so no RSA/ECDSA parsing is reachable; the session
+  certificate key is wiped on drop.
+- **Residual risk:** the TLS certificate is classical and unauthenticated by design; identity
+  comes from channel binding (4.3). The certificate parser (webpki in rustls) is still reachable
+  by any peer. A full handshake costs the receiver an ML-KEM encapsulation; floods are bounded
+  by the connection limit (see W2G-05).
+- **Status:** good.
+
+### 4.2 Hybrid identity (`core/src/identity.rs`)
+
+- **Threats:** S (forging a device, A1/A6), I (key theft, A4).
+- **Controls:** every signature has an Ed25519 half and an ML-DSA-65 half (FIPS 204, pure mode);
+  both must verify and both are always evaluated. Domain separation:
+  `domain || 0x00 || message`, one domain per protocol step. Fingerprint: SHA-256 over
+  length-prefixed public keys with its own domain. Public key sizes are checked before use.
+  Secret serialization is held in `Zeroizing` buffers; AWS-LC wipes its key structures and the
+  PKCS #8 document and seed buffers on drop.
+- **Residual risk:** the blob crosses into Dart as a byte list that Dart cannot reliably wipe
+  (W2G-12). Ed25519 keys are not checked for small order; that only lets a peer make its *own*
+  identity weaker, and the ML-DSA half must still verify.
+- **Status:** good.
+
+### 4.3 Channel binding (`core/src/channel.rs`)
+
+- **Threats:** S/T (MITM relaying or splicing two sessions, A1), D (slow peers).
+- **Controls:** each side signs the RFC 8446 exporter `E` of *its* TLS session (RFC 9266-style
+  channel binding), so a signature cannot be moved to another session. The server checks the
+  client before revealing its own identity. Pinned fingerprints are checked before anything else
+  is sent. **v0.2:** exporter label and domains moved to `v2`; signatures also cover the nonce
+  commitment and server nonce; messages bounded to 16 KiB (reveal: 256 bytes) before allocation;
+  the whole exchange must finish within 10 seconds (a peer that connects and goes quiet is dropped).
+- **Residual risk:** a peer's identity is proven, not vetted: any LAN device can make one (W2G-07).
+- **Status:** good.
+
+### 4.4 Verification code strength (`core/src/sas.rs`, `core/src/channel.rs`) - W2G-01
+
+- **Threats:** S/T/I on first contact (A1/A3 sitting between two devices that have never met).
+- **Finding (v0.1, High):** the 60-bit code was a hash of the two fingerprints only, and every
+  device broadcasts its fingerprint. An attacker could find identities M1, M2 with
+  `code(A, M1) == code(M2, B)` by a birthday search of about 2^30 identities per side, varying
+  only the cheap Ed25519 half, offline and before the victims connect (roughly 10^5 CPU-seconds;
+  memoryless with parallel collision search). With it, both users would see matching codes while
+  the attacker read and could alter every file. The documentation's "2^60 work" claim was wrong.
+- **Fix (v0.2):** commit-then-reveal of one 256-bit nonce per side inside channel binding, as in
+  SAS-based authenticated key agreement (Vaudenay 2005; Pasini-Vaudenay 2006), ZRTP and Bluetooth
+  numeric comparison. The code hashes `E`, both fingerprints and both nonces; it is fresh for
+  every connection. An attacker succeeds with probability about 2^-60 per attempt and can
+  precompute nothing. Argument and tests: [crypto.md](crypto.md#why-the-code-needs-the-nonces-fixed-in-v02).
+- **Compatibility:** negotiated with ALPN `way2go/2`. 0.1 peers are refused in both directions
+  with a clear error; there is no fallback, because a fallback would let an attacker downgrade
+  two 0.2 devices to the weak code.
+- **Residual risk:** users who accept without comparing are unprotected (the QR code avoids
+  this). Each failed attempt is visible as mismatching codes, so the UI should say clearly that
+  a mismatch means "do not accept".
+- **Status:** fixed in v0.2.
+
+### 4.5 Upload tokens, session ids and the PIN (`core/src/transfer/server.rs`)
+
+- **Threats:** S (uploading into someone else's session), D/E (guessing the PIN, A1/A2).
+- **Controls:** session ids and per-file tokens are 128 random bits from AWS-LC; uploads also
+  require the channel-bound fingerprint that made the offer, so a leaked token is useless to
+  another device; tokens and PIN are compared with `verify_slices_are_equal`; five wrong PINs
+  from one IP lock that IP out for 60 seconds; one session at a time.
+- **Residual risk:**
+  - W2G-06: the lockout is per IP address, and a LAN attacker can use many addresses and
+    identities, so a short PIN can be brute-forced in minutes; failed attempts are not shown to
+    the user. The comparison leaks the PIN length (it returns early on a length mismatch).
+  - W2G-03: until v0.2's storage work, the PIN is stored in plain text in `settings.json`.
+  - W2G-07: any device can prompt the user with offers (no rate limit, no "only trusted devices").
+- **Status:** PIN in secure storage, trusted devices and a receive toggle are part of v0.2's
+  trusted-devices work; W2G-06 and the offer rate limit are open (see section 5).
+
+### 4.6 Discovery (`core/src/discovery.rs`, `core/src/scan.rs`)
+
+- **Threats:** S (fake devices in the list, A1), D (floods, list squatting), reflection.
+- **Controls:** hellos are signed with Ed25519 (casual spoofing only; a hello cannot prove its
+  fingerprint) and are treated as hints: a send to a listed device pins the hello's fingerprint,
+  so a spoofed entry fails channel binding. Multicast TTL 1; datagrams bounded to 2 KiB; names
+  cleaned; unicast replies at most once a second per address. The subnet scan proves every hit
+  over the full secure channel.
+- **Residual risk:**
+  - W2G-08: the peer map and the event channel are unbounded; a flood of hellos with fresh
+    identities (one Ed25519 key each) grows memory and floods the UI list. Unsigned datagrams
+    with another version produce "incompatible device" events without a rate limit.
+  - W2G-09: the first hello for a fingerprint wins; an attacker announcing a victim's
+    fingerprint with its own key keeps the real device out of the list (denial of service only).
+  - W2G-10: the reply limit is per address *and port*, and replies go to any source, so the
+    service can be used as a weak (about 1:1) reflector.
+- **Status:** rate limiting of discovery is part of v0.2's network-reliability work; W2G-09 and
+  W2G-10 are open.
+
+### 4.7 Malformed input and resource exhaustion
+
+- **Threats:** D, E (memory corruption is excluded by `unsafe_code = forbid` in Way2Go's own
+  code; AWS-LC is C).
+- **Controls:** every length is bounded before allocation (auth frames 16 KiB, offers 4 MiB and
+  10,000 files, small bodies 4 KiB, file ids 64 characters, datagrams 2 KiB); JSON via serde with
+  typed structs; strict hex (v0.2: a leading `+` is no longer accepted); pairing links must name
+  a unicast address and a non-zero port (v0.2); timeouts on connect (10 s), handshake (15 s),
+  channel binding (10 s, v0.2), headers (30 s), upload idle (30 s), session idle (120 s);
+  at most 32 connections.
+- **Residual risk:** W2G-05: the 32-connection limit is global and the handshake timeout is
+  15 seconds, so one LAN host can hold every slot and block receiving. W2G-11: an authenticated
+  but idle HTTP keep-alive connection has no idle timeout.
+- **Status:** open (transfer server).
+
+### 4.8 File system (`core/src/transfer/paths.rs`, server)
+
+- **Threats:** T/E (path traversal, overwriting, reserved names, symlinks), D (disk filling).
+- **Controls (v0.1):** names from the network are validated against Windows and Unix rules and
+  rejected, never rewritten; unique names; data goes to a `.way2go-part` file and is renamed only
+  after its SHA-256 matches.
+- **v0.2:** hardened further by the filesystem-hardening and resumable-transfer work (see that
+  work's notes in the changelog). Resumable transfers add stored partial state, which must be
+  bound to the sender's fingerprint and re-verified by hash.
+- **Residual risk:** received files are ordinary files; Way2Go does not scan them. Windows marks
+  downloaded files with Mark-of-the-Web only if the app sets it (not done).
+- **Status:** in progress in v0.2 (other workstream).
+
+### 4.9 Local storage of keys, settings and history
+
+- **Threats:** I/T (A4 reading or changing keys, trust lists or settings; cloud backups).
+- **Controls:** the identity blob is stored with `flutter_secure_storage` (Android Keystore,
+  Windows DPAPI for the user). History keeps no paths, addresses or fingerprints and can be
+  turned off.
+- **Residual risk:**
+  - W2G-03: PIN in plain text (fixed by v0.2's PIN-in-secure-storage work).
+  - W2G-04: Android backup is not disabled, so `settings.json` and `history.json` can go to cloud
+    backup and device-to-device transfer; a restored secure-storage entry whose Keystore key did
+    not travel can also fail to decrypt.
+  - Trusted fingerprints (v0.2) are integrity-critical: if they are stored in a plain file,
+    malware running as the user could add itself. Under assumption A4 (it can already read every
+    received file) this is accepted, but the list should live in secure storage or carry a MAC
+    keyed from it.
+- **Status:** W2G-03 in v0.2; W2G-04 open (Android manifest).
+
+### 4.10 Logging
+
+- **Controls:** the core does not log; history is minimal; `Debug` output of identities shows
+  only the fingerprint and never secret keys; errors carry no tokens, PINs or keys.
+- **Residual risk:** rustls's `logging` feature is on; with a debug logger installed it logs
+  handshake steps (no secrets; no key log file is configured). Error strings for invalid paths
+  include the offending file name, which the sender chose.
+- **Status:** good; drop the rustls `logging` feature in release builds when convenient.
+
+### 4.11 Supply chain and release integrity
+
+- **Threats:** T/E (malicious dependency, action or toolchain; tampered download, A5).
+- **Controls:** `Cargo.lock` with crates.io checksums; few, mainstream dependencies; draft
+  releases published by hand; `SHA256SUMS.txt` and GitHub build-provenance attestations; Android
+  release builds refuse the debug key; Windows signing via SignPath once approved. **v0.2:** CI
+  actions pinned to full commit SHAs and kept current by Dependabot with a 5-day cooldown; CI
+  checkouts do not keep the token; `cargo-deny` checks RustSec advisories, yanked crates,
+  GPL-3.0-compatible licences, a banned second TLS/crypto stack and crates.io-only sources; npm
+  audit and registry signature checks for the website.
+- **Residual risk:** W2G-13: `release.yml` and `website-deploy.yml` still use tag-pinned actions,
+  including in jobs that hold the Android keystore, the SignPath token and `contents: write`.
+  Releases are unsigned on Windows until SignPath is approved, so SmartScreen and some antivirus
+  engines will warn. Dart packages have no automated advisory gate (Dependabot alerts only).
+  Builds are not yet reproducible.
+- **Status:** CI hardened in v0.2; release workflow pins open (W2G-13).
+
+## 5. Findings and their status
+
+Severity is for v0.1 unless noted. "v0.2 (other work)" means the fix is planned as part of v0.2
+by another part of the release work; check the changelog for what shipped.
+
+| Id | Area | Finding | Severity | Status |
+| --- | --- | --- | --- | --- |
+| W2G-01 | Verification code | Code was a function of public fingerprints; MITM could precompute matching codes (about 2^31 work). | High | Fixed in v0.2 (commit-then-reveal, `way2go/2`) |
+| W2G-02 | Channel binding | No time limit inside the auth exchange (relied on callers). | Low | Fixed in v0.2 (10 s) |
+| W2G-03 | Storage | PIN stored in plain text in `settings.json`. | Medium | v0.2 (other work) |
+| W2G-04 | Android | App data, including settings and history, is eligible for backup. | Medium | Open |
+| W2G-05 | Receiver | One host can occupy all 32 connection slots for 15 s at a time. | Medium | Open |
+| W2G-06 | Receiver | PIN lockout is per IP; length leaks; failures invisible to the user. | Medium | Open |
+| W2G-07 | Receiver | Anyone can prompt the user with offers; no trusted-only mode. | Low | v0.2 (other work: trusted devices, receive toggle) |
+| W2G-08 | Discovery | Unbounded peer map and event channel; unsigned "incompatible" events. | Medium | v0.2 (other work: discovery rate limiting) |
+| W2G-09 | Discovery | First hello for a fingerprint wins; squatting hides a device. | Low | Open |
+| W2G-10 | Discovery | Weak reflection: reply limit per address and port, any source. | Low | Open |
+| W2G-11 | Receiver | Authenticated idle keep-alive connections have no idle timeout. | Low | Open |
+| W2G-12 | Bridge | Identity secret crosses FFI as a plain byte list; not wiped. | Low | Open |
+| W2G-13 | Release | Release and website workflows use tag-pinned actions near secrets. | Medium | Open |
+| W2G-14 | TLS | Resumption/tickets on by default; any signature scheme accepted for the session certificate. | Info | Fixed in v0.2 |
+| W2G-15 | Parsing | Hex decoding accepted a leading `+`; bidi controls allowed in device names; pairing links could name broadcast, multicast or port 0. | Low | Fixed in v0.2 |
+
+## 6. Assumptions and out of scope
+
+- The operating system, the platform secure storage and the user's account are not compromised.
+  Malware running as the user (A4) can read received files and, on Windows, ask DPAPI to decrypt
+  the identity; Way2Go does not try to defend against that.
+- The user actually compares the verification code or scans the QR code on first contact.
+- AWS-LC, rustls and the platform random number generators are correct.
+- Out of scope: the safety of received file *contents* (Way2Go does not scan files), metadata
+  visible on the network (that two devices run Way2Go, when, and roughly how much data), and
+  physical access to an unlocked device.
