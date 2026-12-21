@@ -12,6 +12,10 @@
 //! 4. The sender reports the SHA-256 (`POST .../complete`); the receiver renames the file into
 //!    place only if it matches.
 //!
+//! Between v0.2 devices, an upload whose connection drops resumes on a new connection from the
+//! last byte the receiver holds (`HEAD` then `PUT` with `Upload-Offset`); the receiver rebuilds
+//! the hash from disk and the final SHA-256 check still decides.
+//!
 //! [`Receiver`] is the server side and [`send_files`] the client side.
 
 mod client;
