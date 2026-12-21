@@ -128,7 +128,8 @@ class SendScreen extends ConsumerWidget {
                     onPressed: () => _askPin(context, ref, name),
                     child: const Text('Enter PIN'),
                   )
-                else
+                // Trying again cannot help until the other device is updated.
+                else if (t.failure != SendFailure.outdated)
                   FilledButton(
                     onPressed: notifier.retry,
                     child: const Text('Try again'),
@@ -247,6 +248,10 @@ String failureText(OutgoingTransfer t) {
           'or another device may be pretending to be it. Refresh the list and try again.',
     SendFailure.incompatible =>
       '$name runs a Way2Go version this one cannot talk to. Update both apps.',
+    SendFailure.outdated =>
+      'The other device runs an older Way2Go. '
+          'Update both devices to 0.2 or later.',
+    SendFailure.noSpace => "The other device doesn't have enough free space.",
     SendFailure.unreachable =>
       'Could not reach $name at ${t.device.ip}. Check that both devices are on '
           'the same Wi-Fi or hotspot and that Way2Go is open on $name. On Windows, '

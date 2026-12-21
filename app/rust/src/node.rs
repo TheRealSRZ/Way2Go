@@ -647,6 +647,8 @@ fn failure(e: &CoreError) -> SendUpdate {
         CoreError::RateLimited => SendFailure::RateLimited,
         CoreError::FingerprintMismatch | CoreError::BadSignature => SendFailure::WrongDevice,
         CoreError::UnsupportedSuite(_) | CoreError::NotPostQuantum => SendFailure::Incompatible,
+        CoreError::PeerOutdated => SendFailure::Outdated,
+        CoreError::InsufficientStorage => SendFailure::NoSpace,
         CoreError::Timeout | CoreError::Tls(_) | CoreError::Http(_) => SendFailure::Unreachable,
         CoreError::Io(io) if is_network_error(io) => SendFailure::Unreachable,
         CoreError::Io(_) | CoreError::InvalidPath(_) => SendFailure::FileError,
@@ -1271,6 +1273,31 @@ mod tests {
         let offer = next_offer(&mut events).await;
         assert!(other.respond_to_offer(&session_of(&offer), true));
         assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
+    }
+
+    #[test]
+    fn core_errors_become_failures_the_app_can_explain() {
+        let reason = |e: CoreError| match failure(&e) {
+            SendUpdate::Failed { reason, .. } => reason,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(reason(CoreError::PeerOutdated), SendFailure::Outdated);
+        assert_eq!(reason(CoreError::InsufficientStorage), SendFailure::NoSpace);
+        assert_eq!(reason(CoreError::NotPostQuantum), SendFailure::Incompatible);
+        assert_eq!(
+            reason(CoreError::UnsupportedSuite("x".into())),
+            SendFailure::Incompatible
+        );
+        assert_eq!(reason(CoreError::Declined), SendFailure::Declined);
+        assert_eq!(reason(CoreError::Timeout), SendFailure::Unreachable);
+        assert_eq!(
+            reason(CoreError::Io(std::io::ErrorKind::ConnectionRefused.into())),
+            SendFailure::Unreachable
+        );
+        assert_eq!(
+            reason(CoreError::Io(std::io::ErrorKind::NotFound.into())),
+            SendFailure::FileError
+        );
     }
 
     #[test]

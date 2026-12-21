@@ -126,6 +126,34 @@ void main() {
     expect(backend.sendCalls.last.pin, '4321');
   });
 
+  for (final (reason, text) in [
+    (
+      SendFailure.outdated,
+      'The other device runs an older Way2Go. '
+          'Update both devices to 0.2 or later.',
+    ),
+    (SendFailure.noSpace, "The other device doesn't have enough free space."),
+  ]) {
+    testWidgets('a send that fails as ${reason.name} says why', (tester) async {
+      final backend = await pumpApp(tester);
+      backend.emit(NodeEvent.deviceFound(device: phone()));
+      await settle(tester);
+      await tester.tap(find.text('Pixel'));
+      await settle(tester);
+      backend.update(
+        backend.sendCalls.single.id,
+        SendUpdate.failed(reason: reason, message: 'core'),
+      );
+      await settle(tester);
+      expect(find.text(text), findsOneWidget);
+      // Only an update fixes an outdated peer, so there is nothing to try again.
+      expect(
+        find.text('Try again'),
+        reason == SendFailure.outdated ? findsNothing : findsOneWidget,
+      );
+    });
+  }
+
   testWidgets('picking nothing sends nothing', (tester) async {
     final backend = await pumpApp(tester, pick: null);
     backend.emit(NodeEvent.deviceFound(device: phone()));

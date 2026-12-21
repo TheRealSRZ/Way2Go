@@ -215,6 +215,11 @@ pub enum SendFailure {
     WrongDevice,
     /// The device speaks another protocol or did not use post-quantum TLS.
     Incompatible,
+    /// The device runs Way2Go 0.1, whose first-contact check is too weak to trust. Both
+    /// devices need 0.2 or later.
+    Outdated,
+    /// The receiver does not have enough free space for the files.
+    NoSpace,
     /// Could not reach the device, or the connection dropped.
     Unreachable,
     /// A file could not be read on this device.
