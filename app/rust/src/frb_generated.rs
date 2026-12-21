@@ -1386,6 +1386,22 @@ impl SseDecode for crate::api::types::NodeEvent {
             6 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_fileId = <String>::sse_decode(deserializer);
+                return crate::api::types::NodeEvent::IncomingInterrupted {
+                    session: var_session,
+                    file_id: var_fileId,
+                };
+            }
+            7 => {
+                let mut var_session = <String>::sse_decode(deserializer);
+                let mut var_fileId = <String>::sse_decode(deserializer);
+                return crate::api::types::NodeEvent::IncomingResumed {
+                    session: var_session,
+                    file_id: var_fileId,
+                };
+            }
+            8 => {
+                let mut var_session = <String>::sse_decode(deserializer);
+                let mut var_fileId = <String>::sse_decode(deserializer);
                 let mut var_error = <String>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::FileFailed {
                     session: var_session,
@@ -1393,13 +1409,13 @@ impl SseDecode for crate::api::types::NodeEvent {
                     error: var_error,
                 };
             }
-            7 => {
+            9 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingFinished {
                     session: var_session,
                 };
             }
-            8 => {
+            10 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_byPeer = <bool>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingCancelled {
@@ -1523,17 +1539,25 @@ impl SseDecode for crate::api::types::SendUpdate {
             }
             4 => {
                 let mut var_fileId = <String>::sse_decode(deserializer);
+                let mut var_attempt = <u32>::sse_decode(deserializer);
+                return crate::api::types::SendUpdate::Reconnecting {
+                    file_id: var_fileId,
+                    attempt: var_attempt,
+                };
+            }
+            5 => {
+                let mut var_fileId = <String>::sse_decode(deserializer);
                 return crate::api::types::SendUpdate::FileSent {
                     file_id: var_fileId,
                 };
             }
-            5 => {
+            6 => {
                 return crate::api::types::SendUpdate::Done;
             }
-            6 => {
+            7 => {
                 return crate::api::types::SendUpdate::Cancelled;
             }
-            7 => {
+            8 => {
                 let mut var_reason = <crate::api::types::SendFailure>::sse_decode(deserializer);
                 let mut var_message = <String>::sse_decode(deserializer);
                 return crate::api::types::SendUpdate::Failed {
@@ -1870,22 +1894,34 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 path.into_into_dart().into_dart(),
             ]
             .into_dart(),
+            crate::api::types::NodeEvent::IncomingInterrupted { session, file_id } => [
+                6.into_dart(),
+                session.into_into_dart().into_dart(),
+                file_id.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
+            crate::api::types::NodeEvent::IncomingResumed { session, file_id } => [
+                7.into_dart(),
+                session.into_into_dart().into_dart(),
+                file_id.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
             crate::api::types::NodeEvent::FileFailed {
                 session,
                 file_id,
                 error,
             } => [
-                6.into_dart(),
+                8.into_dart(),
                 session.into_into_dart().into_dart(),
                 file_id.into_into_dart().into_dart(),
                 error.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::types::NodeEvent::IncomingFinished { session } => {
-                [7.into_dart(), session.into_into_dart().into_dart()].into_dart()
+                [9.into_dart(), session.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::NodeEvent::IncomingCancelled { session, by_peer } => [
-                8.into_dart(),
+                10.into_dart(),
                 session.into_into_dart().into_dart(),
                 by_peer.into_into_dart().into_dart(),
             ]
@@ -2007,13 +2043,19 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::SendUpdate {
                 size.into_into_dart().into_dart(),
             ]
             .into_dart(),
+            crate::api::types::SendUpdate::Reconnecting { file_id, attempt } => [
+                4.into_dart(),
+                file_id.into_into_dart().into_dart(),
+                attempt.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
             crate::api::types::SendUpdate::FileSent { file_id } => {
-                [4.into_dart(), file_id.into_into_dart().into_dart()].into_dart()
+                [5.into_dart(), file_id.into_into_dart().into_dart()].into_dart()
             }
-            crate::api::types::SendUpdate::Done => [5.into_dart()].into_dart(),
-            crate::api::types::SendUpdate::Cancelled => [6.into_dart()].into_dart(),
+            crate::api::types::SendUpdate::Done => [6.into_dart()].into_dart(),
+            crate::api::types::SendUpdate::Cancelled => [7.into_dart()].into_dart(),
             crate::api::types::SendUpdate::Failed { reason, message } => [
-                7.into_dart(),
+                8.into_dart(),
                 reason.into_into_dart().into_dart(),
                 message.into_into_dart().into_dart(),
             ]
@@ -2305,22 +2347,32 @@ impl SseEncode for crate::api::types::NodeEvent {
                 <String>::sse_encode(file_id, serializer);
                 <String>::sse_encode(path, serializer);
             }
+            crate::api::types::NodeEvent::IncomingInterrupted { session, file_id } => {
+                <i32>::sse_encode(6, serializer);
+                <String>::sse_encode(session, serializer);
+                <String>::sse_encode(file_id, serializer);
+            }
+            crate::api::types::NodeEvent::IncomingResumed { session, file_id } => {
+                <i32>::sse_encode(7, serializer);
+                <String>::sse_encode(session, serializer);
+                <String>::sse_encode(file_id, serializer);
+            }
             crate::api::types::NodeEvent::FileFailed {
                 session,
                 file_id,
                 error,
             } => {
-                <i32>::sse_encode(6, serializer);
+                <i32>::sse_encode(8, serializer);
                 <String>::sse_encode(session, serializer);
                 <String>::sse_encode(file_id, serializer);
                 <String>::sse_encode(error, serializer);
             }
             crate::api::types::NodeEvent::IncomingFinished { session } => {
-                <i32>::sse_encode(7, serializer);
+                <i32>::sse_encode(9, serializer);
                 <String>::sse_encode(session, serializer);
             }
             crate::api::types::NodeEvent::IncomingCancelled { session, by_peer } => {
-                <i32>::sse_encode(8, serializer);
+                <i32>::sse_encode(10, serializer);
                 <String>::sse_encode(session, serializer);
                 <bool>::sse_encode(by_peer, serializer);
             }
@@ -2425,18 +2477,23 @@ impl SseEncode for crate::api::types::SendUpdate {
                 <u64>::sse_encode(sent, serializer);
                 <u64>::sse_encode(size, serializer);
             }
-            crate::api::types::SendUpdate::FileSent { file_id } => {
+            crate::api::types::SendUpdate::Reconnecting { file_id, attempt } => {
                 <i32>::sse_encode(4, serializer);
+                <String>::sse_encode(file_id, serializer);
+                <u32>::sse_encode(attempt, serializer);
+            }
+            crate::api::types::SendUpdate::FileSent { file_id } => {
+                <i32>::sse_encode(5, serializer);
                 <String>::sse_encode(file_id, serializer);
             }
             crate::api::types::SendUpdate::Done => {
-                <i32>::sse_encode(5, serializer);
-            }
-            crate::api::types::SendUpdate::Cancelled => {
                 <i32>::sse_encode(6, serializer);
             }
-            crate::api::types::SendUpdate::Failed { reason, message } => {
+            crate::api::types::SendUpdate::Cancelled => {
                 <i32>::sse_encode(7, serializer);
+            }
+            crate::api::types::SendUpdate::Failed { reason, message } => {
+                <i32>::sse_encode(8, serializer);
                 <crate::api::types::SendFailure>::sse_encode(reason, serializer);
                 <String>::sse_encode(message, serializer);
             }

@@ -1129,14 +1129,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           path: dco_decode_String(raw[3]),
         );
       case 6:
+        return NodeEvent_IncomingInterrupted(
+          session: dco_decode_String(raw[1]),
+          fileId: dco_decode_String(raw[2]),
+        );
+      case 7:
+        return NodeEvent_IncomingResumed(
+          session: dco_decode_String(raw[1]),
+          fileId: dco_decode_String(raw[2]),
+        );
+      case 8:
         return NodeEvent_FileFailed(
           session: dco_decode_String(raw[1]),
           fileId: dco_decode_String(raw[2]),
           error: dco_decode_String(raw[3]),
         );
-      case 7:
+      case 9:
         return NodeEvent_IncomingFinished(session: dco_decode_String(raw[1]));
-      case 8:
+      case 10:
         return NodeEvent_IncomingCancelled(
           session: dco_decode_String(raw[1]),
           byPeer: dco_decode_bool(raw[2]),
@@ -1213,12 +1223,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           size: dco_decode_u_64(raw[3]),
         );
       case 4:
-        return SendUpdate_FileSent(fileId: dco_decode_String(raw[1]));
+        return SendUpdate_Reconnecting(
+          fileId: dco_decode_String(raw[1]),
+          attempt: dco_decode_u_32(raw[2]),
+        );
       case 5:
-        return SendUpdate_Done();
+        return SendUpdate_FileSent(fileId: dco_decode_String(raw[1]));
       case 6:
-        return SendUpdate_Cancelled();
+        return SendUpdate_Done();
       case 7:
+        return SendUpdate_Cancelled();
+      case 8:
         return SendUpdate_Failed(
           reason: dco_decode_send_failure(raw[1]),
           message: dco_decode_String(raw[2]),
@@ -1608,16 +1623,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 6:
         var var_session = sse_decode_String(deserializer);
         var var_fileId = sse_decode_String(deserializer);
+        return NodeEvent_IncomingInterrupted(
+          session: var_session,
+          fileId: var_fileId,
+        );
+      case 7:
+        var var_session = sse_decode_String(deserializer);
+        var var_fileId = sse_decode_String(deserializer);
+        return NodeEvent_IncomingResumed(
+          session: var_session,
+          fileId: var_fileId,
+        );
+      case 8:
+        var var_session = sse_decode_String(deserializer);
+        var var_fileId = sse_decode_String(deserializer);
         var var_error = sse_decode_String(deserializer);
         return NodeEvent_FileFailed(
           session: var_session,
           fileId: var_fileId,
           error: var_error,
         );
-      case 7:
+      case 9:
         var var_session = sse_decode_String(deserializer);
         return NodeEvent_IncomingFinished(session: var_session);
-      case 8:
+      case 10:
         var var_session = sse_decode_String(deserializer);
         var var_byPeer = sse_decode_bool(deserializer);
         return NodeEvent_IncomingCancelled(
@@ -1710,12 +1739,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         );
       case 4:
         var var_fileId = sse_decode_String(deserializer);
-        return SendUpdate_FileSent(fileId: var_fileId);
+        var var_attempt = sse_decode_u_32(deserializer);
+        return SendUpdate_Reconnecting(
+          fileId: var_fileId,
+          attempt: var_attempt,
+        );
       case 5:
-        return SendUpdate_Done();
+        var var_fileId = sse_decode_String(deserializer);
+        return SendUpdate_FileSent(fileId: var_fileId);
       case 6:
-        return SendUpdate_Cancelled();
+        return SendUpdate_Done();
       case 7:
+        return SendUpdate_Cancelled();
+      case 8:
         var var_reason = sse_decode_send_failure(deserializer);
         var var_message = sse_decode_String(deserializer);
         return SendUpdate_Failed(reason: var_reason, message: var_message);
@@ -2102,23 +2138,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_String(session, serializer);
         sse_encode_String(fileId, serializer);
         sse_encode_String(path, serializer);
+      case NodeEvent_IncomingInterrupted(
+        session: final session,
+        fileId: final fileId,
+      ):
+        sse_encode_i_32(6, serializer);
+        sse_encode_String(session, serializer);
+        sse_encode_String(fileId, serializer);
+      case NodeEvent_IncomingResumed(
+        session: final session,
+        fileId: final fileId,
+      ):
+        sse_encode_i_32(7, serializer);
+        sse_encode_String(session, serializer);
+        sse_encode_String(fileId, serializer);
       case NodeEvent_FileFailed(
         session: final session,
         fileId: final fileId,
         error: final error,
       ):
-        sse_encode_i_32(6, serializer);
+        sse_encode_i_32(8, serializer);
         sse_encode_String(session, serializer);
         sse_encode_String(fileId, serializer);
         sse_encode_String(error, serializer);
       case NodeEvent_IncomingFinished(session: final session):
-        sse_encode_i_32(7, serializer);
+        sse_encode_i_32(9, serializer);
         sse_encode_String(session, serializer);
       case NodeEvent_IncomingCancelled(
         session: final session,
         byPeer: final byPeer,
       ):
-        sse_encode_i_32(8, serializer);
+        sse_encode_i_32(10, serializer);
         sse_encode_String(session, serializer);
         sse_encode_bool(byPeer, serializer);
     }
@@ -2192,15 +2242,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_String(fileId, serializer);
         sse_encode_u_64(sent, serializer);
         sse_encode_u_64(size, serializer);
-      case SendUpdate_FileSent(fileId: final fileId):
+      case SendUpdate_Reconnecting(
+        fileId: final fileId,
+        attempt: final attempt,
+      ):
         sse_encode_i_32(4, serializer);
         sse_encode_String(fileId, serializer);
-      case SendUpdate_Done():
+        sse_encode_u_32(attempt, serializer);
+      case SendUpdate_FileSent(fileId: final fileId):
         sse_encode_i_32(5, serializer);
-      case SendUpdate_Cancelled():
+        sse_encode_String(fileId, serializer);
+      case SendUpdate_Done():
         sse_encode_i_32(6, serializer);
-      case SendUpdate_Failed(reason: final reason, message: final message):
+      case SendUpdate_Cancelled():
         sse_encode_i_32(7, serializer);
+      case SendUpdate_Failed(reason: final reason, message: final message):
+        sse_encode_i_32(8, serializer);
         sse_encode_send_failure(reason, serializer);
         sse_encode_String(message, serializer);
     }

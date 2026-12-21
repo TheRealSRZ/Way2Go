@@ -205,6 +205,25 @@ sealed class NodeEvent with _$NodeEvent {
     required String path,
   }) = NodeEvent_FileReceived;
 
+  /// The sender's connection dropped during a file. Its data so far is kept while the
+  /// sender reconnects; the transfer is still running.
+  const factory NodeEvent.incomingInterrupted({
+    /// Session id.
+    required String session,
+
+    /// File id.
+    required String fileId,
+  }) = NodeEvent_IncomingInterrupted;
+
+  /// The sender reconnected and is continuing an interrupted file.
+  const factory NodeEvent.incomingResumed({
+    /// Session id.
+    required String session,
+
+    /// File id.
+    required String fileId,
+  }) = NodeEvent_IncomingResumed;
+
   /// A file failed and its partial data was deleted.
   const factory NodeEvent.fileFailed({
     /// Session id.
@@ -365,6 +384,16 @@ sealed class SendUpdate with _$SendUpdate {
     /// File size.
     required BigInt size,
   }) = SendUpdate_Progress;
+
+  /// The connection dropped during a file; reconnecting to continue it where it stopped.
+  /// Progress for the file means it is moving again.
+  const factory SendUpdate.reconnecting({
+    /// File id.
+    required String fileId,
+
+    /// 1 for the first retry, then 2, 3, ...
+    required int attempt,
+  }) = SendUpdate_Reconnecting;
 
   /// The receiver confirmed one file.
   const factory SendUpdate.fileSent({
