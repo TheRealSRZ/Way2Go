@@ -39,6 +39,9 @@ abstract class Way2GoNode implements RustOpaqueInterface {
   /// The TCP port this device receives on.
   int get port;
 
+  /// Whether this device is receiving: accepting connections and announcing itself.
+  bool get receiving;
+
   /// Announces this device now, so others see it straight away.
   void refresh();
 
@@ -58,6 +61,12 @@ abstract class Way2GoNode implements RustOpaqueInterface {
     required List<String> paths,
     String? pin,
   });
+
+  /// Turns receiving on or off. Off stops the transfer server, declines offers waiting for
+  /// an answer and tells other devices this one is not receiving; finding devices and
+  /// sending still work. Cancel a running incoming transfer first, or its partial files
+  /// stay behind.
+  Future<void> setReceiving({required bool on_});
 
   /// Starts discovery and the receiver.
   static Future<Way2GoNode> start({required NodeConfig config}) =>
