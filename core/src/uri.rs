@@ -47,12 +47,23 @@ impl FromStr for PairingUri {
             .ok_or_else(bad)?;
         let (addr, fingerprint) = rest.split_once('/').ok_or_else(bad)?;
         let fingerprint = fingerprint.strip_suffix('/').unwrap_or(fingerprint);
+        let addr: SocketAddrV4 = addr.parse().map_err(|_| bad())?;
+        if !is_device_address(addr) {
+            return Err(bad());
+        }
         Ok(Self {
-            addr: addr.parse().map_err(|_| bad())?,
+            addr,
             fingerprint: Fingerprint::from_hex(&fingerprint.to_ascii_lowercase())
                 .map_err(|_| bad())?,
         })
     }
+}
+
+/// A link must name one device: not port 0, nor an unspecified, broadcast or multicast address,
+/// which a crafted QR code could otherwise use to make the app connect somewhere odd.
+fn is_device_address(addr: SocketAddrV4) -> bool {
+    let ip = addr.ip();
+    addr.port() != 0 && !ip.is_unspecified() && !ip.is_broadcast() && !ip.is_multicast()
 }
 
 #[cfg(test)]
@@ -88,6 +99,11 @@ mod tests {
             "way2go://192.168.1.2/00",
             "way2go://not-an-ip:52020/00",
             "way2go://192.168.1.2:52020/xyz",
+            "way2go://192.168.1.2:0/0000000000000000000000000000000000000000000000000000000000000000",
+            "way2go://0.0.0.0:52020/0000000000000000000000000000000000000000000000000000000000000000",
+            "way2go://255.255.255.255:52020/0000000000000000000000000000000000000000000000000000000000000000",
+            "way2go://239.255.42.99:52020/0000000000000000000000000000000000000000000000000000000000000000",
+            "way2go://192.168.1.2:52020/+000000000000000000000000000000000000000000000000000000000000000",
         ] {
             assert!(bad.parse::<PairingUri>().is_err(), "accepted {bad:?}");
         }

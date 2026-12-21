@@ -66,6 +66,10 @@ pub enum Error {
     /// The per-session TLS certificate could not be made.
     #[error(transparent)]
     Cert(#[from] rcgen::Error),
+    /// The other device runs Way2Go 0.1, whose first-contact verification code is too weak to
+    /// trust. Both devices need Way2Go 0.2 or later.
+    #[error("the other device runs an older Way2Go; update both devices to 0.2 or later")]
+    PeerOutdated,
 }
 
 impl From<aws_lc_rs::error::Unspecified> for Error {
