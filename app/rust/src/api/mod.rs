@@ -2,5 +2,6 @@
 //! or in [`crate::node`].
 
 pub mod device;
+pub mod network;
 pub mod node;
 pub mod types;

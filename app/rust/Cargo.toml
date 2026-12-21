@@ -18,6 +18,14 @@ tokio = { version = "1", features = ["rt", "sync"] }
 tokio-util = "0.7.20"
 way2go_core = { path = "../../core" }
 
+# Windows only: reads whether the PC's network is Public through the Network List Manager
+# (COM), so the app can explain why nothing can send to it. No processes are started.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101.0", default-features = false, features = [
+    "Win32_Networking_NetworkListManager",
+    "Win32_System_Com",
+] }
+
 [build-dependencies]
 winresource = { version = "0.1.34", default-features = false }
 
