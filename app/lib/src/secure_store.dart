@@ -15,20 +15,21 @@ abstract interface class SecretStore {
   Future<void> delete(String key);
 }
 
-/// Android: values are encrypted with AES-256-GCM under a key that is itself wrapped by an
-/// RSA key held in the Android Keystore (hardware-backed where the phone has a TEE or
-/// StrongBox), so the plain values never touch the disk.
+/// Android: the plugin's standard scheme (flutter_secure_storage 11). Values are encrypted
+/// with AES-GCM under a random key that is wrapped by an RSA-OAEP (SHA-256) key generated
+/// inside the Android Keystore, hardware-backed on phones with a TEE, so the plain values
+/// never touch the disk and the wrapping key never leaves the Keystore.
 ///
 /// `resetOnError` is off: the plugin's default is to wipe every stored value when one cannot
 /// be decrypted, which would silently replace this device's identity. Way2Go instead tells
 /// the user and lets them reset it on purpose (see `IdentityStore`).
 ///
-/// No biometric prompt: the app must be able to start, and receive, without the user
-/// unlocking a prompt each time; the Keystore already ties the key to this app and device.
+/// Not the plugin's Keystore-AES ("biometric") scheme: on any phone with a screen lock it
+/// requires a biometric or PIN prompt to read, and the app must start, and receive, without
+/// one. Switching scheme would also migrate the existing identity, a needless risk.
 const secureAndroidOptions = AndroidOptions(
   resetOnError: false,
   migrateOnAlgorithmChange: true,
-  migrateWithBackup: true,
 );
 
 /// Windows: values are encrypted with DPAPI for the signed-in Windows user and kept in the
