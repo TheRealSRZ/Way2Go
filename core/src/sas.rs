@@ -30,7 +30,7 @@ pub fn verification_code(a: &Fingerprint, b: &Fingerprint) -> String {
 
     let mut code = String::with_capacity(CODE_CHARS + 2);
     for i in 0..CODE_CHARS {
-        if i > 0 && i % 4 == 0 {
+        if i > 0 && i.is_multiple_of(4) {
             code.push('-');
         }
         let shift = 64 - 5 * (i + 1);
