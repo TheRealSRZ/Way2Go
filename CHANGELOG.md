@@ -2,7 +2,7 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
-## Unreleased
+## 0.2.0
 
 Version 0.2 is about security and reliability.
 
