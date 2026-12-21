@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'src/android/background_transfers.dart';
 import 'src/backend.dart';
 import 'src/brand.dart';
 import 'src/identity_store.dart';
@@ -160,7 +161,9 @@ class Way2GoApp extends ConsumerWidget {
     theme: way2goTheme(Brightness.light),
     darkTheme: way2goTheme(Brightness.dark),
     themeMode: ref.watch(settingsProvider.select((s) => s.themeMode)),
-    home: const _Lifecycle(child: IncomingWatcher(child: HomeScreen())),
+    home: const _Lifecycle(
+      child: IncomingWatcher(child: BackgroundTransfers(child: HomeScreen())),
+    ),
   );
 }
 
