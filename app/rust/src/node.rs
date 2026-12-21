@@ -398,6 +398,9 @@ async fn run_send(
         tokio::spawn(async move {
             while let Some(event) = rx.recv().await {
                 emit(match event {
+                    // Resuming happens on its own; progress picks up again once it does. (The
+                    // app shows no separate state for it yet.)
+                    SendEvent::Reconnecting { .. } => continue,
                     SendEvent::Connected(peer) => SendUpdate::Connected {
                         fingerprint: peer.peer_fingerprint.to_hex(),
                         verification_code: peer.verification_code,
@@ -556,6 +559,8 @@ fn receiver_event(
             lock(offers).remove(&session);
             NodeEvent::IncomingCancelled { session, by_peer }
         }
+        // The transfer waits for the sender to resume; progress continues if it does.
+        ReceiverEvent::Interrupted { .. } => return None,
     })
 }
 

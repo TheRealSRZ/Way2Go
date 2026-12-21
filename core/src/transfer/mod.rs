@@ -20,10 +20,11 @@ pub mod protocol;
 mod server;
 
 pub use client::{
-    Connection, OutgoingFile, SendEvent, SendOptions, collect_files, connect, send_files,
+    Connection, DEFAULT_RETRIES, OutgoingFile, SendEvent, SendOptions, UploadStatus, collect_files,
+    connect, send_files,
 };
 pub use protocol::{FileOffer, InfoResponse, OfferRequest, OfferResponse};
-pub use server::{IncomingOffer, Receiver, ReceiverConfig, ReceiverEvent};
+pub use server::{IncomingOffer, RESUME_WINDOW, Receiver, ReceiverConfig, ReceiverEvent};
 
 /// Up to this many files upload at the same time.
 pub const MAX_PARALLEL_UPLOADS: usize = 3;
