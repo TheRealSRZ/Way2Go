@@ -152,7 +152,11 @@ to the table in section 5.
   trusted-devices work; W2G-06 and the offer rate limit are open (see section 5).
 - **Status after v0.2:** W2G-03 fixed (PIN in secure storage, 0.1 PIN migrated). W2G-07 fixed:
   trusted devices, **Only accept from trusted devices** and a **Receive files** switch. W2G-06
-  (stronger PIN lockout) is being fixed in v0.2.
+  mostly fixed: PINs and tokens are compared as SHA-256 digests in constant time (no length
+  leak); wrong PINs are remembered for at most 256 addresses; and on top of the per-address
+  lockout, 20 wrong PINs from all addresses within a minute refuse every PIN offer for the rest
+  of that minute. Still open: failed attempts are not shown to the user, and a 4-digit PIN stays
+  weak against a patient attacker, so trusted devices are the stronger control.
 
 ### 4.6 Discovery (`core/src/discovery.rs`, `core/src/scan.rs`)
 
@@ -178,8 +182,14 @@ to the table in section 5.
   most once a minute per IP ([networking.md](networking.md#limits-that-keep-discovery-safe-on-a-shared-network)).
   The event channel is still unbounded in type, but its rate is now bounded by these limits.
   W2G-10 fixed: replies go only to private, link-local or same-network addresses, at most one per
-  second per IP (any port) and 16 per second in total. W2G-09 open: the first key heard for a
-  fingerprint still wins until it times out, and a full device list keeps the devices it has, so
+  second per IP (any port) and 16 per second in total. W2G-09 mostly fixed: a hello carries only
+  the Ed25519 key, so anyone could sign a hello claiming another device's fingerprint. When two
+  keys claim one fingerprint, discovery now opens a secure connection to both and lists only the
+  one that proves the full hybrid identity, then drops hellos signed with any other key (at most
+  4 checks at a time, one round per fingerprint per 10 s, 256 remembered keys). Still open: a
+  device's own genuine hello can be re-sent from another address to point its listing there
+  until its next hello (sends are pinned to the fingerprint, so this can only make a send fail
+  with "wrong device"), and a full device list keeps the devices it has, so
   a flood can still hide devices from the list (denial of service only; the QR code and typed
   addresses still work).
 
@@ -197,9 +207,11 @@ to the table in section 5.
   15 seconds, so one LAN host can hold every slot and block receiving. W2G-11: an authenticated
   but idle HTTP keep-alive connection has no idle timeout.
 - **Status:** open (transfer server).
-- **Status after v0.2:** W2G-05 (per-address connection caps) is being fixed in v0.2. The channel
-  binding exchange now has its own 10-second limit (W2G-02). W2G-11 is open until checked against
-  the transfer server's connection limits.
+- **Status after v0.2:** W2G-05 fixed: at most 8 connections per IP address (enough for 3
+  uploads, an offer and 3 reconnects), TLS handshake limited to 10 s, then channel binding to
+  10 s more (W2G-02). W2G-11 fixed: kept-alive connections close after 20 s idle; while a
+  resuming sender re-hashes a large part it keeps its connection alive with a small
+  `GET /api/v1/info` every 5 s.
 
 ### 4.8 File system (`core/src/transfer/paths.rs`, server)
 
@@ -280,8 +292,8 @@ to the table in section 5.
 
 ## 5. Findings and their status
 
-Severity is for v0.1 unless noted. "Being fixed in v0.2" means the work is under way for the
-v0.2 release; check the [changelog](../CHANGELOG.md) for what shipped.
+Severity is for v0.1 unless noted. Status is as of the v0.2 release; check the
+[changelog](../CHANGELOG.md) for what shipped.
 
 | Id | Area | Finding | Severity | Status after v0.2 |
 | --- | --- | --- | --- | --- |
@@ -289,13 +301,13 @@ v0.2 release; check the [changelog](../CHANGELOG.md) for what shipped.
 | W2G-02 | Channel binding | No time limit inside the auth exchange (relied on callers). | Low | Fixed in v0.2 (10 s) |
 | W2G-03 | Storage | PIN stored in plain text in `settings.json`. | Medium | Fixed in v0.2 (secure storage; 0.1 PIN migrated) |
 | W2G-04 | Android | App data, including settings and history, is eligible for backup. | Medium | Fixed in v0.2 (no backup or device-to-device copy) |
-| W2G-05 | Receiver | One host can occupy all 32 connection slots for 15 s at a time. | Medium | Being fixed in v0.2 (per-address connection caps) |
-| W2G-06 | Receiver | PIN lockout is per IP; length leaks; failures invisible to the user. | Medium | Being fixed in v0.2 (stronger PIN lockout) |
+| W2G-05 | Receiver | One host can occupy all 32 connection slots for 15 s at a time. | Medium | Fixed in v0.2 (8 connections per address, 10 s handshake) |
+| W2G-06 | Receiver | PIN lockout is per IP; length leaks; failures invisible to the user. | Medium | Mostly fixed in v0.2 (digest compare, global backoff); failed attempts not yet shown |
 | W2G-07 | Receiver | Anyone can prompt the user with offers; no trusted-only mode. | Low | Fixed in v0.2 (trusted devices, trusted-only mode, receive switch) |
 | W2G-08 | Discovery | Unbounded peer map and event channel; unsigned "incompatible" events. | Medium | Fixed in v0.2 (per-IP rate limits, 256-device cap) |
-| W2G-09 | Discovery | First hello for a fingerprint wins; squatting hides a device. | Low | Open |
+| W2G-09 | Discovery | First hello for a fingerprint wins; squatting hides a device. | Low | Mostly fixed in v0.2 (contested fingerprints are checked over a secure connection) |
 | W2G-10 | Discovery | Weak reflection: reply limit per address and port, any source. | Low | Fixed in v0.2 (replies per IP, global cap, private addresses only) |
-| W2G-11 | Receiver | Authenticated idle keep-alive connections have no idle timeout. | Low | Open (check with W2G-05) |
+| W2G-11 | Receiver | Authenticated idle keep-alive connections have no idle timeout. | Low | Fixed in v0.2 (20 s idle timeout) |
 | W2G-12 | Bridge | Identity secret crosses FFI as a plain byte list; not wiped. | Low | Open |
 | W2G-13 | Release | Release and website workflows use tag-pinned actions near secrets. | Medium | Fixed in v0.2 (all workflows SHA-pinned) |
 | W2G-14 | TLS | Resumption/tickets on by default; any signature scheme accepted for the session certificate. | Info | Fixed in v0.2 |

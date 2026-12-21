@@ -160,7 +160,8 @@ The receiver asks its user, who has 120 seconds to answer. Responses:
   the user taps Accept. `features` (v0.2, optional) lists the features the receiver will use for
   this session: those the sender offered that it also supports.
 - `403` if declined or unanswered, `401` for a missing or wrong PIN, `429` after 5 wrong PINs
-  from one address (for 60 seconds), `409` if the receiver is busy with another offer or transfer,
+  from one address (for 60 seconds) or after 20 wrong PINs from all addresses within a minute
+  (for the rest of that minute), `409` if the receiver is busy with another offer or transfer,
   `410` if the receiver cancelled while asking, `400` for an unsafe offer, `507` if it does not
   fit.
 

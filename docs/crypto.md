@@ -182,7 +182,8 @@ fingerprint simply fails channel binding.
 - Uploads need both a per-file token (128 random bits) and a connection whose channel binding
   proved the same fingerprint as the offer, so a stolen token is useless to another device.
 - Tokens and the PIN are compared in constant time. Five wrong PINs from one address lock offers
-  from it out for 60 seconds (see [threat-model.md](threat-model.md) for the limits of this).
+  from it out for 60 seconds, and 20 wrong PINs from all addresses within a minute refuse every
+  PIN offer for the rest of that minute (see [threat-model.md](threat-model.md) for the limits of this).
 - File names from the network are validated against Windows and Unix rules and rejected, never
   rewritten, so no name can reach outside the save folder.
 

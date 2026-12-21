@@ -33,7 +33,8 @@ hanging. Install 0.2 on every device you use.
 - The receiver limits how many connections one address can hold, and locks out PIN guessing
   more strongly.
 - Discovery is rate limited: floods of fake devices cannot fill the device list or slow the app
-  down, and replies cannot be used to flood other devices.
+  down, replies cannot be used to flood other devices, and a device can no longer hide another
+  by announcing its identity first.
 - Release builds are harder to tamper with: every build step is pinned to an exact version, each
   release job gets only the permissions it needs, Android APKs may only ask for a reviewed list of
   permissions, and Windows checks that the bundled Microsoft runtime is signed by Microsoft. How
