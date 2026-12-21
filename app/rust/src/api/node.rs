@@ -57,8 +57,8 @@ impl Way2GoNode {
     /// an answer and tells other devices this one is not receiving; finding devices and
     /// sending still work. Cancel a running incoming transfer first, or its partial files
     /// stay behind.
-    pub async fn set_receiving(&self, on: bool) -> anyhow::Result<()> {
-        self.inner.set_receiving(on).await
+    pub async fn set_receiving(&self, enabled: bool) -> anyhow::Result<()> {
+        self.inner.set_receiving(enabled).await
     }
 
     /// Streams nearby-device and incoming-transfer events. Call once, right after `start`.

@@ -114,7 +114,7 @@ class RustBackend implements Way2GoBackend {
   bool get receiving => _node.receiving;
 
   @override
-  Future<void> setReceiving({required bool on}) => _node.setReceiving(on_: on);
+  Future<void> setReceiving({required bool on}) => _node.setReceiving(enabled: on);
 
   @override
   Future<void> updateSettings({
