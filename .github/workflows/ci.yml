@@ -173,7 +173,17 @@ jobs:
       - run: npm ci
       - name: Audit npm dependencies
         # Known vulnerabilities (high and critical) and registry signatures of every package.
+        # `npm audit signatures` fetches keys and attestations over the network, and the
+        # registry's answers sometimes fail for a while (EMISSINGSIGNATUREKEY, or an attestation
+        # reported invalid whose digest matches the locked tarball). Try three times; a real
+        # problem fails every time, and `npm ci` has already checked every tarball against the
+        # SHA-512 in package-lock.json.
         run: |
           npm audit --audit-level=high
-          npm audit signatures
+          for attempt in 1 2 3; do
+            if npm audit signatures; then exit 0; fi
+            echo "::warning::npm audit signatures failed (attempt $attempt of 3)."
+            sleep $((attempt * 20))
+          done
+          exit 1
       - run: npm run build
