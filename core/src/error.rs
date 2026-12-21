@@ -66,6 +66,9 @@ pub enum Error {
     /// The per-session TLS certificate could not be made.
     #[error(transparent)]
     Cert(#[from] rcgen::Error),
+    /// The receiver does not have room for the offered files.
+    #[error("the receiver does not have enough free space")]
+    InsufficientStorage,
 }
 
 impl From<aws_lc_rs::error::Unspecified> for Error {

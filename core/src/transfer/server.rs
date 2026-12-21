@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -25,7 +25,9 @@ use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 
-use super::paths::{SafePath, create_unique};
+use super::paths::{
+    SafePath, check_collisions, create_dirs, create_unique, persist_no_replace, remove_stale_parts,
+};
 use super::protocol::{
     CompleteRequest, ErrorBody, FileOffer, InfoResponse, MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER,
     OfferRequest, OfferResponse,
@@ -58,6 +60,15 @@ const PIN_LOCKOUT: Duration = Duration::from_secs(60);
 const REFUSED_BODY_LIMIT: usize = 64 * 1024;
 /// Name suffix of files still being received.
 pub(crate) const PART_SUFFIX: &str = ".way2go-part";
+/// Partial files untouched for this long are left over from a crash and deleted when the
+/// receiver starts. Far longer than any live upload or resume window, so a second Way2Go
+/// instance saving into the same folder never loses a file it is still receiving.
+const STALE_PART_AGE: Duration = Duration::from_secs(60 * 60);
+/// Free space kept on the save folder's volume on top of the offered bytes, so a transfer never
+/// fills the disk to the last byte (which can break the operating system or other apps).
+const SPACE_MARGIN: u64 = 32 << 20;
+/// Allowance per file for file system overhead: a partly used cluster and metadata.
+const SPACE_PER_FILE: u64 = 64 << 10;
 
 /// Receiver settings.
 #[derive(Debug, Clone)]
@@ -154,10 +165,12 @@ pub struct IncomingOffer {
 }
 
 impl IncomingOffer {
-    /// Sum of all file sizes.
+    /// Sum of all file sizes. The receiver checked that it does not overflow.
     #[must_use]
     pub fn total_size(&self) -> u64 {
-        self.files.iter().map(|f| f.size).sum()
+        self.files
+            .iter()
+            .fold(0u64, |sum, f| sum.saturating_add(f.size))
     }
 
     /// Accepts the offer; the sender starts uploading.
@@ -203,12 +216,15 @@ impl Receiver {
         addr: SocketAddr,
     ) -> Result<(Self, mpsc::UnboundedReceiver<ReceiverEvent>)> {
         std::fs::create_dir_all(&config.save_dir)?;
+        let runtime = tokio::runtime::Handle::current();
+        sweep_stale_parts(&runtime, config.save_dir.clone());
         let listener = TcpListener::bind(addr).await?;
         let local_addr = listener.local_addr()?;
         let acceptor = TlsAcceptor::from(server_config(&SessionCertificate::generate()?)?);
         let (events, event_rx) = mpsc::unbounded_channel();
         let limit = Arc::new(Semaphore::new(config.max_connections.max(1)));
         let state = Arc::new(State {
+            runtime,
             identity,
             config: Mutex::new(config),
             events,
@@ -261,6 +277,9 @@ impl Receiver {
             .config
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        if config.save_dir != save_dir {
+            sweep_stale_parts(&self.state.runtime, save_dir.clone());
+        }
         config.device = device;
         config.save_dir = save_dir;
         config.pin = pin;
@@ -269,6 +288,8 @@ impl Receiver {
 }
 
 struct State {
+    /// The runtime the receiver runs on, for work started from outside it (settings changes).
+    runtime: tokio::runtime::Handle,
     identity: Arc<Identity>,
     config: Mutex<ReceiverConfig>,
     events: mpsc::UnboundedSender<ReceiverEvent>,
@@ -413,6 +434,11 @@ impl State {
         });
         self.set_file_state(session_id, file_id, FileState::Failed);
     }
+}
+
+/// Deletes partial files a crash left in `dir`, in the background.
+fn sweep_stale_parts(runtime: &tokio::runtime::Handle, dir: PathBuf) {
+    runtime.spawn_blocking(move || remove_stale_parts(&dir, PART_SUFFIX, STALE_PART_AGE));
 }
 
 fn discard(session: &Session) {
@@ -600,7 +626,7 @@ fn check_offer(files: &[FileOffer]) -> Result<Vec<(FileOffer, SafePath)>> {
         return Err(Error::Protocol("offer must list 1 to 10000 files".into()));
     }
     let mut seen = std::collections::HashSet::new();
-    let mut targets = std::collections::HashSet::new();
+    let mut total = 0u64;
     let mut out = Vec::with_capacity(files.len());
     for file in files {
         let id_ok = !file.id.is_empty()
@@ -615,17 +641,44 @@ fn check_offer(files: &[FileOffer]) -> Result<Vec<(FileOffer, SafePath)>> {
                 file.id
             )));
         }
+        total = total.checked_add(file.size).ok_or_else(|| {
+            Error::Protocol("offered sizes add up to more than 2^64 bytes".into())
+        })?;
         let path = SafePath::new(&file.name, file.path.as_deref())?;
-        // Two files with the same target would race for one name; refuse such offers.
-        if !targets.insert(path.display().to_lowercase()) {
-            return Err(Error::InvalidPath(format!(
-                "{:?} is listed twice",
-                path.display()
-            )));
-        }
         out.push((file.clone(), path));
     }
+    // Two files with the same target would race for one name; refuse such offers.
+    check_collisions(out.iter().map(|(_, path)| path))?;
     Ok(out)
+}
+
+/// Bytes the save folder's volume must have free to take `files`.
+fn space_needed(files: &[FileOffer]) -> u64 {
+    files.iter().fold(SPACE_MARGIN, |sum, f| {
+        sum.saturating_add(f.size).saturating_add(SPACE_PER_FILE)
+    })
+}
+
+/// Refuses an offer the save folder's volume has no room for, before the user is asked. Also
+/// recreates the save folder if it went missing, and refuses the offer if it cannot.
+async fn check_free_space(dir: PathBuf, files: &[FileOffer]) -> std::result::Result<(), Reply> {
+    let needed = space_needed(files);
+    let available = tokio::task::spawn_blocking(move || -> std::io::Result<u64> {
+        std::fs::create_dir_all(&dir)?;
+        fs4::available_space(&dir)
+    })
+    .await;
+    match available {
+        Ok(Ok(available)) if available >= needed => Ok(()),
+        Ok(Ok(_)) => Err(error(
+            StatusCode::INSUFFICIENT_STORAGE,
+            Error::InsufficientStorage.to_string(),
+        )),
+        _ => Err(error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "the save folder is not available",
+        )),
+    }
 }
 
 /// Returns an error reply if the PIN is missing or wrong, and counts failures per address.
@@ -671,6 +724,10 @@ async fn offer(state: &State, peer: &Authenticated, ip: IpAddr, req: Request<Inc
         Ok(files) => files,
         Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
     };
+    let save_dir = state.config().save_dir;
+    if let Err(reply) = check_free_space(save_dir.clone(), &request.files).await {
+        return reply;
+    }
     state.expire_idle_session();
 
     let id = random_hex();
@@ -682,7 +739,7 @@ async fn offer(state: &State, peer: &Authenticated, ip: IpAddr, req: Request<Inc
         inner.session = Some(Session {
             id: id.clone(),
             peer: peer.peer_fingerprint,
-            save_dir: state.config().save_dir,
+            save_dir,
             accepted: false,
             last_activity: Instant::now(),
             cancel: CancellationToken::new(),
@@ -827,16 +884,17 @@ async fn upload(
         settled: false,
     };
     let result = async {
-        let dir = path.dir_under(&save_dir);
+        let dirs = path.dirs.clone();
         let name = path.name.clone();
-        let part = tokio::task::spawn_blocking(move || {
-            std::fs::create_dir_all(&dir)?;
+        let (part, file) = tokio::task::spawn_blocking(move || {
+            let dir = create_dirs(&save_dir, &dirs)?;
             create_unique(&dir, &name, PART_SUFFIX)
         })
         .await
         .map_err(|_| Error::Cancelled)??;
         guard.part = Some(part.clone());
-        let sha256 = write_body(state, session_id, file_id, &part, size, &cancel, body).await?;
+        let file = tokio::fs::File::from_std(file);
+        let sha256 = write_body(state, session_id, file_id, file, size, &cancel, body).await?;
         Ok::<_, Error>((part, sha256))
     }
     .await;
@@ -948,12 +1006,11 @@ async fn write_body(
     state: &State,
     session_id: &str,
     file_id: &str,
-    part: &Path,
+    file: tokio::fs::File,
     size: u64,
     cancel: &CancellationToken,
     mut body: Incoming,
 ) -> Result<[u8; 32]> {
-    let file = tokio::fs::OpenOptions::new().write(true).open(part).await?;
     let mut out = BufWriter::with_capacity(WRITE_BUFFER, file);
     let mut hash = digest::Context::new(&digest::SHA256);
     let mut received = 0u64;
@@ -1031,18 +1088,11 @@ async fn complete(
         return error(StatusCode::UNPROCESSABLE_ENTITY, "hash mismatch");
     }
 
-    let dir = path.dir_under(&save_dir);
-    let name = path.name.clone();
     let moved = tokio::task::spawn_blocking(move || -> Result<PathBuf> {
-        // Reserve a free name first, then move the finished file over the empty placeholder,
-        // so an existing file is never replaced.
-        let target = create_unique(&dir, &name, "")?;
-        if let Err(e) = std::fs::rename(&part, &target) {
-            let _ = std::fs::remove_file(&target);
+        let dir = create_dirs(&save_dir, &path.dirs)?;
+        persist_no_replace(&part, &dir, &path.name).inspect_err(|_| {
             let _ = std::fs::remove_file(&part);
-            return Err(e.into());
-        }
-        Ok(target)
+        })
     })
     .await
     .map_err(|_| Error::Cancelled)

@@ -97,10 +97,34 @@ Error responses carry `{ "error": "<short English text>" }`.
 - `id` is 1 to 64 characters from `A-Z a-z 0-9 - _`, unique in the offer. An offer lists 1 to
   10,000 files.
 - `path` keeps folder structure for folder transfers and is always relative with `/` separators.
-  Receivers reject the whole offer (`400`) if any name or folder is empty, `.` or `..`, longer than
-  255 bytes, contains a control character or any of `/ \ : * ? " < > |`, ends with a dot or space,
-  is a reserved Windows name (`CON`, `NUL`, `COM1`, ... with or without an extension), nests deeper
-  than 32 folders, or if two files would land on the same name.
+  Names are used exactly as sent: nothing is percent-decoded or otherwise unescaped. Receivers
+  reject the whole offer (`400`) if any name or folder:
+  - is empty, `.` or `..`, longer than 255 bytes, or nests deeper than 32 folders;
+  - contains a control character or any of `/ \ : * ? " < > |` (so also NTFS alternate data
+    streams such as `a:b` or `a::$DATA`);
+  - contains a look-alike of a path separator (U+2044, U+2215, U+2216, U+29F5, U+29F8, U+29F9) or
+    a bidirectional override or isolate (U+202A to U+202E, U+2066 to U+2069), which can disguise
+    `gpj.exe` as `exe.jpg`;
+  - ends with a dot or space (Windows strips them);
+  - is a reserved Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `CLOCK$`,
+    `COM0`-`COM9`, `LPT0`-`LPT9` and the superscript forms `COM¹`-`COM³`, `LPT¹`-`LPT³`), with or
+    without an extension or trailing spaces;
+  - has the shape of an NTFS 8.3 short name (`PROGRA~1`, `REPORT~1.PDF`: up to 8 characters
+    ending in `~` and digits, extension up to 3), which Windows may resolve to another file;
+  - after Unicode compatibility normalisation (NFKC) contains `/` or `\`, consists only of dots
+    and spaces (fullwidth `．．`, `‥`), or is a device name (fullwidth `ＣＯＮ`). Fullwidth `：`,
+    `？` and similar stay allowed, since East Asian file names use them in place of the forbidden
+    ASCII characters.
+
+  The offer is also rejected if two entries would land on the same name on a case-insensitive or
+  normalisation-insensitive file system (compared after NFKC and lower-casing, so `a.txt` and
+  `A.TXT`, or `é` as one or as two code points, clash), if a file has the same name as a folder of
+  another entry, or if the sizes add up to more than 2^64 - 1. Such offers are refused rather
+  than renamed, since no real folder contains them.
+- Before asking its user, the receiver checks the free space on the save folder's volume (and
+  recreates the folder if it went missing). It needs the total size plus 64 KiB per file plus
+  32 MiB to spare, and otherwise answers `507` with
+  `{ "error": "the receiver does not have enough free space" }`.
 - `pin` is present only if the receiver requires one.
 
 The receiver asks its user, who has 120 seconds to answer. Responses:
@@ -108,7 +132,8 @@ The receiver asks its user, who has 120 seconds to answer. Responses:
 - `200` with `{ "session": "<id>", "tokens": { "1": "<token>" } }` once the user taps Accept.
 - `403` if declined or unanswered, `401` for a missing or wrong PIN, `429` after 5 wrong PINs
   from one address (for 60 seconds), `409` if the receiver is busy with another offer or transfer,
-  `410` if the receiver cancelled while asking.
+  `410` if the receiver cancelled while asking, `400` for an unsafe offer, `507` if it does not
+  fit.
 
 A receiver handles one session at a time. If the sender disconnects before the user answers, the
 offer is withdrawn. An accepted session with no upload activity for 120 seconds is dropped.
@@ -117,9 +142,13 @@ offer is withdrawn. An accepted session with no upload activity for 120 seconds 
 
 The body is the raw file bytes, with `Content-Length` set to the offered size. Up to 3 files may
 upload in parallel. Uploads are accepted only from a connection that proved the same fingerprint
-as the offer, and only with the file's token. The receiver writes to `<name>.way2go-part` in the
-target folder, hashes while writing, and answers `204` when the body ends with exactly the offered
-size. Other answers: `400` wrong size, `413` more bytes than offered, `403` wrong token or device,
+as the offer, and only with the file's token. The receiver creates the target folders one at a
+time and refuses (`400`) any that already exists as a symbolic link, a Windows junction or other
+redirecting reparse point, or a file, so data is never written through a link planted in the
+save folder. It creates `<name>.way2go-part` with an exclusive create (which never follows or
+replaces an existing name), writes through that handle, hashes while writing, and answers `204`
+when the body ends with exactly the offered size; a body that goes past the offered size is
+stopped at that point. Other answers: `400` wrong size, `413` more bytes than offered, `403` wrong token or device,
 `409` file already uploaded, `410` session cancelled, `408` nothing received for 30 seconds. On
 any failure the partial file is deleted.
 
@@ -130,13 +159,23 @@ any failure the partial file is deleted.
 ```
 
 `204` if the hash matches: the file is moved into place under a free name (`report.pdf`, then
-`report (1).pdf`, ...), so an existing file is never replaced. `422` if not, and the partial file
+`report (1).pdf`, ...), so an existing file is never replaced. The move is a hard link to the new
+name (atomic, and fails if the name exists) followed by removing the part name; on file systems
+without hard links (FAT32, exFAT, Android shared storage) the receiver reserves the name with an
+exclusive create and renames over that empty placeholder. `422` if not, and the partial file
 is deleted. When every file has been saved or has failed, the session ends.
 
 ### Cancel
 
 `DELETE /api/v1/transfers/{id}` from the device that made the offer stops running uploads and
-deletes partial files. The receiver's user can cancel too; the sender's next request then gets
+deletes partial files.
+
+### Leftover partial files
+
+When the receiver starts, and when its save folder changes, it deletes `*.way2go-part` files in
+the save folder tree that were last written more than an hour ago (left by a crash). The sweep
+never follows or deletes links, goes at most 32 folders deep and looks at no more than 100,000
+entries. The receiver's user can cancel too; the sender's next request then gets
 `410`.
 
 ## Versioning

@@ -284,6 +284,8 @@ fn status_error(status: StatusCode, body: &[u8]) -> Error {
         StatusCode::GONE => Error::Cancelled,
         StatusCode::UNPROCESSABLE_ENTITY => Error::HashMismatch,
         StatusCode::TOO_MANY_REQUESTS => Error::RateLimited,
+        StatusCode::INSUFFICIENT_STORAGE => Error::InsufficientStorage,
+        StatusCode::REQUEST_TIMEOUT => Error::Timeout,
         _ => {
             let message = serde_json::from_slice::<ErrorBody>(body)
                 .map(|b| b.error)

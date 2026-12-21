@@ -25,9 +25,13 @@ struct TestReceiver {
 
 impl TestReceiver {
     async fn start(pin: Option<&str>) -> Self {
+        Self::start_in(tempfile::tempdir().unwrap(), pin).await
+    }
+
+    /// Starts a receiver saving into an existing folder.
+    async fn start_in(dir: tempfile::TempDir, pin: Option<&str>) -> Self {
         let identity = Arc::new(Identity::generate().unwrap());
         let fingerprint = identity.fingerprint();
-        let dir = tempfile::tempdir().unwrap();
         let mut config = ReceiverConfig::new(
             DeviceInfo::new("Receiver PC", DeviceType::Desktop),
             dir.path(),
@@ -293,15 +297,23 @@ async fn wrong_receiver_fingerprint_is_refused() {
 }
 
 fn offer(name: &str, path: Option<&str>, size: u64) -> OfferRequest {
+    offer_many(&[(name, path, size)])
+}
+
+fn offer_many(files: &[(&str, Option<&str>, u64)]) -> OfferRequest {
     OfferRequest {
         sender: DeviceInfo::new("Raw client", DeviceType::Desktop),
-        files: vec![FileOffer {
-            id: "1".into(),
-            name: name.into(),
-            size,
-            mime: None,
-            path: path.map(str::to_owned),
-        }],
+        files: files
+            .iter()
+            .enumerate()
+            .map(|(i, (name, path, size))| FileOffer {
+                id: (i + 1).to_string(),
+                name: (*name).into(),
+                size: *size,
+                mime: None,
+                path: path.map(str::to_owned),
+            })
+            .collect(),
         pin: None,
     }
 }
@@ -317,11 +329,28 @@ async fn unsafe_paths_are_rejected_before_asking_the_user() {
         ("../evil.txt", None),
         ("evil.txt", Some("../../")),
         ("CON", None),
+        ("a::$DATA", None),
+        ("\u{FF0E}\u{FF0E}", None),
+        ("x", Some("a\u{2215}b/")),
+        ("PROGRA~1", None),
+        ("COM\u{B2}.txt", None),
     ] {
         let result = conn.offer(&offer(name, path, 1)).await;
         assert!(
             matches!(&result, Err(Error::Protocol(m)) if m.contains("400")),
             "{name:?} {path:?}: {result:?}"
+        );
+    }
+    for files in [
+        &[("a.txt", None, 1), ("A.TXT", None, 1)][..],
+        &[("caf\u{E9}", None, 1), ("cafe\u{301}", None, 1)],
+        &[("Trip", None, 1), ("x", Some("trip/"), 1)],
+        &[("a", None, u64::MAX), ("b", None, 1)],
+    ] {
+        let result = conn.offer(&offer_many(files)).await;
+        assert!(
+            matches!(&result, Err(Error::Protocol(m)) if m.contains("400")),
+            "{files:?}: {result:?}"
         );
     }
     let mut events = rx.events;
@@ -603,4 +632,134 @@ async fn pairing_link_pins_the_first_connection() {
         .await
         .unwrap();
     assert_eq!(conn.peer().peer_fingerprint, rx.fingerprint);
+}
+
+#[tokio::test]
+async fn offer_too_big_for_the_disk_is_refused_before_asking() {
+    let rx = TestReceiver::start(None).await;
+    let identity = Identity::generate().unwrap();
+    let mut conn = connect(&identity, rx.addr(), Some(rx.fingerprint))
+        .await
+        .unwrap();
+    let result = conn.offer(&offer("huge.bin", None, u64::MAX / 2)).await;
+    assert!(
+        matches!(result, Err(Error::InsufficientStorage)),
+        "{result:?}"
+    );
+    let mut events = rx.events;
+    assert!(events.try_recv().is_err(), "the user was asked");
+}
+
+#[tokio::test]
+async fn upload_larger_than_offered_is_refused() {
+    let src = tempfile::tempdir().unwrap();
+    write(&src.path().join("a.txt"), b"payload!");
+    let rx = TestReceiver::start(None).await;
+    let addr = rx.addr();
+    let handle = rx.answer_offers(true, is_finished);
+    let identity = Identity::generate().unwrap();
+    let mut conn = connect(&identity, addr, None).await.unwrap();
+    let accepted = conn.offer(&offer("a.txt", None, 7)).await.unwrap();
+    let result = conn
+        .upload(
+            &accepted.session,
+            "1",
+            &accepted.tokens["1"],
+            &src.path().join("a.txt"),
+            8,
+            Arc::new(|_| {}),
+        )
+        .await;
+    assert!(
+        matches!(&result, Err(Error::Protocol(m)) if m.contains("413")),
+        "{result:?}"
+    );
+    let (rx, _) = timeout(WAIT, handle).await.unwrap().unwrap();
+    assert_eq!(tree(rx.dir.path()), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn missing_save_folder_is_recreated() {
+    let src = tempfile::tempdir().unwrap();
+    write(&src.path().join("a.txt"), b"data");
+    let rx = TestReceiver::start(None).await;
+    std::fs::remove_dir(rx.dir.path()).unwrap();
+    let addr = rx.addr();
+    let handle = rx.answer_offers(true, is_finished);
+    let (identity, options) = sender();
+    let files = collect_files(&[src.path().join("a.txt")]).unwrap();
+    send(identity, addr, None, files, options).await.0.unwrap();
+    let (rx, _) = timeout(WAIT, handle).await.unwrap().unwrap();
+    assert_eq!(std::fs::read(rx.dir.path().join("a.txt")).unwrap(), b"data");
+}
+
+#[tokio::test]
+async fn stale_partial_files_are_swept_on_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = dir.path().join("Trip/old.mp4.way2go-part");
+    let fresh = dir.path().join("fresh.bin.way2go-part");
+    write(&old, b"left by a crash");
+    write(&fresh, b"maybe still in use");
+    write(&dir.path().join("keep.txt"), b"mine");
+    std::fs::File::options()
+        .write(true)
+        .open(&old)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - Duration::from_secs(2 * 3600))
+        .unwrap();
+    let rx = TestReceiver::start_in(dir, None).await;
+    timeout(WAIT, async {
+        while old.exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("stale part was not removed");
+    assert!(fresh.exists());
+    assert_eq!(tree(rx.dir.path()), ["fresh.bin.way2go-part", "keep.txt"]);
+}
+
+/// Sends `Trip/a.txt` to a receiver whose save folder holds a link named `Trip` pointing
+/// outside it, made by `plant`. Nothing may land outside.
+async fn planted_link_is_not_followed(plant: fn(&Path, &Path)) {
+    let src = tempfile::tempdir().unwrap();
+    write(&src.path().join("Trip/a.txt"), b"data");
+    let outside = tempfile::tempdir().unwrap();
+    let rx = TestReceiver::start(None).await;
+    plant(&rx.dir.path().join("Trip"), outside.path());
+    let addr = rx.addr();
+    let handle = rx.answer_offers(true, is_finished);
+    let (identity, options) = sender();
+    let files = collect_files(&[src.path().join("Trip")]).unwrap();
+    let (result, _) = send(identity, addr, None, files, options).await;
+    assert!(result.is_err(), "{result:?}");
+    let (_rx, log) = timeout(WAIT, handle).await.unwrap().unwrap();
+    assert!(log.iter().any(|l| l.starts_with("FileFailed")), "{log:#?}");
+    assert_eq!(tree(outside.path()), Vec::<String>::new());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn planted_symlink_in_save_folder_is_not_followed() {
+    planted_link_is_not_followed(|link, target| {
+        std::os::unix::fs::symlink(target, link).unwrap();
+    })
+    .await;
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn planted_junction_in_save_folder_is_not_followed() {
+    planted_link_is_not_followed(|link, target| {
+        // Junctions need no special rights, unlike symbolic links.
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success());
+    })
+    .await;
 }
