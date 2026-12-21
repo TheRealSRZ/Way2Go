@@ -29,10 +29,14 @@ AppPublisher=The Way2Go contributors
 AppPublisherURL=https://way2go.fyi
 AppSupportURL=https://github.com/TheRealSRZ/Way2Go/issues
 AppUpdatesURL=https://way2go.fyi
+AppCopyright=Copyright (C) 2026 The Way2Go contributors. GPL-3.0-or-later.
+AppComments=Send files between your devices over your own Wi-Fi or hotspot.
+; Complete version information, so the file says plainly what it is and who made it.
 VersionInfoProductName=Way2Go
 VersionInfoCompany=Way2Go
 VersionInfoDescription=Way2Go Setup
 VersionInfoCopyright=Copyright (C) 2026 The Way2Go contributors. GPL-3.0-or-later.
+VersionInfoOriginalFileName=Way2Go-Setup-x64.exe
 VersionInfoProductTextVersion={#FullVersion}
 VersionInfoTextVersion={#FullVersion}
 VersionInfoVersion={#NumericVersion}
@@ -43,12 +47,19 @@ LicenseFile=..\..\..\LICENSE
 OutputDir={#OutputDir}
 OutputBaseFilename=Way2Go-Setup-x64
 SetupIconFile=..\runner\resources\app_icon.ico
+UninstallDisplayName=Way2Go
 UninstallDisplayIcon={app}\way2go.exe
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-; Administrator rights, for Program Files and the firewall rule.
+; Installing for all users (Program Files, and the optional firewall rule) needs administrator
+; rights. The first page also offers "Install for me only", which needs none: Way2Go then goes
+; in the user's own Programs folder, and the firewall task is not offered, so Windows asks the
+; first time Way2Go receives. /ALLUSERS and /CURRENTUSER pick one on the command line.
 PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=dialog commandline
+; Plain LZMA2 compression, Inno Setup's standard. No executable packers (such as UPX) anywhere:
+; antivirus tools often flag packed files.
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -56,7 +67,7 @@ CloseApplications=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "firewall"; Description: "Let devices on private networks (home Wi-Fi, phone hotspots) send files to this PC. This adds a Windows Firewall rule for Way2Go, which uninstalling removes."; GroupDescription: "Windows Firewall:"
+Name: "firewall"; Description: "Let devices on private networks (home Wi-Fi, phone hotspots) send files to this PC. This adds a Windows Firewall rule for Way2Go, which uninstalling removes."; GroupDescription: "Windows Firewall:"; Check: IsAdminInstallMode
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -66,11 +77,83 @@ Name: "{group}\Way2Go"; Filename: "{app}\way2go.exe"
 Name: "{autodesktop}\Way2Go"; Filename: "{app}\way2go.exe"; Tasks: desktopicon
 
 [Run]
-; Let Way2Go receive on private networks (home Wi-Fi, phone hotspots) only, never on public ones.
-; The user can untick the "firewall" task; any older rule is removed either way.
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Way2Go"""; Flags: runhidden
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Way2Go"" dir=in action=allow program=""{app}\way2go.exe"" enable=yes profile=private"; Flags: runhidden; Tasks: firewall
-Filename: "{app}\way2go.exe"; Description: "{cm:LaunchProgram,Way2Go}"; Flags: nowait postinstall skipifsilent
+; Way2Go itself never needs administrator rights, so it starts as the signed-in user.
+Filename: "{app}\way2go.exe"; Description: "{cm:LaunchProgram,Way2Go}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
-[UninstallRun]
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Way2Go"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule"
+[Code]
+// The firewall rule is added and removed through the Windows Firewall API (the same one the
+// Windows Security app uses) rather than by running netsh or PowerShell: no hidden console
+// programs, and every setting of the rule is visible here.
+//
+// The rule lets Way2Go, and only Way2Go, receive on private networks (home Wi-Fi, phone
+// hotspots), never on public ones. Any older rule of the same name is removed first, whether
+// or not the user ticks the task, so unticking it on an upgrade takes the rule away.
+
+const
+  FirewallRuleName = 'Way2Go';
+  NET_FW_RULE_DIR_IN = 1;
+  NET_FW_ACTION_ALLOW = 1;
+  NET_FW_PROFILE2_PRIVATE = 2;
+  // Bounds the loop below; there is normally one rule, or none.
+  MaxRulesToRemove = 20;
+
+procedure RemoveFirewallRule();
+var
+  Policy, Rule: Variant;
+  I: Integer;
+begin
+  try
+    Policy := CreateOleObject('HNetCfg.FwPolicy2');
+  except
+    Log('Windows Firewall API not available: ' + GetExceptionMessage);
+    Exit;
+  end;
+  // Rules.Remove takes out one rule with the name per call, and fails quietly when none is
+  // left, so look the rule up first and stop when it is gone.
+  for I := 1 to MaxRulesToRemove do
+  begin
+    try
+      Rule := Policy.Rules.Item(FirewallRuleName);
+    except
+      Exit;
+    end;
+    Policy.Rules.Remove(FirewallRuleName);
+  end;
+end;
+
+procedure AddFirewallRule();
+var
+  Policy, Rule: Variant;
+begin
+  try
+    Policy := CreateOleObject('HNetCfg.FwPolicy2');
+    Rule := CreateOleObject('HNetCfg.FWRule');
+    Rule.Name := FirewallRuleName;
+    Rule.Description := 'Lets devices on private networks send files to Way2Go. Added by the Way2Go installer; uninstalling Way2Go removes it.';
+    Rule.ApplicationName := ExpandConstant('{app}\way2go.exe');
+    Rule.Direction := NET_FW_RULE_DIR_IN;
+    Rule.Action := NET_FW_ACTION_ALLOW;
+    Rule.Profiles := NET_FW_PROFILE2_PRIVATE;
+    Rule.Enabled := True;
+    Policy.Rules.Add(Rule);
+  except
+    // Not fatal: Windows asks the first time Way2Go receives instead.
+    Log('Could not add the firewall rule: ' + GetExceptionMessage);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and IsAdminInstallMode then
+  begin
+    RemoveFirewallRule();
+    if WizardIsTaskSelected('firewall') then
+      AddFirewallRule();
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usUninstall) and IsAdminInstallMode then
+    RemoveFirewallRule();
+end;
