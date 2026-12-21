@@ -12,6 +12,7 @@ use crate::identity::Fingerprint;
 /// Domain of the per-session code (`way2go/2`).
 const SESSION_DOMAIN: &[u8] = b"way2go/verification-code/v2";
 /// Domain of the fingerprint-only code of Way2Go 0.1 (`way2go/1`).
+#[cfg(test)]
 const LEGACY_DOMAIN: &[u8] = b"way2go/verification-code/v1";
 /// Crockford base32: no I, L, O or U, so the code is easy to read aloud.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -41,15 +42,13 @@ pub(crate) fn session_code(
 }
 
 /// Way2Go 0.1's code, computed from the two fingerprints alone. The order of the arguments does
-/// not matter.
+/// not matter. Kept only for tests that check the session code never equals it.
 ///
-/// **Do not show this code to users.** Fingerprints are public (they are broadcast in discovery),
-/// so a machine-in-the-middle can search offline, with about 2^30 work per side, for two
-/// identities of its own whose codes with each victim match. Connections use the per-session
-/// code in [`crate::Authenticated::verification_code`] instead. This function is kept only so
-/// existing callers keep compiling and for tests; it will be removed.
-#[must_use]
-pub fn verification_code(a: &Fingerprint, b: &Fingerprint) -> String {
+/// Never show this code: fingerprints are public (they are broadcast in discovery), so a
+/// machine-in-the-middle can search offline, with about 2^30 work per side, for two identities
+/// of its own whose codes with each victim match.
+#[cfg(test)]
+fn verification_code(a: &Fingerprint, b: &Fingerprint) -> String {
     let (lo, hi) = if a.0 <= b.0 { (a, b) } else { (b, a) };
     let mut ctx = digest::Context::new(&digest::SHA256);
     ctx.update(LEGACY_DOMAIN);

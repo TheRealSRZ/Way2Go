@@ -14,13 +14,4 @@ void main() {
     final reloaded = await identityFingerprint(secret: created.secret);
     expect(reloaded, created.fingerprint);
   });
-
-  test('verification code is the same from both sides', () async {
-    final a = await createIdentity();
-    final b = await createIdentity();
-    expect(
-      verificationCodeFor(mine: a.fingerprint, theirs: b.fingerprint),
-      verificationCodeFor(mine: b.fingerprint, theirs: a.fingerprint),
-    );
-  });
 }

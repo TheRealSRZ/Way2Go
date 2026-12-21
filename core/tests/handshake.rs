@@ -250,8 +250,4 @@ async fn verification_code_is_fresh_per_session() {
         codes.push(client.verification_code);
     }
     assert_ne!(codes[0], codes[1]);
-    assert_ne!(
-        codes[0],
-        way2go_core::verification_code(&server_id.fingerprint(), &client_id.fingerprint())
-    );
 }

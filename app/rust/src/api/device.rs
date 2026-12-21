@@ -1,7 +1,8 @@
-//! Device identity and verification codes, exposed to Dart.
+//! Device identity, exposed to Dart. Verification codes come only from a live connection
+//! (`SendUpdate::Connected`, `NodeEvent::IncomingOffer`), never from fingerprints alone.
 
 use flutter_rust_bridge::frb;
-use way2go_core::{Fingerprint, Identity};
+use way2go_core::Identity;
 
 /// A freshly created identity. `secret` must go straight into secure storage.
 pub struct DeviceIdentity {
@@ -23,14 +24,6 @@ pub fn create_identity() -> anyhow::Result<DeviceIdentity> {
 /// Loads a stored identity and returns its fingerprint, proving the stored keys are intact.
 pub fn identity_fingerprint(secret: Vec<u8>) -> anyhow::Result<String> {
     Ok(Identity::from_secret_bytes(&secret)?.fingerprint().to_hex())
-}
-
-/// The 12-character code two people compare the first time their devices meet.
-#[frb(sync)]
-pub fn verification_code_for(mine: String, theirs: String) -> anyhow::Result<String> {
-    let a = Fingerprint::from_hex(&mine)?;
-    let b = Fingerprint::from_hex(&theirs)?;
-    Ok(way2go_core::verification_code(&a, &b))
 }
 
 /// Human-readable summary of the crypto suite, for the About screen.
