@@ -51,6 +51,12 @@ pub enum Error {
     /// The peer did not answer in time.
     #[error("timed out")]
     Timeout,
+    /// A network is too large to scan address by address.
+    #[error("network /{prefix_len} is too large to scan")]
+    SubnetTooLarge {
+        /// The network's prefix length, such as 8 for 255.0.0.0.
+        prefix_len: u8,
+    },
     /// Socket or file I/O failed.
     #[error(transparent)]
     Io(#[from] std::io::Error),
