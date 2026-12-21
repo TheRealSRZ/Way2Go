@@ -14,6 +14,7 @@ import 'src/backend.dart';
 import 'src/brand.dart';
 import 'src/identity_store.dart';
 import 'src/json_store.dart';
+import 'src/network_help.dart';
 import 'src/screens/identity_problem_screen.dart';
 import 'src/secure_store.dart';
 import 'src/platform.dart';
@@ -113,6 +114,7 @@ Future<void> _start({bool resetIdentity = false}) async {
           trustedStoreProvider.overrideWithValue(trustedStore),
           initialTrustedProvider.overrideWithValue(trusted),
           historyStoreProvider.overrideWithValue(historyStore),
+          networkStatusReaderProvider.overrideWithValue(readRustNetworkStatus),
           initialHistoryProvider.overrideWithValue(history),
           cryptoSummaryProvider.overrideWithValue(rust.cryptoSuiteSummary()),
         ],

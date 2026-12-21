@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'rust/api/network.dart' as rn;
 import 'rust/api/types.dart';
 import 'state/nearby.dart';
 import 'state/outgoing.dart';
@@ -38,10 +39,8 @@ class NetworkStatus {
 /// Reads the current [NetworkStatus], or null when nothing is known.
 typedef NetworkStatusReader = Future<NetworkStatus?> Function();
 
-/// How the hints read the network. Until the Rust bindings for `networkDiagnostics()` are
-/// generated this knows nothing, so only the hints that need no Rust data can show. Once
-/// they are, the default becomes a reader that calls `networkDiagnostics()` and counts the
-/// interfaces whose `virtualAdapter` is false. Tests override it with a fake.
+/// How the hints read the network. The default knows nothing, so widget tests never touch the
+/// native library; the app overrides it with [readRustNetworkStatus] and tests with a fake.
 final networkStatusReaderProvider = Provider<NetworkStatusReader>(
   (ref) =>
       () async => null,
@@ -257,5 +256,19 @@ class NetworkHintCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Reads the network through the Rust core's `networkDiagnostics()`. Errors read as "unknown",
+/// so a failed check never shows a false alarm.
+Future<NetworkStatus?> readRustNetworkStatus() async {
+  try {
+    final d = await rn.networkDiagnostics();
+    return NetworkStatus(
+      realInterfaces: d.interfaces.where((i) => !i.virtualAdapter).length,
+      windowsPublicNetwork: d.windowsPublicNetwork,
+    );
+  } on Object {
+    return null;
   }
 }
