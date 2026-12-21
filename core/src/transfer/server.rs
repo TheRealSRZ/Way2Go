@@ -1154,6 +1154,12 @@ async fn offer(state: &State, peer: &Authenticated, ip: IpAddr, req: Request<Inc
 
     let mut inner = state.lock();
     let Some(session) = inner.session.as_mut().filter(|s| s.id == id) else {
+        // A decline can race with the receiver stopping (the app declines waiting offers, then
+        // drops the receiver). The user's explicit answer wins, so the sender is told "declined"
+        // rather than "cancelled".
+        if matches!(outcome, Ok(Ok(false))) {
+            return error(StatusCode::FORBIDDEN, "declined");
+        }
         return error(StatusCode::GONE, "cancelled");
     };
     if !accepted {
