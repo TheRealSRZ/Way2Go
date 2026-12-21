@@ -70,7 +70,8 @@ class NearbyDevice {
 
 /// What the app needs to start this device's Way2Go service.
 class NodeConfig {
-  /// The stored identity blob from secure storage.
+  /// The stored identity blob from secure storage. [`crate::node::Node::start`] wipes it
+  /// once the identity is loaded.
   final Uint8List secret;
 
   /// Name other devices see.
