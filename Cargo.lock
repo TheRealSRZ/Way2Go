@@ -1555,7 +1555,7 @@ dependencies = [
 
 [[package]]
 name = "way2go_bridge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",
@@ -1570,7 +1570,7 @@ dependencies = [
 
 [[package]]
 name = "way2go_cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1581,7 +1581,7 @@ dependencies = [
 
 [[package]]
 name = "way2go_core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aws-lc-rs",
  "bytes",
