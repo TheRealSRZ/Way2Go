@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
-use way2go_core::discovery::MULTICAST_GROUP;
+use way2go_core::discovery::{Hello, MULTICAST_GROUP};
 use way2go_core::{
     DeviceInfo, DeviceType, Discovery, DiscoveryConfig, DiscoveryEvent, Fingerprint, Identity,
 };
@@ -163,4 +163,127 @@ async fn renaming_reaches_peers() {
     let addr = wait_for(&mut b_events, a_fp).await;
     assert_eq!(addr, SocketAddr::from((Ipv4Addr::LOCALHOST, 40011)));
     assert_eq!(b.peers()[0].name, "New name");
+}
+
+#[tokio::test]
+async fn interfaces_that_appear_later_are_joined_and_announced_on() {
+    // Both start with no interfaces, as a phone before its hotspot is on. The announce
+    // interval is long, so only the change itself can make them find each other quickly.
+    let port = free_udp_port();
+    let config = DiscoveryConfig {
+        port,
+        interfaces: Some(vec![]),
+        announce_interval: Duration::from_secs(3600),
+        ..DiscoveryConfig::default()
+    };
+    let (a, mut a_events, a_fp) = start("Alpha", 40041, config.clone());
+    let (b, mut b_events, b_fp) = start("Bravo", 40042, config);
+
+    b.set_interfaces(Some(vec![Ipv4Addr::LOCALHOST]));
+    // Let B join before A announces, so A's first announcement is heard.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    a.set_interfaces(Some(vec![Ipv4Addr::LOCALHOST]));
+
+    assert_eq!(wait_for(&mut b_events, a_fp).await.port(), 40041);
+    // B answers A's announcement by unicast.
+    assert_eq!(wait_for(&mut a_events, b_fp).await.port(), 40042);
+}
+
+/// A plain UDP socket standing in for another device (or an attacker) on loopback.
+fn raw_socket() -> tokio::net::UdpSocket {
+    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    socket.set_nonblocking(true).unwrap();
+    tokio::net::UdpSocket::from_std(socket).unwrap()
+}
+
+#[tokio::test]
+async fn replayed_hellos_get_one_reply_not_a_storm() {
+    let config = DiscoveryConfig {
+        port: 0,
+        interfaces: Some(vec![]),
+        ..DiscoveryConfig::default()
+    };
+    let (target, _events, _) = start("Target", 40051, config);
+    let to = SocketAddr::from((Ipv4Addr::LOCALHOST, target.local_port()));
+
+    let other = Identity::generate().unwrap();
+    let hello = Hello::new(
+        &other,
+        &DeviceInfo::new("Other", DeviceType::Phone),
+        40052,
+        true,
+    )
+    .encode(&other)
+    .unwrap();
+    let attacker = raw_socket();
+    for _ in 0..50 {
+        attacker.send_to(&hello, to).await.unwrap();
+    }
+
+    let mut replies = 0;
+    let mut buf = [0u8; 2048];
+    while let Ok(Ok(_)) = timeout(Duration::from_millis(600), attacker.recv_from(&mut buf)).await {
+        replies += 1;
+    }
+    assert!(
+        (1..=2).contains(&replies),
+        "{replies} replies to 50 identical hellos"
+    );
+}
+
+#[tokio::test]
+async fn junk_and_oversized_datagrams_do_not_stop_discovery() {
+    let config = |port| DiscoveryConfig {
+        port,
+        interfaces: Some(vec![]),
+        ..DiscoveryConfig::default()
+    };
+    let (a, _a_events, a_fp) = start("Alpha", 40061, config(0));
+    let (b, mut b_events, _) = start("Bravo", 40062, config(0));
+    let to_b = SocketAddr::from((Ipv4Addr::LOCALHOST, b.local_port()));
+
+    let junk = raw_socket();
+    junk.send_to(&[b'{'; 4000], to_b).await.unwrap();
+    junk.send_to(&[0xff; 1000], to_b).await.unwrap();
+    junk.send_to(b"{\"v\":1,\"suite\":\"w2g-pq1\"}", to_b)
+        .await
+        .unwrap();
+
+    a.probe(to_b);
+    wait_for(&mut b_events, a_fp).await;
+}
+
+#[tokio::test]
+async fn incompatible_devices_are_reported_once_not_per_packet() {
+    let config = DiscoveryConfig {
+        port: 0,
+        interfaces: Some(vec![]),
+        ..DiscoveryConfig::default()
+    };
+    let (target, mut events, _) = start("Target", 40071, config);
+    let to = SocketAddr::from((Ipv4Addr::LOCALHOST, target.local_port()));
+
+    let future = Identity::generate().unwrap();
+    let mut hello = Hello::new(
+        &future,
+        &DeviceInfo::new("Future", DeviceType::Phone),
+        1,
+        true,
+    );
+    hello.v = 99;
+    let bytes = hello.encode(&future).unwrap();
+    let sender = raw_socket();
+    for _ in 0..5 {
+        sender.send_to(&bytes, to).await.unwrap();
+    }
+
+    let mut incompatible = 0;
+    while let Ok(Some(event)) = timeout(Duration::from_millis(600), events.recv()).await {
+        if let DiscoveryEvent::Incompatible { version, name, .. } = event {
+            assert_eq!(version, 99);
+            assert_eq!(name, "Future");
+            incompatible += 1;
+        }
+    }
+    assert_eq!(incompatible, 1);
 }
