@@ -1,7 +1,8 @@
 # Way2Go cryptography design (suite `w2g-pq1`)
 
-Status: draft for v0.1. Implemented in [`core/src`](../core/src). Reviews are very welcome; please
-report weaknesses privately as described in [SECURITY.md](../SECURITY.md).
+Status: v0.2. Implemented in [`core/src`](../core/src). Reviews are very welcome; please report
+weaknesses privately as described in [SECURITY.md](../SECURITY.md). The project's own security
+review and threat model is in [threat-model.md](threat-model.md); it is not an independent audit.
 
 ## Goals
 
@@ -61,17 +62,35 @@ signature made for one purpose can never be replayed for another.
 1. **TLS 1.3 handshake.** The provider offers exactly one key-exchange group, X25519MLKEM768, and
    only the two 256-bit cipher suites. A peer offering only classical groups fails the handshake;
    this is covered by the `classical_only_client_cannot_connect` test. TLS 1.2 is compiled out.
-2. **Session certificate.** The server presents a throwaway self-signed Ed25519 certificate made at
-   start-up. The client checks the TLS 1.3 `CertificateVerify` signature (proving the server holds
-   that key) but does not treat the certificate as an identity.
-3. **Post-quantum check.** Each side confirms the negotiated group really is X25519MLKEM768 before
+   Session resumption, session tickets and 0-RTT are off, so every connection runs a full
+   handshake with a fresh hybrid key exchange.
+2. **Session certificate.** The receiver presents a throwaway self-signed Ed25519 certificate made
+   when it starts. The client checks the TLS 1.3 `CertificateVerify` signature (proving the server
+   holds that key; only Ed25519 is accepted) but does not treat the certificate as an identity.
+3. **ALPN.** Both sides offer `way2go/2` first and `way2go/1` second. Two 0.2 devices always
+   agree on `way2go/2`. `way2go/1` is accepted only to recognise a Way2Go 0.1 peer and refuse it
+   with a clear error (see [Compatibility with 0.1](#compatibility-with-01)).
+4. **Post-quantum check.** Each side confirms the negotiated group really is X25519MLKEM768 before
    continuing.
-4. **Channel binding.** Both sides compute
-   `E = TLS-Exporter("EXPORTER-way2go-channel-binding-v1", no context, 32 bytes)`.
-   The client sends `{suite, identity, HybridSign("way2go/channel-binding/v1/client", E)}`. The
-   server verifies it, then replies with the same structure under the `.../server` domain.
-5. **Pinning.** If the user has met this device before, the peer's fingerprint must equal the pinned
-   value, otherwise the connection is refused.
+5. **Channel binding with a commit-then-reveal.** Both sides compute
+   `E = TLS-Exporter("EXPORTER-way2go-channel-binding-v2", no context, 32 bytes)`. The client
+   (C) picks a random 256-bit nonce `N_C`; the server (S) picks `N_S` only when step b arrives.
+
+   ```
+   a. C -> S  {suite, identity_C, commit_C, HybridSign_C("way2go/channel-binding/v2/client", E || commit_C)}
+              commit_C = SHA-256("way2go/channel-binding/v2/commit" || E || fp_C || N_C)
+   b. S       verifies C's signature (and pinned fingerprint, if any), then picks N_S
+      S -> C  {suite, identity_S, N_S, HybridSign_S("way2go/channel-binding/v2/server", E || commit_C || N_S)}
+   c. C       verifies S's signature (and pinned fingerprint, if any)
+      C -> S  {N_C}
+   d. S       checks commit_C == SHA-256("...commit" || E || fp_C || N_C), otherwise aborts
+   ```
+
+   Every message is a 4-byte big-endian length and a JSON body, at most 16 KiB (the reveal at
+   most 256 bytes). The whole exchange must finish within 10 seconds, so a peer that connects and
+   goes quiet cannot hold a connection slot.
+6. **Pinning.** If the user has met this device before, the peer's fingerprint must equal the pinned
+   value, otherwise the connection is refused before anything else about this device is sent.
 
 Why this stops a machine-in-the-middle: `E` is derived from the whole TLS handshake, so an attacker
 who terminates TLS separately with each device gets two different values of `E`. A signature from
@@ -85,11 +104,69 @@ one of two ways:
 
 - **QR code (preferred):** the receiver shows its address and full 256-bit fingerprint as a QR code.
   Scanning it pins the fingerprint before the first connection.
-- **Verification code:** both screens show a 12-character code
-  `Crockford-Base32( first 60 bits of SHA-256("way2go/verification-code/v1" || min(fpA, fpB) || max(fpA, fpB)) )`,
-  for example `7KQ2-M9XA-T4BE`. If the codes match, both devices see each other's real
-  fingerprint. A forger would need about 2^60 work to find a colliding identity for one specific
-  pair of devices.
+- **Verification code:** both screens show a 12-character code, for example `7KQ2-M9XA-T4BE`:
+
+  ```
+  code = Crockford-Base32( first 60 bits of
+           SHA-256("way2go/verification-code/v2" || E || fp_C || fp_S || N_C || N_S) )
+  ```
+
+  All inputs have fixed lengths, so the encoding is unambiguous. The code is new for every
+  connection; it only has to match while both screens show it. Once the user accepts, the
+  fingerprint is pinned and later sessions do not depend on the code.
+
+### Why the code needs the nonces (fixed in v0.2)
+
+In v0.1 the code was `SHA-256("way2go/verification-code/v1" || min(fp) || max(fp))`, a function of
+the two fingerprints alone. Fingerprints are public: every device broadcasts its own in discovery.
+A machine-in-the-middle M that wants to sit between A and B on first contact needs one identity M1
+for its connection with A and one identity M2 for its connection with B such that
+`code(A, M1) == code(M2, B)`. With a 60-bit code that is a birthday search: generate about 2^30
+identities on each side and look for a match. Only the Ed25519 half of an identity has to vary
+(the fingerprint covers both keys), and an Ed25519 key pair plus one SHA-256 costs tens of
+microseconds, so the search takes on the order of 10^5 CPU-seconds, or minutes on rented hardware,
+and can be done **before** the victims ever connect. A memoryless parallel collision search
+(van Oorschot–Wiener) removes the memory cost. The "2^60 work" claimed for v0.1 was therefore
+wrong by a square root, and the work could be precomputed.
+
+In v0.2 the attacker must fix everything it controls on each connection before the honest
+device's nonce is known:
+
+- On M's connection with A (A is the client), A is bound to `N_A` by its commitment before M sends
+  `N_M1`, and `N_A` stays hidden until then (it is 256 random bits behind SHA-256). A's code is
+  therefore uniformly random to M when M makes its last choice on that connection.
+- On M's connection with B (B is the server), M is bound to `N_M2` and `M2` by its commitment and
+  signature before B picks `N_B`. B's code is therefore uniformly random to M when M commits.
+
+Whatever order M interleaves the two connections in, the two codes are independent random 60-bit
+values from M's point of view, so they match with probability 2^-60 per attempt. A failed attempt
+shows two different codes to the users. Nothing can be computed offline because each code depends
+on fresh nonces and on `E`, which exists only once the TLS session does. This is the
+commit-then-reveal pattern of SAS-based authenticated key agreement (Vaudenay, CRYPTO 2005;
+Pasini and Vaudenay, PKC 2006), also used by ZRTP's hash commitment (RFC 6189, section 4.4.1.1)
+and Bluetooth Secure Simple Pairing's numeric comparison (Core Specification, Vol 2, Part H,
+section 7.2.1). Pasini and Vaudenay prove a bound of about `Q * 2^-k` for Q attempts and a k-bit
+string in the random-oracle model, which matches the 2^-60 above.
+
+Tests: `client_cannot_change_its_nonce_after_seeing_the_servers`,
+`client_does_not_reveal_before_the_server_commits`,
+`honest_peers_agree_on_a_fresh_code_each_session` (in `core/src/channel.rs`) and
+`verification_code_is_fresh_per_session` (in `core/tests/handshake.rs`).
+
+### Compatibility with 0.1
+
+Way2Go 0.1 only speaks the old exchange and code. Accepting it would let an attacker downgrade two
+0.2 devices to the weak code by posing as 0.1 to each of them, so v0.2 refuses it in both
+directions and never falls back:
+
+- **0.2 sender, 0.1 receiver:** they negotiate `way2go/1`; the 0.2 sender stops before sending
+  anything and reports `PeerOutdated` ("the other device runs an older Way2Go; update both
+  devices"). The 0.1 receiver sees the connection close.
+- **0.1 sender, 0.2 receiver:** the 0.2 receiver reads the 0.1 hello, answers with a message whose
+  suite is `way2go/2 required: update Way2Go to 0.2 or later`, and closes. 0.1 checks the suite
+  first, so it shows its "incompatible device" error instead of hanging.
+
+Discovery is unchanged, so 0.1 and 0.2 devices still see each other.
 
 ## Discovery
 
@@ -105,13 +182,14 @@ fingerprint simply fails channel binding.
 - Uploads need both a per-file token (128 random bits) and a connection whose channel binding
   proved the same fingerprint as the offer, so a stolen token is useless to another device.
 - Tokens and the PIN are compared in constant time. Five wrong PINs from one address lock offers
-  from it out for 60 seconds.
+  from it out for 60 seconds, and 20 wrong PINs from all addresses within a minute refuse every
+  PIN offer for the rest of that minute (see [threat-model.md](threat-model.md) for the limits of this).
 - File names from the network are validated against Windows and Unix rules and rejected, never
   rewritten, so no name can reach outside the save folder.
 
 ## File integrity
 
-Each file is hashed with SHA-256 while it is written to a `.part` file. The file is renamed into
+Each file is hashed with SHA-256 while it is written to a `.way2go-part` file. The file is renamed into
 place only if the hash matches the value the sender sends after the last byte.
 
 ## Crypto agility
@@ -122,7 +200,14 @@ not know rather than falling back.
 
 ## Known limitations
 
+See [threat-model.md](threat-model.md) for the full list with status. In short:
+
 - The TLS session certificate is classical (Ed25519). Identity is post-quantum through the hybrid
   channel-binding signatures, so a forged certificate gains an attacker nothing.
 - An optional receive PIN is a usability gate, not a cryptographic secret.
+- Discovery hellos are signed with Ed25519 only, so a hello cannot prove its fingerprint (see
+  Discovery above).
+- The 60-bit code protects one first contact with probability 1 - 2^-60 against an active attacker
+  only if the users really compare it. A user who accepts without looking is not protected; the QR
+  code avoids that.
 - Way2Go does not protect files after they are saved; they are ordinary files on disk.

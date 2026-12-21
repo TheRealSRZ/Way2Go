@@ -9,6 +9,7 @@ import '../rust/api/types.dart';
 import '../send_flow.dart';
 import '../state/nearby.dart';
 import '../state/providers.dart';
+import '../state/settings.dart';
 import '../widgets/common.dart';
 
 /// Whether this device can scan QR codes with a camera.
@@ -57,6 +58,18 @@ class _ShowCodeState extends ConsumerState<_ShowCode> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (!ref.watch(settingsProvider.select((s) => s.receiving))) {
+      return const Readable(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Receiving is off, so other devices cannot connect to this one. '
+            'Turn on Receive files in Settings to show a code.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
     if (_links.isEmpty) {
       return const Readable(
         child: Padding(

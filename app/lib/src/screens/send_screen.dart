@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../format.dart';
 import '../rust/api/types.dart';
 import '../state/outgoing.dart';
+import '../state/trusted.dart';
 import '../widgets/common.dart';
+import '../widgets/trust.dart';
 
 /// Progress of the current outgoing transfer.
 class SendScreen extends ConsumerWidget {
@@ -18,7 +20,10 @@ class SendScreen extends ConsumerWidget {
     }
     final notifier = ref.read(outgoingProvider.notifier);
     final theme = Theme.of(context);
-    final name = t.device.name;
+    final trusted = ref.watch(trustedProvider)[t.device.fingerprint];
+    final name = trusted?.displayName ?? t.device.name;
+    final code = t.verificationCode;
+    final proven = t.peerFingerprint;
 
     void close() {
       notifier.dismiss();
@@ -40,6 +45,7 @@ class SendScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(name, style: theme.textTheme.titleMedium),
+                      if (trusted != null) const TrustedBadge(),
                       Text(
                         _statusText(t),
                         key: const Key('send-status'),
@@ -51,8 +57,17 @@ class SendScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 16),
-            if (t.status == SendStatus.waiting && t.verificationCode != null)
-              VerificationCodeCard(code: t.verificationCode!, otherName: name),
+            if (code != null &&
+                proven != null &&
+                (t.status == SendStatus.waiting ||
+                    t.status == SendStatus.sending ||
+                    t.status == SendStatus.done))
+              VerificationPanel(
+                code: code,
+                fingerprint: proven,
+                name: t.device.name,
+                kind: t.device.kind,
+              ),
             if (t.status == SendStatus.preparing ||
                 t.status == SendStatus.connecting ||
                 t.status == SendStatus.waiting)
@@ -64,14 +79,19 @@ class SendScreen extends ConsumerWidget {
               OverallProgress(
                 done: t.sentBytes,
                 total: t.totalSize,
-                bytesPerSecond: t.status == SendStatus.sending
+                bytesPerSecond:
+                    t.status == SendStatus.sending && !t.isReconnecting
                     ? t.meter.bytesPerSecond
                     : null,
-                timeLeft: t.status == SendStatus.sending
+                timeLeft: t.status == SendStatus.sending && !t.isReconnecting
                     ? t.meter.timeLeft(t.totalSize)
                     : null,
               ),
-            if (t.status == SendStatus.failed) _FailureCard(transfer: t),
+            if (t.status == SendStatus.failed)
+              if (trusted != null && t.failure == SendFailure.wrongDevice)
+                IdentityChangedCard(trusted: trusted)
+              else
+                _FailureCard(transfer: t),
             const SizedBox(height: 16),
             if (t.files.isNotEmpty) ...[
               Text(
@@ -109,7 +129,8 @@ class SendScreen extends ConsumerWidget {
                     onPressed: () => _askPin(context, ref, name),
                     child: const Text('Enter PIN'),
                   )
-                else
+                // Trying again cannot help until the other device is updated.
+                else if (t.failure != SendFailure.outdated)
                   FilledButton(
                     onPressed: notifier.retry,
                     child: const Text('Try again'),
@@ -129,6 +150,7 @@ class SendScreen extends ConsumerWidget {
     SendStatus.preparing => 'Getting files ready…',
     SendStatus.connecting => 'Connecting securely…',
     SendStatus.waiting => 'Waiting for ${t.device.name} to accept…',
+    SendStatus.sending when t.isReconnecting => 'Reconnecting…',
     SendStatus.sending => 'Sending…',
     SendStatus.done =>
       'Sent ${fileCount(t.files.length)} (${formatBytes(t.totalSize)})',
@@ -228,6 +250,10 @@ String failureText(OutgoingTransfer t) {
           'or another device may be pretending to be it. Refresh the list and try again.',
     SendFailure.incompatible =>
       '$name runs a Way2Go version this one cannot talk to. Update both apps.',
+    SendFailure.outdated =>
+      'The other device runs an older Way2Go. '
+          'Update both devices to 0.2 or later.',
+    SendFailure.noSpace => "The other device doesn't have enough free space.",
     SendFailure.unreachable =>
       'Could not reach $name at ${t.device.ip}. Check that both devices are on '
           'the same Wi-Fi or hotspot and that Way2Go is open on $name. On Windows, '

@@ -7,6 +7,7 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/device.dart';
+import 'api/network.dart';
 import 'api/node.dart';
 import 'api/types.dart';
 
@@ -63,6 +64,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
   NearbyDevice dco_decode_box_autoadd_nearby_device(dynamic raw);
 
   @protected
@@ -87,6 +91,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<NearbyDevice> dco_decode_list_nearby_device(dynamic raw);
 
   @protected
+  List<NetworkInterfaceInfo> dco_decode_list_network_interface_info(
+    dynamic raw,
+  );
+
+  @protected
   List<PairingLink> dco_decode_list_pairing_link(dynamic raw);
 
   @protected
@@ -102,6 +111,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NearbyDevice dco_decode_nearby_device(dynamic raw);
 
   @protected
+  NetworkDiagnostics dco_decode_network_diagnostics(dynamic raw);
+
+  @protected
+  NetworkInterfaceInfo dco_decode_network_interface_info(dynamic raw);
+
+  @protected
   NodeConfig dco_decode_node_config(dynamic raw);
 
   @protected
@@ -109,6 +124,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
   PairingLink dco_decode_pairing_link(dynamic raw);
@@ -181,6 +199,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   NearbyDevice sse_decode_box_autoadd_nearby_device(
     SseDeserializer deserializer,
   );
@@ -209,6 +230,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<NetworkInterfaceInfo> sse_decode_list_network_interface_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<PairingLink> sse_decode_list_pairing_link(SseDeserializer deserializer);
 
   @protected
@@ -226,6 +252,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NearbyDevice sse_decode_nearby_device(SseDeserializer deserializer);
 
   @protected
+  NetworkDiagnostics sse_decode_network_diagnostics(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  NetworkInterfaceInfo sse_decode_network_interface_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NodeConfig sse_decode_node_config(SseDeserializer deserializer);
 
   @protected
@@ -233,6 +269,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   PairingLink sse_decode_pairing_link(SseDeserializer deserializer);
@@ -313,6 +352,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_nearby_device(
     NearbyDevice self,
     SseSerializer serializer,
@@ -352,6 +394,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_network_interface_info(
+    List<NetworkInterfaceInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_pairing_link(
     List<PairingLink> self,
     SseSerializer serializer,
@@ -376,6 +424,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_nearby_device(NearbyDevice self, SseSerializer serializer);
 
   @protected
+  void sse_encode_network_diagnostics(
+    NetworkDiagnostics self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_network_interface_info(
+    NetworkInterfaceInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_node_config(NodeConfig self, SseSerializer serializer);
 
   @protected
@@ -383,6 +443,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
   void sse_encode_pairing_link(PairingLink self, SseSerializer serializer);

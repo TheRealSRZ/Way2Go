@@ -24,10 +24,64 @@ class AndroidPlatform {
   /// without a storage permission.
   Future<String?> publicDownloadsDir() => _call<String>('publicDownloadsDir');
 
-  Future<T?> _call<T>(String method) async {
+  /// Starts the foreground service that keeps a transfer running with the app in the
+  /// background or the screen off, showing an ongoing notification with [title], [text] and a
+  /// progress bar at [percent] (0 to 100; null for a moving bar). Call it while the app is on
+  /// screen, because Android does not let apps start one from the background. Returns
+  /// whether it started.
+  Future<bool> startTransferService({
+    required String title,
+    required String text,
+    int? percent,
+  }) async =>
+      await _call<bool>('startTransferService', {
+        'title': title,
+        'text': text,
+        'percent': ?percent,
+      }) ??
+      false;
+
+  /// Updates the running service's notification. Does nothing if it is not running.
+  Future<void> updateTransferService({
+    required String title,
+    required String text,
+    int? percent,
+  }) => _call('updateTransferService', {
+    'title': title,
+    'text': text,
+    'percent': ?percent,
+  });
+
+  /// Stops the service and removes its notification, once no transfer is running.
+  Future<void> stopTransferService() => _call('stopTransferService');
+
+  /// Tells the user about an incoming offer, but only while Way2Go is not on screen. Tapping
+  /// it opens the app at the accept prompt; it cannot accept by itself, because the user
+  /// must compare the verification code first. Returns whether it was shown.
+  Future<bool> showIncomingOffer({
+    required String title,
+    required String text,
+  }) async =>
+      await _call<bool>('showIncomingOffer', {'title': title, 'text': text}) ??
+      false;
+
+  /// Removes the incoming-offer notification, once the offer is answered or gone.
+  Future<void> cancelIncomingOffer() => _call('cancelIncomingOffer');
+
+  /// On Android 13 and newer, asks once per run for permission to post notifications, if
+  /// not granted yet. Returns whether notifications are allowed now.
+  Future<bool> requestNotificationPermission() async =>
+      await _call<bool>('requestNotificationPermission') ?? false;
+
+  /// Asks Android to index a received file at [path] so galleries and file managers show it
+  /// straight away. Call it after the file is complete and in its final place.
+  Future<void> scanMediaFile(String path) =>
+      _call('scanMediaFile', {'path': path});
+
+  Future<T?> _call<T>(String method, [Map<String, Object>? arguments]) async {
     if (!Platform.isAndroid) return null;
     try {
-      return await _channel.invokeMethod<T>(method);
+      return await _channel.invokeMethod<T>(method, arguments);
     } on PlatformException {
       return null;
     } on MissingPluginException {

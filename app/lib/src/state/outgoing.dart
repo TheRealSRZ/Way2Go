@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../rust/api/types.dart';
 import 'progress.dart';
 import 'providers.dart';
+import 'trusted.dart';
 
 /// Where an outgoing transfer stands.
 enum SendStatus {
@@ -41,8 +42,10 @@ class OutgoingTransfer {
     this.files = const [],
     this.totalSize = 0,
     this.verificationCode,
+    this.peerFingerprint,
     this.sent = const {},
     this.confirmed = const {},
+    this.reconnecting = const {},
     this.failure,
     this.failureMessage,
     RateMeter? meter,
@@ -63,8 +66,11 @@ class OutgoingTransfer {
   final List<TransferFile> files;
   final int totalSize;
 
-  /// The code both screens show once connected.
+  /// The code both screens show once connected. Belongs to this connection only.
   final String? verificationCode;
+
+  /// The receiver's fingerprint, proven over the connection the code belongs to.
+  final String? peerFingerprint;
 
   /// Bytes sent per file id.
   final Map<String, int> sent;
@@ -72,11 +78,18 @@ class OutgoingTransfer {
   /// File ids the receiver confirmed.
   final Set<String> confirmed;
 
+  /// File ids whose connection dropped and that are reconnecting to resume.
+  final Set<String> reconnecting;
+
   final SendFailure? failure;
   final String? failureMessage;
   final RateMeter meter;
 
   int get sentBytes => sent.values.fold(0, (a, b) => a + b);
+
+  /// Whether the transfer is waiting to reconnect: it is still running, but nothing moves.
+  bool get isReconnecting =>
+      status == SendStatus.sending && reconnecting.isNotEmpty;
 
   double get fraction => totalSize == 0 ? 0 : sentBytes / totalSize;
 
@@ -90,8 +103,10 @@ class OutgoingTransfer {
     List<TransferFile>? files,
     int? totalSize,
     String? verificationCode,
+    String? peerFingerprint,
     Map<String, int>? sent,
     Set<String>? confirmed,
+    Set<String>? reconnecting,
     SendFailure? failure,
     String? failureMessage,
   }) => OutgoingTransfer(
@@ -103,8 +118,10 @@ class OutgoingTransfer {
     files: files ?? this.files,
     totalSize: totalSize ?? this.totalSize,
     verificationCode: verificationCode ?? this.verificationCode,
+    peerFingerprint: peerFingerprint ?? this.peerFingerprint,
     sent: sent ?? this.sent,
     confirmed: confirmed ?? this.confirmed,
+    reconnecting: reconnecting ?? this.reconnecting,
     failure: failure ?? this.failure,
     failureMessage: failureMessage ?? this.failureMessage,
     meter: meter,
@@ -123,6 +140,9 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
   }
 
   /// Sends `paths` to `device`, replacing any finished transfer.
+  ///
+  /// The core is always told which fingerprint must answer, so a different device at the
+  /// same address is refused. For a trusted device that is the fingerprint the user verified.
   void start(NearbyDevice device, List<String> paths, {String? pin}) {
     final current = state;
     if (current != null && !current.isOver) {
@@ -131,10 +151,13 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
     _sub?.cancel();
     final id = _nextId++;
     state = OutgoingTransfer(id: id, device: device, paths: paths, pin: pin);
+    final trusted = ref
+        .read(trustedProvider.notifier)
+        .lookup(device.fingerprint);
     final target = SendTarget(
       ip: device.ip,
       port: device.port,
-      fingerprint: device.fingerprint,
+      fingerprint: trusted?.fingerprint ?? device.fingerprint,
     );
     _sub = ref
         .read(backendProvider)
@@ -164,36 +187,61 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
         files: files,
         totalSize: totalSize.toInt(),
       ),
-      SendUpdate_Connected(:final verificationCode) => current.copyWith(
-        status: SendStatus.waiting,
-        verificationCode: verificationCode,
-      ),
+      SendUpdate_Connected(:final fingerprint, :final verificationCode) =>
+        _connected(current, fingerprint, verificationCode),
       SendUpdate_Accepted() => current.copyWith(status: SendStatus.sending),
       SendUpdate_Progress(:final fileId, :final sent) => _progress(
         current,
         fileId,
         sent.toInt(),
       ),
+      SendUpdate_Reconnecting(:final fileId) => current.copyWith(
+        reconnecting: {...current.reconnecting, fileId},
+      ),
       SendUpdate_FileSent(:final fileId) => current.copyWith(
         confirmed: {...current.confirmed, fileId},
+        reconnecting: current.reconnecting.difference({fileId}),
       ),
       SendUpdate_Done() => current.copyWith(
         status: SendStatus.done,
         sent: {for (final f in current.files) f.id: f.size.toInt()},
+        reconnecting: const {},
       ),
-      SendUpdate_Cancelled() => current.copyWith(status: SendStatus.cancelled),
+      SendUpdate_Cancelled() => current.copyWith(
+        status: SendStatus.cancelled,
+        reconnecting: const {},
+      ),
       SendUpdate_Failed(:final reason, :final message) => current.copyWith(
         status: SendStatus.failed,
         failure: reason,
         failureMessage: message,
+        reconnecting: const {},
       ),
     };
+  }
+
+  OutgoingTransfer _connected(
+    OutgoingTransfer t,
+    String fingerprint,
+    String code,
+  ) {
+    ref.read(trustedProvider.notifier).sawName(fingerprint, t.device.name);
+    return t.copyWith(
+      status: SendStatus.waiting,
+      verificationCode: code,
+      peerFingerprint: fingerprint,
+    );
   }
 
   OutgoingTransfer _progress(OutgoingTransfer t, String fileId, int bytes) {
     final sent = {...t.sent, fileId: bytes};
     t.meter.record(sent.values.fold(0, (a, b) => a + b));
-    return t.copyWith(status: SendStatus.sending, sent: sent);
+    return t.copyWith(
+      status: SendStatus.sending,
+      sent: sent,
+      // Bytes moving again means the file resumed.
+      reconnecting: t.reconnecting.difference({fileId}),
+    );
   }
 
   /// Cancels the running transfer.

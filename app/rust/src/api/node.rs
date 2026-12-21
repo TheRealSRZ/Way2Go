@@ -47,6 +47,21 @@ impl Way2GoNode {
         self.inner.update_settings(&device_name, &save_dir, pin)
     }
 
+    /// Whether this device is receiving: accepting connections and announcing itself.
+    #[frb(sync, getter)]
+    pub fn receiving(&self) -> bool {
+        self.inner.is_receiving()
+    }
+
+    /// Turns receiving on or off. Off stops the transfer server, declines offers waiting for
+    /// an answer and tells other devices this one is not receiving; finding devices and
+    /// sending still work. A running incoming transfer ends with `IncomingCancelled` and its
+    /// partial files are deleted; cancel it first with `cancel_incoming` so its sender is told
+    /// at once.
+    pub async fn set_receiving(&self, enabled: bool) -> anyhow::Result<()> {
+        self.inner.set_receiving(enabled).await
+    }
+
     /// Streams nearby-device and incoming-transfer events. Call once, right after `start`.
     pub fn events(&self, sink: StreamSink<NodeEvent>) {
         self.inner.listen(Arc::new(move |event| {
@@ -72,8 +87,8 @@ impl Way2GoNode {
         self.inner.pairing_links()
     }
 
-    /// Probes this device's /24 networks for Way2Go devices, for networks that drop
-    /// multicast. Takes a few seconds.
+    /// Probes the addresses of this device's local networks for Way2Go devices, for networks
+    /// that drop multicast. Small hotspot networks take a moment, a /24 up to about 12 seconds.
     pub async fn scan(&self) -> Vec<NearbyDevice> {
         self.inner.scan(way2go_core::discovery::DEFAULT_PORT).await
     }

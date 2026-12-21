@@ -3,8 +3,9 @@
 use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use aws_lc_rs::digest;
 use bytes::{Bytes, BytesMut};
@@ -13,7 +14,7 @@ use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full, Limited, StreamBody};
 use hyper::body::{Frame, Incoming};
 use hyper::client::conn::http1;
-use hyper::header::{CONTENT_LENGTH, CONTENT_TYPE, HOST};
+use hyper::header::{CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderMap};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::Serialize;
@@ -27,7 +28,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::MAX_PARALLEL_UPLOADS;
 use super::protocol::{
-    CompleteRequest, ErrorBody, FileOffer, InfoResponse, OfferRequest, OfferResponse,
+    CompleteRequest, ErrorBody, FEATURE_RESUME, FileOffer, InfoResponse, OfferRequest,
+    OfferResponse, UPLOAD_COMPLETE, UPLOAD_OFFSET, has_feature,
 };
 use crate::channel::{Authenticated, authenticate_client};
 use crate::device::DeviceInfo;
@@ -41,6 +43,33 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const CHUNK: usize = 256 << 10;
 /// Largest response body the client reads.
 const MAX_RESPONSE: usize = 4 << 20;
+/// Default for [`SendOptions::stall_timeout`]. Generous, because the receiver flushes the whole
+/// file to disk after the last byte before it answers.
+pub const STALL_TIMEOUT: Duration = Duration::from_secs(60);
+/// How often the stall watchdog looks at an upload's progress.
+const STALL_CHECK: Duration = Duration::from_secs(1);
+/// Longest wait for a resume check; the receiver may first wait up to 10 seconds for a stale
+/// upload of the file to stop.
+const RESUME_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+/// Slowest rate at which a receiver is assumed to re-read the bytes it holds when an upload
+/// resumes. The stall timeout of a resumed upload grows by that time, since no byte is taken
+/// while the receiver reads.
+const REHASH_RATE: u64 = 50 << 20;
+/// While hashing a large file between two requests, the sender asks the receiver for its info
+/// this often, so the receiver does not close the connection as idle (it allows
+/// [`super::server::IDLE_TIMEOUT`], Way2Go 0.1 allowed 30 seconds).
+const KEEPALIVE_PING: Duration = Duration::from_secs(5);
+/// Bytes hashed between two checks of the time since the last request.
+const KEEPALIVE_STEP: u64 = 16 << 20;
+/// Longest wait for the receiver to confirm a file's hash and save it.
+const COMPLETE_TIMEOUT: Duration = Duration::from_secs(60);
+/// Default for [`SendOptions::retries`]. With the backoff below, retries span about two
+/// minutes plus connection attempts, well inside the receiver's ten-minute resume window.
+pub const DEFAULT_RETRIES: u32 = 8;
+/// Wait before the first retry; doubled for each further one, up to [`MAX_BACKOFF`].
+const FIRST_BACKOFF: Duration = Duration::from_secs(1);
+/// Longest wait between two retries.
+const MAX_BACKOFF: Duration = Duration::from_secs(30);
 
 type Body = BoxBody<Bytes, std::io::Error>;
 
@@ -98,7 +127,7 @@ impl Connection {
     /// `GET /api/v1/info`.
     pub async fn info(&mut self) -> Result<InfoResponse> {
         let response = self
-            .send(Method::GET, "/api/v1/info", empty(), None)
+            .send(Method::GET, "/api/v1/info", empty(), None, None)
             .await?;
         read_json(response).await
     }
@@ -106,13 +135,19 @@ impl Connection {
     /// Offers files and waits until the receiver's user decides.
     pub async fn offer(&mut self, offer: &OfferRequest) -> Result<OfferResponse> {
         let response = self
-            .send(Method::POST, "/api/v1/transfers", json_body(offer)?, None)
+            .send(
+                Method::POST,
+                "/api/v1/transfers",
+                json_body(offer)?,
+                None,
+                None,
+            )
             .await?;
         read_json(response).await
     }
 
     /// Uploads `size` bytes from `source` and returns their SHA-256. `progress` gets the
-    /// running byte count.
+    /// running byte count. This is the v0.1 request, without resume.
     pub async fn upload(
         &mut self,
         session: &str,
@@ -122,29 +157,154 @@ impl Connection {
         size: u64,
         progress: Arc<dyn Fn(u64) + Send + Sync>,
     ) -> Result<[u8; 32]> {
-        let file = tokio::fs::File::open(source).await?;
+        let target = Target {
+            session,
+            file_id,
+            token,
+        };
+        self.put(target, source, size, None, STALL_TIMEOUT, progress)
+            .await
+    }
+
+    /// Uploads bytes `offset..size` of `source` and returns the SHA-256 of all `size` bytes
+    /// (the first `offset` are read back from `source` and hashed first). `progress` gets the
+    /// running byte count, counted from the start of the file. Sends `Upload-Offset`, so it
+    /// needs a receiver that supports resume; `offset` must be what
+    /// [`Connection::upload_status`] reported.
+    ///
+    /// Fails with [`Error::Timeout`] if the upload makes no progress for 60 seconds.
+    #[allow(clippy::too_many_arguments)] // Mirrors the request: ids, token, file and range.
+    pub async fn upload_from(
+        &mut self,
+        session: &str,
+        file_id: &str,
+        token: &str,
+        source: &Path,
+        size: u64,
+        offset: u64,
+        progress: Arc<dyn Fn(u64) + Send + Sync>,
+    ) -> Result<[u8; 32]> {
+        let target = Target {
+            session,
+            file_id,
+            token,
+        };
+        self.put(target, source, size, Some(offset), STALL_TIMEOUT, progress)
+            .await
+    }
+
+    /// `PUT` of `source` from `offset` (with `Upload-Offset` if given) to `size`.
+    async fn put(
+        &mut self,
+        target: Target<'_>,
+        source: &Path,
+        size: u64,
+        resume_at: Option<u64>,
+        stall: Duration,
+        progress: Arc<dyn Fn(u64) + Send + Sync>,
+    ) -> Result<[u8; 32]> {
+        let Target {
+            session,
+            file_id,
+            token,
+        } = target;
+        let offset = resume_at.unwrap_or(0);
+        if offset > size {
+            return Err(Error::Protocol("upload offset is past the end".into()));
+        }
+        let mut file = tokio::fs::File::open(source).await?;
+        let mut hash = digest::Context::new(&digest::SHA256);
+        self.hash_keeping_alive(&mut file, offset, &mut hash)
+            .await?;
         let (hash_tx, hash_rx) = oneshot::channel();
-        let body = file_body(file, size, hash_tx, progress);
+        let sent = Arc::new(AtomicU64::new(offset));
+        let body = file_body(file, offset, size, hash, hash_tx, progress, sent.clone());
         let path = format!("/api/v1/transfers/{session}/files/{file_id}?token={token}");
-        let response = self.send(Method::PUT, &path, body, Some(size)).await?;
-        expect_success(response).await?;
+        let request = async {
+            let response = self
+                .send(Method::PUT, &path, body, Some(size - offset), resume_at)
+                .await?;
+            expect_success(response).await
+        };
+        tokio::select! {
+            result = request => result?,
+            e = stalled(&sent, stall) => return Err(e),
+        }
         hash_rx
             .await
             .map_err(|_| Error::Protocol("upload ended early".into()))
+    }
+
+    /// Hashes the first `len` bytes of `file` into `hash`, leaving it positioned after them.
+    /// Reading back gigabytes can take longer than the receiver keeps an idle connection open,
+    /// so a cheap request goes out every [`KEEPALIVE_PING`] meanwhile.
+    async fn hash_keeping_alive(
+        &mut self,
+        file: &mut tokio::fs::File,
+        len: u64,
+        hash: &mut digest::Context,
+    ) -> Result<()> {
+        let mut left = len;
+        let mut last_request = Instant::now();
+        while left > 0 {
+            let step = left.min(KEEPALIVE_STEP);
+            hash_prefix(file, step, hash).await?;
+            left -= step;
+            if left > 0 && last_request.elapsed() >= KEEPALIVE_PING {
+                self.info().await?;
+                last_request = Instant::now();
+            }
+        }
+        Ok(())
+    }
+
+    /// SHA-256 of the first `size` bytes of `source`, keeping this connection open meanwhile.
+    async fn hash_file(&mut self, source: &Path, size: u64) -> Result<[u8; 32]> {
+        let mut file = tokio::fs::File::open(source).await?;
+        let mut hash = digest::Context::new(&digest::SHA256);
+        self.hash_keeping_alive(&mut file, size, &mut hash).await?;
+        let mut out = [0u8; 32];
+        out.copy_from_slice(hash.finish().as_ref());
+        Ok(out)
+    }
+
+    /// Asks how many bytes of a file the receiver already holds (`HEAD`), to resume an
+    /// interrupted upload. Only receivers that support resume answer it.
+    pub async fn upload_status(
+        &mut self,
+        session: &str,
+        file_id: &str,
+        token: &str,
+    ) -> Result<UploadStatus> {
+        let path = format!("/api/v1/transfers/{session}/files/{file_id}?token={token}");
+        let response = self.send(Method::HEAD, &path, empty(), None, None).await?;
+        let headers = response.headers().clone();
+        let (status, body) = read_body(response).await?;
+        if !status.is_success() {
+            return Err(status_error(status, &body));
+        }
+        let bytes = offset_header(&headers)
+            .ok_or_else(|| Error::Protocol("resume check without a valid offset".into()))?;
+        let complete = headers
+            .get(UPLOAD_COMPLETE)
+            .is_some_and(|v| v.as_bytes() == b"?1");
+        Ok(UploadStatus { bytes, complete })
     }
 
     /// Reports a file's SHA-256 so the receiver can check and save it.
     pub async fn complete(&mut self, session: &str, file_id: &str, sha256: [u8; 32]) -> Result<()> {
         let path = format!("/api/v1/transfers/{session}/files/{file_id}/complete");
         let body = json_body(&CompleteRequest { sha256 })?;
-        let response = self.send(Method::POST, &path, body, None).await?;
+        let response = self.send(Method::POST, &path, body, None, None).await?;
         expect_success(response).await
     }
 
     /// Cancels a session; the receiver deletes partial files.
     pub async fn cancel(&mut self, session: &str) -> Result<()> {
         let path = format!("/api/v1/transfers/{session}");
-        let response = self.send(Method::DELETE, &path, empty(), None).await?;
+        let response = self
+            .send(Method::DELETE, &path, empty(), None, None)
+            .await?;
         expect_success(response).await
     }
 
@@ -154,6 +314,7 @@ impl Connection {
         path: &str,
         body: Body,
         length: Option<u64>,
+        offset: Option<u64>,
     ) -> Result<Response<Incoming>> {
         let mut request = Request::builder()
             .method(method)
@@ -162,11 +323,87 @@ impl Connection {
         if let Some(length) = length {
             request = request.header(CONTENT_LENGTH, length);
         }
+        // Sent only when resuming, so a fresh upload is byte for byte the v0.1 request.
+        if let Some(offset) = offset {
+            request = request.header(UPLOAD_OFFSET, offset);
+        }
         let request = request
             .body(body)
             .map_err(|e| Error::Protocol(e.to_string()))?;
         self.sender.ready().await?;
         Ok(self.sender.send_request(request).await?)
+    }
+}
+
+/// The file an upload request is for.
+#[derive(Clone, Copy)]
+struct Target<'a> {
+    session: &'a str,
+    file_id: &'a str,
+    token: &'a str,
+}
+
+/// What a receiver holds of a file, from [`Connection::upload_status`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UploadStatus {
+    /// Bytes received and kept; an upload resumes from here.
+    pub bytes: u64,
+    /// Every byte is held and only the hash is missing: send it with
+    /// [`Connection::complete`] instead of uploading.
+    pub complete: bool,
+}
+
+/// Parses `Upload-Offset`: one decimal number.
+fn offset_header(headers: &HeaderMap) -> Option<u64> {
+    let mut values = headers.get_all(UPLOAD_OFFSET).iter();
+    let value = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    let text = value.to_str().ok()?;
+    if text.is_empty() || text.len() > 20 || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+/// Reads the first `len` bytes of `file` into `hash`, leaving it positioned after them.
+async fn hash_prefix(
+    file: &mut tokio::fs::File,
+    len: u64,
+    hash: &mut digest::Context,
+) -> Result<()> {
+    let mut left = len;
+    let mut buf = vec![0u8; CHUNK];
+    while left > 0 {
+        let want = usize::try_from(left).unwrap_or(CHUNK).min(CHUNK);
+        let n = file.read(&mut buf[..want]).await?;
+        if n == 0 {
+            return Err(Error::Io(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "file got shorter while sending",
+            )));
+        }
+        hash.update(&buf[..n]);
+        left -= n as u64;
+    }
+    Ok(())
+}
+
+/// Resolves with [`Error::Timeout`] once `sent` has not moved for `limit`. A connection that
+/// silently died (Wi-Fi gone) otherwise blocks a write for many minutes.
+async fn stalled(sent: &AtomicU64, limit: Duration) -> Error {
+    let mut last = sent.load(Ordering::Relaxed);
+    let mut since = Instant::now();
+    loop {
+        tokio::time::sleep(STALL_CHECK).await;
+        let now = sent.load(Ordering::Relaxed);
+        if now != last {
+            last = now;
+            since = Instant::now();
+        } else if since.elapsed() >= limit {
+            return Error::Timeout;
+        }
     }
 }
 
@@ -182,13 +419,17 @@ fn json_body<T: Serialize>(value: &T) -> Result<Body> {
         .boxed())
 }
 
-/// Streams exactly `size` bytes of `file`, hashing them, and sends the hash once the last byte
-/// is read. A file that shrank meanwhile ends the stream with an error.
+/// Streams `file` from its current position, `offset`, up to exactly `size` bytes, adding them
+/// to `hash`, and sends the hash once the last byte is read. A file that shrank meanwhile ends
+/// the stream with an error. `sent` follows the bytes handed to the connection.
 fn file_body(
     file: tokio::fs::File,
+    offset: u64,
     size: u64,
+    hash: digest::Context,
     hash_tx: oneshot::Sender<[u8; 32]>,
     progress: Arc<dyn Fn(u64) + Send + Sync>,
+    sent: Arc<AtomicU64>,
 ) -> Body {
     struct Reader {
         file: tokio::fs::File,
@@ -197,6 +438,7 @@ fn file_body(
         hash: Option<digest::Context>,
         hash_tx: Option<oneshot::Sender<[u8; 32]>>,
         progress: Arc<dyn Fn(u64) + Send + Sync>,
+        counter: Arc<AtomicU64>,
     }
 
     impl Drop for Reader {
@@ -221,10 +463,11 @@ fn file_body(
     let reader = Reader {
         file,
         size,
-        sent: 0,
-        hash: Some(digest::Context::new(&digest::SHA256)),
+        sent: offset,
+        hash: Some(hash),
         hash_tx: Some(hash_tx),
         progress,
+        counter: sent,
     };
     let stream = futures_util::stream::unfold(reader, |mut r| async move {
         if r.sent >= r.size {
@@ -251,6 +494,7 @@ fn file_body(
                     ctx.update(&buf);
                 }
                 r.sent += n as u64;
+                r.counter.store(r.sent, Ordering::Relaxed);
                 (r.progress)(r.sent);
                 if r.sent >= r.size {
                     r.finish();
@@ -284,6 +528,8 @@ fn status_error(status: StatusCode, body: &[u8]) -> Error {
         StatusCode::GONE => Error::Cancelled,
         StatusCode::UNPROCESSABLE_ENTITY => Error::HashMismatch,
         StatusCode::TOO_MANY_REQUESTS => Error::RateLimited,
+        StatusCode::INSUFFICIENT_STORAGE => Error::InsufficientStorage,
+        StatusCode::REQUEST_TIMEOUT => Error::Timeout,
         _ => {
             let message = serde_json::from_slice::<ErrorBody>(body)
                 .map(|b| b.error)
@@ -388,6 +634,12 @@ pub struct SendOptions {
     pub pin: Option<String>,
     /// Files uploaded at once, 1 to [`MAX_PARALLEL_UPLOADS`].
     pub parallel: usize,
+    /// How many times a file whose connection dropped is resumed before the transfer fails,
+    /// with growing pauses between attempts. Used only with receivers that support resume;
+    /// `0` turns resume off.
+    pub retries: u32,
+    /// An upload that makes no progress for this long counts as a dropped connection.
+    pub stall_timeout: Duration,
 }
 
 impl SendOptions {
@@ -398,6 +650,8 @@ impl SendOptions {
             sender,
             pin: None,
             parallel: MAX_PARALLEL_UPLOADS,
+            retries: DEFAULT_RETRIES,
+            stall_timeout: STALL_TIMEOUT,
         }
     }
 }
@@ -425,6 +679,13 @@ pub enum SendEvent {
     FileSent {
         /// File id.
         file_id: String,
+    },
+    /// The connection dropped during a file; reconnecting to resume it where it stopped.
+    Reconnecting {
+        /// File id.
+        file_id: String,
+        /// 1 for the first retry, up to [`SendOptions::retries`].
+        attempt: u32,
     },
 }
 
@@ -467,6 +728,11 @@ pub async fn send_files(
             })
             .collect(),
         pin: options.pin.clone(),
+        features: if options.retries > 0 {
+            vec![FEATURE_RESUME.to_owned()]
+        } else {
+            Vec::new()
+        },
     };
     let accepted = tokio::select! {
         () = cancel.cancelled() => return Err(Error::Cancelled),
@@ -498,6 +764,14 @@ pub async fn send_files(
         session: session.clone(),
         queue,
         events,
+        // Only a receiver that agreed to resume keeps interrupted files; with any other, a
+        // dropped connection fails the transfer as in v0.1.
+        retries: if has_feature(&accepted.features, FEATURE_RESUME) {
+            options.retries
+        } else {
+            0
+        },
+        stall_timeout: options.stall_timeout.max(Duration::from_secs(1)),
     };
 
     let mut first = Some(first);
@@ -531,16 +805,30 @@ struct Upload {
     session: String,
     queue: Arc<Mutex<VecDeque<(String, OutgoingFile, String)>>>,
     events: mpsc::UnboundedSender<SendEvent>,
+    /// Resume attempts per file; `0` if the receiver cannot resume.
+    retries: u32,
+    stall_timeout: Duration,
+}
+
+/// Errors after which a resume may succeed: the connection broke, stalled or could not be made,
+/// or the receiver is still finishing the old upload.
+fn is_retryable(e: &Error) -> bool {
+    matches!(
+        e,
+        Error::Io(_) | Error::Http(_) | Error::Tls(_) | Error::Timeout | Error::Busy
+    )
+}
+
+/// Pause before retry number `attempt` (from 1): 1 s, 2 s, 4 s, ... up to 30 s.
+fn backoff(attempt: u32) -> Duration {
+    FIRST_BACKOFF
+        .saturating_mul(1 << attempt.saturating_sub(1).min(16))
+        .min(MAX_BACKOFF)
 }
 
 impl Upload {
     /// One upload lane: takes files from the shared queue until it is empty.
-    async fn run(self, conn: Option<Connection>) -> Result<()> {
-        let mut conn = match conn {
-            Some(conn) => conn,
-            // Extra lanes must reach the very device that accepted the offer.
-            None => connect(&self.identity, self.addr, Some(self.peer)).await?,
-        };
+    async fn run(self, mut conn: Option<Connection>) -> Result<()> {
         loop {
             let next = self
                 .queue
@@ -550,8 +838,77 @@ impl Upload {
             let Some((file_id, file, token)) = next else {
                 return Ok(());
             };
+            self.send_file(&mut conn, &file_id, &file, &token).await?;
+            let _ = self.events.send(SendEvent::FileSent { file_id });
+        }
+    }
+
+    /// Sends one file, resuming it on a new connection when the old one drops.
+    async fn send_file(
+        &self,
+        conn: &mut Option<Connection>,
+        file_id: &str,
+        file: &OutgoingFile,
+        token: &str,
+    ) -> Result<()> {
+        let mut attempt = 0;
+        loop {
+            let error = match self.attempt(conn, file_id, file, token, attempt > 0).await {
+                Ok(()) => return Ok(()),
+                Err(e) => e,
+            };
+            if attempt >= self.retries || !is_retryable(&error) {
+                return Err(error);
+            }
+            // A problem with the file on this device is not fixed by reconnecting.
+            match tokio::fs::metadata(&file.source).await {
+                Ok(meta) if meta.len() >= file.size => {}
+                Ok(_) => return Err(error),
+                Err(e) => return Err(e.into()),
+            }
+            *conn = None;
+            attempt += 1;
+            let _ = self.events.send(SendEvent::Reconnecting {
+                file_id: file_id.to_owned(),
+                attempt,
+            });
+            tokio::time::sleep(backoff(attempt)).await;
+        }
+    }
+
+    /// One try at a file. When `resuming`, first asks the receiver what it holds.
+    async fn attempt(
+        &self,
+        conn: &mut Option<Connection>,
+        file_id: &str,
+        file: &OutgoingFile,
+        token: &str,
+        resuming: bool,
+    ) -> Result<()> {
+        let conn = match conn {
+            Some(conn) => conn,
+            // Extra lanes and reconnections must reach the very device that accepted the offer.
+            None => conn.insert(connect(&self.identity, self.addr, Some(self.peer)).await?),
+        };
+        let status = if resuming {
+            Some(
+                tokio::time::timeout(
+                    RESUME_CHECK_TIMEOUT,
+                    conn.upload_status(&self.session, file_id, token),
+                )
+                .await??,
+            )
+        } else {
+            None
+        };
+        if status.is_some_and(|s| s.bytes > file.size) {
+            return Err(Error::Protocol("receiver holds more than the file".into()));
+        }
+        let sha = if status.is_some_and(|s| s.complete) {
+            conn.hash_file(&file.source, file.size).await?
+        } else {
             let events = self.events.clone();
-            let id = file_id.clone();
+            let id = file_id.to_owned();
             let size = file.size;
             let progress = Arc::new(move |sent| {
                 let _ = events.send(SendEvent::Progress {
@@ -560,18 +917,17 @@ impl Upload {
                     size,
                 });
             });
-            let sha = conn
-                .upload(
-                    &self.session,
-                    &file_id,
-                    &token,
-                    &file.source,
-                    size,
-                    progress,
-                )
-                .await?;
-            conn.complete(&self.session, &file_id, sha).await?;
-            let _ = self.events.send(SendEvent::FileSent { file_id });
-        }
+            let target = Target {
+                session: &self.session,
+                file_id,
+                token,
+            };
+            let resume_at = status.map(|s| s.bytes);
+            let stall =
+                self.stall_timeout + Duration::from_secs(resume_at.unwrap_or(0) / REHASH_RATE);
+            conn.put(target, &file.source, size, resume_at, stall, progress)
+                .await?
+        };
+        tokio::time::timeout(COMPLETE_TIMEOUT, conn.complete(&self.session, file_id, sha)).await?
     }
 }

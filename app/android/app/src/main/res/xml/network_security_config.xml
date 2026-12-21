@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Way2Go's transfers run over its own TLS 1.3 connections in the Rust core, which pins each
+     peer's identity and does not use this config. This config covers anything that goes
+     through Android's networking stack instead: no plain HTTP, and only the system's
+     certificate authorities (never ones a user or another app installed). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

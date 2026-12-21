@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notification channels, shown in the system's notification settings for Way2Go. -->
+    <string name="channel_transfers_name">Transfers in progress</string>
+    <string name="channel_transfers_description">Shows progress while Way2Go sends or receives files, so transfers keep running with the screen off.</string>
+    <string name="channel_offers_name">Incoming files</string>
+    <string name="channel_offers_description">Tells you when a nearby device wants to send you files while Way2Go is in the background.</string>
+    <!-- Shown on the lock screen instead of the sender's name and file details. -->
+    <string name="offer_public_title">Incoming files</string>
+    <string name="offer_public_text">Unlock to see who is sending and check the code.</string>
+    <string name="transfer_public_title">Way2Go transfer in progress</string>
+</resources>

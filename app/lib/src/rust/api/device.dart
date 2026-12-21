@@ -15,13 +15,6 @@ Future<DeviceIdentity> createIdentity() =>
 Future<String> identityFingerprint({required List<int> secret}) =>
     RustLib.instance.api.crateApiDeviceIdentityFingerprint(secret: secret);
 
-/// The 12-character code two people compare the first time their devices meet.
-String verificationCodeFor({required String mine, required String theirs}) =>
-    RustLib.instance.api.crateApiDeviceVerificationCodeFor(
-      mine: mine,
-      theirs: theirs,
-    );
-
 /// Human-readable summary of the crypto suite, for the About screen.
 String cryptoSuiteSummary() =>
     RustLib.instance.api.crateApiDeviceCryptoSuiteSummary();

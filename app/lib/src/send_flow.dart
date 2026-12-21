@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'rust/api/types.dart';
 import 'screens/send_screen.dart';
 import 'state/outgoing.dart';
+import 'state/trusted.dart';
+import 'widgets/trust.dart';
 
 /// Asks the user what to send. Returns file or folder paths, or null if they cancelled.
 typedef PathPicker = Future<List<String>?> Function(BuildContext context);
@@ -57,12 +59,22 @@ Future<List<String>?> pickPaths(BuildContext context) async {
 }
 
 /// Picks files, starts sending them to `device` and opens the progress screen.
+///
+/// A device using the name of a trusted device with another identity is not sent to: the
+/// user is warned instead, and must remove the trusted entry and verify again.
 Future<void> sendTo(
   BuildContext context,
   WidgetRef ref,
   NearbyDevice device, {
   bool replace = false,
 }) async {
+  final impersonated = ref
+      .read(trustedProvider.notifier)
+      .impersonated(device.fingerprint, device.name);
+  if (impersonated != null) {
+    await showIdentityChangedDialog(context, impersonated);
+    return;
+  }
   final paths = await ref.read(pathPickerProvider)(context);
   if (paths == null || !context.mounted) return;
   ref.read(outgoingProvider.notifier).start(device, paths);

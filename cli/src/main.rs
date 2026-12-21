@@ -130,17 +130,25 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Command::Scan { port } => {
-            let mut targets = Vec::new();
             for iface in net::lan_ipv4_interfaces() {
-                println!("Scanning {}.0/24 on {}...", prefix24(iface.ip), iface.name);
-                targets.extend(
-                    net::subnet_24_hosts(iface.ip)
-                        .into_iter()
-                        .map(|ip| SocketAddr::from((ip, port))),
-                );
+                match net::scan_hosts(iface.ip, iface.prefix_len) {
+                    Ok(hosts) => println!(
+                        "Scanning {} addresses near {} on {}...",
+                        hosts.len(),
+                        iface.ip,
+                        iface.name
+                    ),
+                    Err(e) => println!("Skipping {}: {e}", iface.name),
+                }
             }
-            let hits =
-                way2go_core::scan::scan(&identity, targets, Duration::from_secs(3), 64).await;
+            let targets = way2go_core::scan::lan_scan_targets(port);
+            let hits = way2go_core::scan::scan(
+                &identity,
+                targets,
+                way2go_core::scan::DEFAULT_PER_HOST,
+                way2go_core::scan::MAX_CONCURRENCY,
+            )
+            .await;
             if hits.is_empty() {
                 println!("No devices found.");
             }
@@ -244,6 +252,16 @@ async fn receive(
                 progress.clear_line();
                 println!("Saved {}", path.display());
             }
+            ReceiverEvent::Interrupted { file_id, .. } => {
+                progress.clear_line();
+                println!(
+                    "Connection lost during file {file_id}; waiting for the sender to resume."
+                );
+            }
+            ReceiverEvent::Resumed { file_id, .. } => {
+                progress.clear_line();
+                println!("The sender is back; resuming file {file_id}.");
+            }
             ReceiverEvent::FileFailed { file_id, error, .. } => {
                 progress.clear_line();
                 println!("File {file_id} failed: {error}");
@@ -262,7 +280,7 @@ async fn receive(
 }
 
 async fn discover(
-    identity: &Identity,
+    identity: &Arc<Identity>,
     device: &DeviceInfo,
     port: u16,
     wait: Duration,
@@ -358,6 +376,10 @@ async fn send(
                 Some(SendEvent::Accepted { .. }) => println!("Accepted, sending {} in {} file(s).", bytes(total), sizes.len()),
                 Some(SendEvent::Progress { file_id, sent, .. }) => progress.update(&file_id, sent),
                 Some(SendEvent::FileSent { .. }) => sent_files += 1,
+                Some(SendEvent::Reconnecting { file_id, attempt }) => {
+                    progress.clear_line();
+                    println!("Connection lost during file {file_id}; reconnecting to resume (attempt {attempt})...");
+                }
                 None => break,
             },
         }
@@ -472,11 +494,6 @@ fn bytes(n: u64) -> String {
 fn short(fp: &Fingerprint) -> String {
     let hex = fp.to_hex();
     format!("{}…{}", &hex[..8], &hex[56..])
-}
-
-fn prefix24(ip: Ipv4Addr) -> String {
-    let [a, b, c, _] = ip.octets();
-    format!("{a}.{b}.{c}")
 }
 
 async fn ask(question: &str) -> bool {

@@ -2,8 +2,9 @@
 
 use std::collections::HashMap;
 use std::convert::Infallible;
+use std::io::{Read, Seek, SeekFrom};
 use std::net::{IpAddr, SocketAddr};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -11,7 +12,7 @@ use aws_lc_rs::digest;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Incoming;
-use hyper::header::{CONTENT_TYPE, HeaderValue};
+use hyper::header::{CONTENT_LENGTH, CONTENT_TYPE, HeaderMap, HeaderValue};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
@@ -25,23 +26,47 @@ use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 
-use super::paths::{SafePath, create_unique};
-use super::protocol::{
-    CompleteRequest, ErrorBody, FileOffer, InfoResponse, MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER,
-    OfferRequest, OfferResponse,
+use super::paths::{
+    SafePath, check_collisions, create_dirs, create_unique, persist_no_replace, remove_stale_parts,
 };
-use crate::channel::{Authenticated, SUITE, authenticate_server};
+use super::protocol::{
+    CompleteRequest, ErrorBody, FEATURE_RESUME, FileOffer, InfoResponse, MAX_FILE_ID_LEN,
+    MAX_FILES_PER_OFFER, OfferRequest, OfferResponse, UPLOAD_COMPLETE, UPLOAD_OFFSET, has_feature,
+};
+use crate::channel::{AUTH_TIMEOUT, Authenticated, SUITE, authenticate_server_within};
 use crate::device::{DeviceInfo, clean_name};
 use crate::error::{Error, Result};
 use crate::identity::{Fingerprint, Identity};
 use crate::tls::{SessionCertificate, server_config};
 
-/// Time allowed for the TLS handshake and channel binding of a new connection.
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+/// Default for [`ReceiverConfig::handshake_timeout`]. A phone's post-quantum handshake over a
+/// busy hotspot takes well under a second; ten is generous and still frees a slot held by a
+/// client that connects and says nothing.
+pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Default for [`ReceiverConfig::idle_timeout`]. Senders send their next request at once, and
+/// keep a connection alive while they hash a large file (see the client).
+pub const IDLE_TIMEOUT: Duration = Duration::from_secs(20);
+/// Default for [`ReceiverConfig::max_connections_per_ip`]. One sender uses at most 3 upload
+/// connections, plus one for the offer or a cancel, plus up to 3 replacements for uploads
+/// whose old connections this side has not yet noticed are dead; a scan adds one more.
+pub const MAX_CONNECTIONS_PER_IP: usize = 8;
 /// An upload that sends nothing for this long is abandoned.
 const UPLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
-/// An accepted session with no upload activity for this long is dropped.
+/// An accepted session with no upload activity for this long is dropped, unless its sender can
+/// resume (see [`ReceiverConfig::resume_window`]). A resumable session idle this long may be
+/// replaced by another sender's offer.
 const SESSION_IDLE_TIMEOUT: Duration = Duration::from_secs(120);
+/// Default for [`ReceiverConfig::resume_window`].
+///
+/// Ten minutes covers a phone that roams between access points, a hotspot that restarts, or a
+/// sending app the system paused in the background, while bounding how long an abandoned
+/// session keeps partial files on disk and keeps other senders waiting (they may take over
+/// after [`SESSION_IDLE_TIMEOUT`]).
+pub const RESUME_WINDOW: Duration = Duration::from_secs(10 * 60);
+/// How long a resume check waits for a stalled upload of the same file to stop.
+const SUPERSEDE_WAIT: Duration = Duration::from_secs(10);
+/// Read size when re-hashing a partial file.
+const REHASH_CHUNK: usize = 1 << 20;
 /// Largest offer body.
 const MAX_OFFER_BYTES: usize = 4 << 20;
 /// Largest body of a small JSON request.
@@ -52,12 +77,28 @@ const WRITE_BUFFER: usize = 1 << 20;
 const PROGRESS_STEP: u64 = 1 << 20;
 /// Wrong PINs from one address before offers from it are refused for a while.
 const MAX_PIN_FAILURES: u32 = 5;
+/// Wrong PINs from all addresses together, within one [`PIN_LOCKOUT`] window, before every
+/// PIN offer is refused until the window ends. Stops an attacker who rotates addresses from
+/// guessing faster than this, at the cost of locking out real senders for up to a minute
+/// while an attack goes on.
+const MAX_GLOBAL_PIN_FAILURES: u32 = 20;
 /// How long offers are refused after too many wrong PINs.
 const PIN_LOCKOUT: Duration = Duration::from_secs(60);
+/// Most addresses whose wrong PINs are remembered; the oldest is forgotten first.
+const MAX_PIN_ENTRIES: usize = 256;
 /// Most bytes of a refused upload read before answering, see [`discard_small_body`].
 const REFUSED_BODY_LIMIT: usize = 64 * 1024;
 /// Name suffix of files still being received.
 pub(crate) const PART_SUFFIX: &str = ".way2go-part";
+/// Partial files untouched for this long are left over from a crash and deleted when the
+/// receiver starts. Far longer than any live upload or resume window, so a second Way2Go
+/// instance saving into the same folder never loses a file it is still receiving.
+const STALE_PART_AGE: Duration = Duration::from_secs(60 * 60);
+/// Free space kept on the save folder's volume on top of the offered bytes, so a transfer never
+/// fills the disk to the last byte (which can break the operating system or other apps).
+const SPACE_MARGIN: u64 = 32 << 20;
+/// Allowance per file for file system overhead: a partly used cluster and metadata.
+const SPACE_PER_FILE: u64 = 64 << 10;
 
 /// Receiver settings.
 #[derive(Debug, Clone)]
@@ -72,6 +113,19 @@ pub struct ReceiverConfig {
     pub decision_timeout: Duration,
     /// Most connections served at once.
     pub max_connections: usize,
+    /// Most connections served at once for one IP address, so one device cannot take every
+    /// slot. Connections over the limit are closed straight away.
+    pub max_connections_per_ip: usize,
+    /// Time a new connection has for the TLS handshake, and then again for channel binding.
+    pub handshake_timeout: Duration,
+    /// A connection that sends no new request for this long after its last answer is closed.
+    pub idle_timeout: Duration,
+    /// Offer resume to senders that support it: an interrupted upload is kept so the same
+    /// sender can continue it. On by default.
+    pub resume: bool,
+    /// How long after its last activity an interrupted session waits for its sender to resume
+    /// before it is dropped and its partial files deleted.
+    pub resume_window: Duration,
 }
 
 impl ReceiverConfig {
@@ -84,6 +138,11 @@ impl ReceiverConfig {
             pin: None,
             decision_timeout: Duration::from_secs(120),
             max_connections: 32,
+            max_connections_per_ip: MAX_CONNECTIONS_PER_IP,
+            handshake_timeout: HANDSHAKE_TIMEOUT,
+            idle_timeout: IDLE_TIMEOUT,
+            resume: true,
+            resume_window: RESUME_WINDOW,
         }
     }
 }
@@ -113,6 +172,23 @@ pub enum ReceiverEvent {
         file_id: String,
         /// Where it was saved.
         path: PathBuf,
+    },
+    /// The sender's connection dropped during a file. Its data so far is kept for the resume
+    /// window; progress continues if the sender comes back, otherwise the session ends with
+    /// [`ReceiverEvent::Cancelled`]. Only for senders that can resume.
+    Interrupted {
+        /// Session id.
+        session: String,
+        /// File id from the offer.
+        file_id: String,
+    },
+    /// The sender came back for an [`ReceiverEvent::Interrupted`] file and is continuing it
+    /// where it stopped. Progress follows once the kept data has been checked.
+    Resumed {
+        /// Session id.
+        session: String,
+        /// File id from the offer.
+        file_id: String,
     },
     /// A file failed (interrupted, wrong size or hash mismatch); its partial data was deleted.
     FileFailed {
@@ -154,10 +230,12 @@ pub struct IncomingOffer {
 }
 
 impl IncomingOffer {
-    /// Sum of all file sizes.
+    /// Sum of all file sizes. The receiver checked that it does not overflow.
     #[must_use]
     pub fn total_size(&self) -> u64 {
-        self.files.iter().map(|f| f.size).sum()
+        self.files
+            .iter()
+            .fold(0u64, |sum, f| sum.saturating_add(f.size))
     }
 
     /// Accepts the offer; the sender starts uploading.
@@ -191,6 +269,17 @@ impl Drop for Receiver {
     fn drop(&mut self) {
         self.shutdown.cancel();
         self.task.abort();
+        // A session cannot go on, or be resumed, once the server is gone: delete its partial
+        // files (an upload still running deletes its own when it sees the cancel) and tell the
+        // app, which would otherwise show the transfer as running.
+        let session = self.state.lock().session.take();
+        if let Some(session) = session {
+            let id = discard(session);
+            self.state.emit(ReceiverEvent::Cancelled {
+                session: id,
+                by_peer: false,
+            });
+        }
     }
 }
 
@@ -203,12 +292,21 @@ impl Receiver {
         addr: SocketAddr,
     ) -> Result<(Self, mpsc::UnboundedReceiver<ReceiverEvent>)> {
         std::fs::create_dir_all(&config.save_dir)?;
+        let runtime = tokio::runtime::Handle::current();
+        sweep_stale_parts(&runtime, config.save_dir.clone());
         let listener = TcpListener::bind(addr).await?;
         let local_addr = listener.local_addr()?;
         let acceptor = TlsAcceptor::from(server_config(&SessionCertificate::generate()?)?);
         let (events, event_rx) = mpsc::unbounded_channel();
-        let limit = Arc::new(Semaphore::new(config.max_connections.max(1)));
+        let limits = Limits {
+            total: Arc::new(Semaphore::new(config.max_connections.max(1))),
+            per_ip: Arc::default(),
+            max_per_ip: config.max_connections_per_ip.max(1),
+            handshake: config.handshake_timeout,
+            idle: config.idle_timeout,
+        };
         let state = Arc::new(State {
+            runtime,
             identity,
             config: Mutex::new(config),
             events,
@@ -219,7 +317,7 @@ impl Receiver {
             listener,
             acceptor,
             state.clone(),
-            limit,
+            limits,
             shutdown.clone(),
         ));
         Ok((
@@ -261,6 +359,9 @@ impl Receiver {
             .config
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        if config.save_dir != save_dir {
+            sweep_stale_parts(&self.state.runtime, save_dir.clone());
+        }
         config.device = device;
         config.save_dir = save_dir;
         config.pin = pin;
@@ -269,6 +370,8 @@ impl Receiver {
 }
 
 struct State {
+    /// The runtime the receiver runs on, for work started from outside it (settings changes).
+    runtime: tokio::runtime::Handle,
     identity: Arc<Identity>,
     config: Mutex<ReceiverConfig>,
     events: mpsc::UnboundedSender<ReceiverEvent>,
@@ -279,7 +382,10 @@ struct State {
 struct Inner {
     /// Way2Go receives one session at a time; others get `409 Busy`.
     session: Option<Session>,
-    pin_failures: HashMap<IpAddr, (u32, Instant)>,
+    /// The last session that finished, so a sender whose final `complete` answer was lost can
+    /// still learn that its file was saved.
+    finished: Option<Finished>,
+    pins: PinGuard,
 }
 
 struct Session {
@@ -289,9 +395,40 @@ struct Session {
     /// split one transfer across two folders.
     save_dir: PathBuf,
     accepted: bool,
+    /// Both sides support resume: interrupted uploads are kept for `resume_window`.
+    resumable: bool,
+    resume_window: Duration,
     last_activity: Instant,
     cancel: CancellationToken,
     files: HashMap<String, FileSlot>,
+}
+
+impl Session {
+    /// Whether an upload or resume check is running for any file.
+    fn busy(&self) -> bool {
+        self.files
+            .values()
+            .any(|f| matches!(f.state, FileState::Busy { .. }))
+    }
+
+    /// How long this session may sit idle before it is dropped.
+    fn idle_limit(&self) -> Duration {
+        if self.resumable {
+            self.resume_window
+        } else {
+            SESSION_IDLE_TIMEOUT
+        }
+    }
+}
+
+/// A finished session, kept for the resume window. Holds no files.
+struct Finished {
+    id: String,
+    peer: Fingerprint,
+    at: Instant,
+    window: Duration,
+    /// Token, size and SHA-256 of each saved file, by file id.
+    saved: HashMap<String, (String, u64, [u8; 32])>,
 }
 
 struct FileSlot {
@@ -303,10 +440,43 @@ struct FileSlot {
 
 enum FileState {
     Pending,
-    Uploading,
-    Uploaded { part: PathBuf, sha256: [u8; 32] },
-    Done,
+    /// An upload or a resume check is running. Cancelling `stop` makes a running upload end as
+    /// interrupted, so a sender that reconnects need not wait for the old connection to time out.
+    Busy {
+        stop: CancellationToken,
+    },
+    /// The connection dropped mid-upload; waiting for the sender to resume.
+    Interrupted(Partial),
+    /// Every byte arrived; waiting for the sender's hash.
+    Uploaded {
+        part: PathBuf,
+        sha256: [u8; 32],
+    },
+    /// Saved.
+    Done {
+        sha256: [u8; 32],
+    },
     Failed,
+}
+
+/// The bytes of an interrupted upload. The file stays open so it is never reopened by path.
+struct Partial {
+    part: PathBuf,
+    file: std::fs::File,
+}
+
+/// Deletes the partial file a file state holds, if any.
+fn remove_part(state: FileState) {
+    match state {
+        FileState::Interrupted(partial) => {
+            drop(partial.file);
+            let _ = std::fs::remove_file(&partial.part);
+        }
+        FileState::Uploaded { part, .. } => {
+            let _ = std::fs::remove_file(&part);
+        }
+        _ => {}
+    }
 }
 
 impl State {
@@ -339,54 +509,81 @@ impl State {
         let Some(session) = session else {
             return false;
         };
-        discard(&session);
+        let id = discard(session);
         self.emit(ReceiverEvent::Cancelled {
-            session: session.id,
+            session: id,
             by_peer,
         });
         true
     }
 
-    /// Drops an accepted session whose sender has gone quiet.
+    /// Drops an accepted session whose sender has gone quiet for longer than it may, and
+    /// forgets an old finished session.
     fn expire_idle_session(&self) {
         let expired = {
             let mut inner = self.lock();
+            if inner
+                .finished
+                .as_ref()
+                .is_some_and(|f| f.at.elapsed() > f.window)
+            {
+                inner.finished = None;
+            }
             let idle = inner.session.as_ref().is_some_and(|s| {
-                s.accepted
-                    && s.last_activity.elapsed() > SESSION_IDLE_TIMEOUT
-                    && !s
-                        .files
-                        .values()
-                        .any(|f| matches!(f.state, FileState::Uploading))
+                s.accepted && !s.busy() && s.last_activity.elapsed() > s.idle_limit()
             });
             if idle { inner.session.take() } else { None }
         };
         if let Some(session) = expired {
-            discard(&session);
+            let id = discard(session);
             self.emit(ReceiverEvent::Cancelled {
-                session: session.id,
+                session: id,
                 by_peer: true,
             });
         }
     }
 
-    /// Marks a file's outcome and ends the session once every file has one.
-    fn set_file_state(&self, session_id: &str, file_id: &str, state: FileState) {
+    /// Stores a file's new state, updates activity and ends the session once every file has
+    /// an outcome. If the session is gone, hands the state back so the caller can delete its
+    /// partial file.
+    fn set_file_state(
+        &self,
+        session_id: &str,
+        file_id: &str,
+        state: FileState,
+    ) -> std::result::Result<(), FileState> {
         let finished = {
             let mut inner = self.lock();
             let Some(session) = inner.session.as_mut().filter(|s| s.id == session_id) else {
-                return;
+                return Err(state);
             };
             session.last_activity = Instant::now();
-            if let Some(slot) = session.files.get_mut(file_id) {
-                slot.state = state;
+            match session.files.get_mut(file_id) {
+                Some(slot) => slot.state = state,
+                None => return Err(state),
             }
             let done = session
                 .files
                 .values()
-                .all(|f| matches!(f.state, FileState::Done | FileState::Failed));
+                .all(|f| matches!(f.state, FileState::Done { .. } | FileState::Failed));
             if done {
-                inner.session = None;
+                let session = inner.session.take().expect("checked above");
+                inner.finished = session.resumable.then(|| Finished {
+                    peer: session.peer,
+                    at: Instant::now(),
+                    window: session.resume_window,
+                    saved: session
+                        .files
+                        .into_iter()
+                        .filter_map(|(id, slot)| match slot.state {
+                            FileState::Done { sha256 } => {
+                                Some((id, (slot.token, slot.offer.size, sha256)))
+                            }
+                            _ => None,
+                        })
+                        .collect(),
+                    id: session.id,
+                });
             }
             done
         };
@@ -394,6 +591,14 @@ impl State {
             self.emit(ReceiverEvent::Finished {
                 session: session_id.to_owned(),
             });
+        }
+        Ok(())
+    }
+
+    /// Like [`State::set_file_state`], but deletes the partial file if the session is gone.
+    fn settle(&self, session_id: &str, file_id: &str, state: FileState) {
+        if let Err(state) = self.set_file_state(session_id, file_id, state) {
+            remove_part(state);
         }
     }
 
@@ -411,15 +616,64 @@ impl State {
             file_id: file_id.to_owned(),
             error: error.to_string(),
         });
-        self.set_file_state(session_id, file_id, FileState::Failed);
+        self.settle(session_id, file_id, FileState::Failed);
     }
 }
 
-fn discard(session: &Session) {
+/// Deletes partial files left behind by a crash in `dir`, in the background.
+fn sweep_stale_parts(runtime: &tokio::runtime::Handle, dir: PathBuf) {
+    runtime.spawn_blocking(move || remove_stale_parts(&dir, PART_SUFFIX, STALE_PART_AGE));
+}
+
+/// Stops a session's uploads and deletes the partial files it holds. Uploads still running
+/// delete their own files when they notice. Returns the session id.
+fn discard(session: Session) -> String {
     session.cancel.cancel();
-    for slot in session.files.values() {
-        if let FileState::Uploaded { part, .. } = &slot.state {
-            let _ = std::fs::remove_file(part);
+    for (_, slot) in session.files {
+        remove_part(slot.state);
+    }
+    session.id
+}
+
+/// Connection limits and timeouts, fixed when the receiver starts.
+struct Limits {
+    total: Arc<Semaphore>,
+    per_ip: Arc<Mutex<HashMap<IpAddr, usize>>>,
+    max_per_ip: usize,
+    handshake: Duration,
+    idle: Duration,
+}
+
+/// One connection counted against its address; the count drops when this does.
+struct IpSlot {
+    per_ip: Arc<Mutex<HashMap<IpAddr, usize>>>,
+    ip: IpAddr,
+}
+
+impl Limits {
+    /// Takes a slot for a connection from `ip`, or `None` if that address has too many.
+    fn take(&self, ip: IpAddr) -> Option<IpSlot> {
+        let mut counts = self.per_ip.lock().unwrap_or_else(PoisonError::into_inner);
+        let count = counts.entry(ip).or_insert(0);
+        if *count >= self.max_per_ip {
+            return None;
+        }
+        *count += 1;
+        Some(IpSlot {
+            per_ip: self.per_ip.clone(),
+            ip,
+        })
+    }
+}
+
+impl Drop for IpSlot {
+    fn drop(&mut self) {
+        let mut counts = self.per_ip.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(count) = counts.get_mut(&self.ip) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                counts.remove(&self.ip);
+            }
         }
     }
 }
@@ -428,7 +682,7 @@ async fn accept_loop(
     listener: TcpListener,
     acceptor: TlsAcceptor,
     state: Arc<State>,
-    limit: Arc<Semaphore>,
+    limits: Limits,
     shutdown: CancellationToken,
 ) {
     let mut sweep = tokio::time::interval(Duration::from_secs(5));
@@ -446,44 +700,55 @@ async fn accept_loop(
             tokio::time::sleep(Duration::from_millis(50)).await;
             continue;
         };
-        let Ok(permit) = limit.clone().try_acquire_owned() else {
-            continue; // At the connection limit: drop it.
+        // Over either limit: close it at once. The address limit comes first, so one device
+        // at its limit does not use up global slots.
+        let Some(slot) = limits.take(remote.ip()) else {
+            continue;
+        };
+        let Ok(permit) = limits.total.clone().try_acquire_owned() else {
+            continue;
         };
         let acceptor = acceptor.clone();
         let state = state.clone();
         let shutdown = shutdown.clone();
+        let timeouts = (limits.handshake, limits.idle);
         tokio::spawn(async move {
             tokio::select! {
                 () = shutdown.cancelled() => {}
-                _ = serve_connection(tcp, remote, acceptor, state) => {}
+                _ = serve_connection(tcp, remote, acceptor, state, timeouts) => {}
             }
             drop(permit);
+            drop(slot);
         });
     }
 }
 
+/// Serves one connection: TLS within `handshake`, channel binding within `handshake` again
+/// (and never longer than the channel's own limit), then requests until the client goes quiet
+/// for `idle`.
 async fn serve_connection(
     tcp: TcpStream,
     remote: SocketAddr,
     acceptor: TlsAcceptor,
     state: Arc<State>,
+    (handshake, idle): (Duration, Duration),
 ) -> Result<()> {
     tcp.set_nodelay(true)?;
-    let (tls, peer) = tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
-        let mut tls = acceptor.accept(tcp).await?;
-        let peer = authenticate_server(&mut tls, &state.identity, None).await?;
-        Ok::<_, Error>((tls, peer))
-    })
-    .await??;
+    let mut tls = tokio::time::timeout(handshake, acceptor.accept(tcp)).await??;
+    let peer =
+        authenticate_server_within(&mut tls, &state.identity, None, handshake.min(AUTH_TIMEOUT))
+            .await?;
     let peer = Arc::new(peer);
     let service = service_fn(move |req| {
         let state = state.clone();
         let peer = peer.clone();
         async move { Ok::<_, Infallible>(route(&state, &peer, remote, req).await) }
     });
+    // hyper starts this timer whenever it waits for a request head, so it bounds both a slow
+    // request head and the idle time between requests on a kept-alive connection.
     http1::Builder::new()
         .timer(TokioTimer::new())
-        .header_read_timeout(Duration::from_secs(30))
+        .header_read_timeout(idle)
         .serve_connection(TokioIo::new(tls), service)
         .await?;
     Ok(())
@@ -516,8 +781,39 @@ fn no_content() -> Reply {
     response
 }
 
+/// Adds `Upload-Offset: offset` to a reply.
+fn with_offset(mut reply: Reply, offset: u64) -> Reply {
+    reply
+        .headers_mut()
+        .insert(UPLOAD_OFFSET, HeaderValue::from(offset));
+    reply
+}
+
+/// `200` with `Upload-Offset`, the answer to a resume check, and `Upload-Complete: ?1` once
+/// every byte is held and only the hash is missing.
+fn offset_reply(offset: u64, complete: bool) -> Reply {
+    let mut response = Response::new(Full::new(Bytes::new()));
+    *response.status_mut() = StatusCode::OK;
+    response.headers_mut().insert(
+        UPLOAD_COMPLETE,
+        HeaderValue::from_static(if complete { "?1" } else { "?0" }),
+    );
+    with_offset(response, offset)
+}
+
+/// `416`: an upload must start exactly where the receiver's data ends.
+fn offset_mismatch(have: u64) -> Reply {
+    with_offset(
+        error(
+            StatusCode::RANGE_NOT_SATISFIABLE,
+            "upload must start at the received length",
+        ),
+        have,
+    )
+}
+
 async fn route(
-    state: &State,
+    state: &Arc<State>,
     peer: &Authenticated,
     remote: SocketAddr,
     req: Request<Incoming>,
@@ -533,7 +829,18 @@ async fn route(
         (Method::PUT, ["transfers", session, "files", file]) => {
             let token = query_param(req.uri().query(), "token").unwrap_or_default();
             let (session, file) = ((*session).to_owned(), (*file).to_owned());
-            upload(state, peer, &session, &file, &token, req.into_body()).await
+            let start = match upload_start(req.headers()) {
+                Ok(start) => start,
+                Err(reply) => {
+                    discard_small_body(req.into_body()).await;
+                    return reply;
+                }
+            };
+            upload(state, peer, &session, &file, &token, start, req.into_body()).await
+        }
+        (Method::HEAD, ["transfers", session, "files", file]) => {
+            let token = query_param(req.uri().query(), "token").unwrap_or_default();
+            received(state, peer, session, file, &token).await
         }
         (Method::POST, ["transfers", session, "files", file, "complete"]) => {
             let (session, file) = ((*session).to_owned(), (*file).to_owned());
@@ -558,13 +865,62 @@ fn query_param(query: Option<&str>, key: &str) -> Option<String> {
         .map(|(_, v)| v.to_owned())
 }
 
+/// Where an upload starts and how long its body says it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct UploadStart {
+    /// `Upload-Offset`, if given (resuming senders only).
+    offset: Option<u64>,
+    /// `Content-Length`, if given.
+    length: Option<u64>,
+}
+
+/// Parses a header holding a decimal byte count. Missing is `None`; repeated, empty, signed,
+/// overlong or non-numeric values are refused.
+fn count_header(headers: &HeaderMap, name: &str) -> std::result::Result<Option<u64>, Reply> {
+    let mut values = headers.get_all(name).iter();
+    let Some(value) = values.next() else {
+        return Ok(None);
+    };
+    let bad = || error(StatusCode::BAD_REQUEST, format!("bad {name} header"));
+    if values.next().is_some() {
+        return Err(bad());
+    }
+    let bytes = value.as_bytes();
+    if bytes.is_empty() || bytes.len() > 20 || !bytes.iter().all(u8::is_ascii_digit) {
+        return Err(bad());
+    }
+    std::str::from_utf8(bytes)
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .map(Some)
+        .ok_or_else(bad)
+}
+
+fn upload_start(headers: &HeaderMap) -> std::result::Result<UploadStart, Reply> {
+    Ok(UploadStart {
+        offset: count_header(headers, UPLOAD_OFFSET)?,
+        length: count_header(headers, CONTENT_LENGTH.as_str())?,
+    })
+}
+
+/// Features this receiver supports.
+fn features(config: &ReceiverConfig) -> Vec<String> {
+    if config.resume {
+        vec![FEATURE_RESUME.to_owned()]
+    } else {
+        Vec::new()
+    }
+}
+
 fn info(state: &State) -> Reply {
+    let config = state.config();
     json(
         StatusCode::OK,
         &InfoResponse {
             v: crate::PROTOCOL_VERSION,
             suite: SUITE.to_owned(),
-            device: state.config().device,
+            features: features(&config),
+            device: config.device,
             fingerprint: state.identity.fingerprint(),
             version: env!("CARGO_PKG_VERSION").to_owned(),
         },
@@ -590,8 +946,12 @@ fn random_hex() -> String {
     crate::identity::hex_encode(&bytes)
 }
 
+/// Compares two secrets (a PIN, a token) in constant time. Both are hashed first, so neither
+/// the comparison's time nor its early exit on a length difference reveals the secret's length.
 fn equal_secret(a: &str, b: &str) -> bool {
-    aws_lc_rs::constant_time::verify_slices_are_equal(a.as_bytes(), b.as_bytes()).is_ok()
+    let a = digest::digest(&digest::SHA256, a.as_bytes());
+    let b = digest::digest(&digest::SHA256, b.as_bytes());
+    aws_lc_rs::constant_time::verify_slices_are_equal(a.as_ref(), b.as_ref()).is_ok()
 }
 
 /// Checks every file in an offer and pairs it with its safe path.
@@ -600,7 +960,7 @@ fn check_offer(files: &[FileOffer]) -> Result<Vec<(FileOffer, SafePath)>> {
         return Err(Error::Protocol("offer must list 1 to 10000 files".into()));
     }
     let mut seen = std::collections::HashSet::new();
-    let mut targets = std::collections::HashSet::new();
+    let mut total = 0u64;
     let mut out = Vec::with_capacity(files.len());
     for file in files {
         let id_ok = !file.id.is_empty()
@@ -615,47 +975,120 @@ fn check_offer(files: &[FileOffer]) -> Result<Vec<(FileOffer, SafePath)>> {
                 file.id
             )));
         }
+        total = total.checked_add(file.size).ok_or_else(|| {
+            Error::Protocol("offered sizes add up to more than 2^64 bytes".into())
+        })?;
         let path = SafePath::new(&file.name, file.path.as_deref())?;
-        // Two files with the same target would race for one name; refuse such offers.
-        if !targets.insert(path.display().to_lowercase()) {
-            return Err(Error::InvalidPath(format!(
-                "{:?} is listed twice",
-                path.display()
-            )));
-        }
         out.push((file.clone(), path));
     }
+    // Two files with the same target would race for one name; refuse such offers.
+    check_collisions(out.iter().map(|(_, path)| path))?;
     Ok(out)
 }
 
-/// Returns an error reply if the PIN is missing or wrong, and counts failures per address.
+/// Bytes the save folder's volume must have free to take `files`.
+fn space_needed(files: &[FileOffer]) -> u64 {
+    files.iter().fold(SPACE_MARGIN, |sum, f| {
+        sum.saturating_add(f.size).saturating_add(SPACE_PER_FILE)
+    })
+}
+
+/// Refuses an offer the save folder's volume has no room for, before the user is asked. Also
+/// recreates the save folder if it went missing, and refuses the offer if it cannot.
+async fn check_free_space(dir: PathBuf, files: &[FileOffer]) -> std::result::Result<(), Reply> {
+    let needed = space_needed(files);
+    let available = tokio::task::spawn_blocking(move || -> std::io::Result<u64> {
+        std::fs::create_dir_all(&dir)?;
+        fs4::available_space(&dir)
+    })
+    .await;
+    match available {
+        Ok(Ok(available)) if available >= needed => Ok(()),
+        Ok(Ok(_)) => Err(error(
+            StatusCode::INSUFFICIENT_STORAGE,
+            Error::InsufficientStorage.to_string(),
+        )),
+        _ => Err(error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "the save folder is not available",
+        )),
+    }
+}
+
+/// Returns an error reply if the PIN is missing or wrong, and counts failures.
 fn check_pin(state: &State, ip: IpAddr, given: Option<&str>) -> Option<Reply> {
     let expected = state.config().pin?;
-    let expected = expected.as_str();
     let mut inner = state.lock();
     let now = Instant::now();
-    inner
-        .pin_failures
-        .retain(|_, (_, last)| now.duration_since(*last) < PIN_LOCKOUT);
-    if inner
-        .pin_failures
-        .get(&ip)
-        .is_some_and(|(count, _)| *count >= MAX_PIN_FAILURES)
-    {
+    if inner.pins.locked(ip, now) {
         return Some(error(StatusCode::TOO_MANY_REQUESTS, "too many wrong PINs"));
     }
     match given {
-        Some(pin) if equal_secret(pin, expected) => {
-            inner.pin_failures.remove(&ip);
+        Some(pin) if equal_secret(pin, &expected) => {
+            inner.pins.succeeded(ip);
             None
         }
         Some(_) => {
-            let entry = inner.pin_failures.entry(ip).or_insert((0, now));
-            entry.0 += 1;
-            entry.1 = now;
+            inner.pins.failed(ip, now);
             Some(error(StatusCode::UNAUTHORIZED, "wrong PIN"))
         }
         None => Some(error(StatusCode::UNAUTHORIZED, "PIN required")),
+    }
+}
+
+/// Counts wrong PINs per address and overall, with bounded memory.
+#[derive(Default)]
+struct PinGuard {
+    /// Wrong PINs and the time of the last one, per address. At most [`MAX_PIN_ENTRIES`].
+    by_ip: HashMap<IpAddr, (u32, Instant)>,
+    /// Wrong PINs from every address since `window`, the time the first of them arrived.
+    global: Option<(u32, Instant)>,
+}
+
+impl PinGuard {
+    /// Whether PIN offers from `ip` are refused now. Also forgets expired failures.
+    fn locked(&mut self, ip: IpAddr, now: Instant) -> bool {
+        self.by_ip
+            .retain(|_, (_, last)| now.duration_since(*last) < PIN_LOCKOUT);
+        if self
+            .global
+            .is_some_and(|(_, since)| now.duration_since(since) >= PIN_LOCKOUT)
+        {
+            self.global = None;
+        }
+        self.global
+            .is_some_and(|(count, _)| count >= MAX_GLOBAL_PIN_FAILURES)
+            || self
+                .by_ip
+                .get(&ip)
+                .is_some_and(|(count, _)| *count >= MAX_PIN_FAILURES)
+    }
+
+    /// Counts a wrong PIN from `ip`.
+    fn failed(&mut self, ip: IpAddr, now: Instant) {
+        let global = self.global.get_or_insert((0, now));
+        global.0 = global.0.saturating_add(1);
+        if !self.by_ip.contains_key(&ip) && self.by_ip.len() >= MAX_PIN_ENTRIES {
+            // Forgetting the oldest address only helps an attacker who already spread out over
+            // hundreds of addresses, and the global count still holds them back.
+            let oldest = self
+                .by_ip
+                .iter()
+                .min_by_key(|(_, (_, last))| *last)
+                .map(|(ip, _)| *ip);
+            if let Some(oldest) = oldest {
+                self.by_ip.remove(&oldest);
+            }
+        }
+        let entry = self.by_ip.entry(ip).or_insert((0, now));
+        entry.0 = entry.0.saturating_add(1);
+        entry.1 = now;
+    }
+
+    /// Clears `ip`'s count after a right PIN. The global count stays: a right guess among many
+    /// wrong ones does not make the others less suspicious.
+    fn succeeded(&mut self, ip: IpAddr) {
+        self.by_ip.remove(&ip);
     }
 }
 
@@ -671,35 +1104,30 @@ async fn offer(state: &State, peer: &Authenticated, ip: IpAddr, req: Request<Inc
         Ok(files) => files,
         Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
     };
+    let config = state.config();
+    if let Err(reply) = check_free_space(config.save_dir.clone(), &request.files).await {
+        return reply;
+    }
+    let resumable = config.resume && has_feature(&request.features, FEATURE_RESUME);
     state.expire_idle_session();
 
     let id = random_hex();
-    {
-        let mut inner = state.lock();
-        if inner.session.is_some() {
-            return error(StatusCode::CONFLICT, "busy with another transfer");
-        }
-        inner.session = Some(Session {
-            id: id.clone(),
-            peer: peer.peer_fingerprint,
-            save_dir: state.config().save_dir,
-            accepted: false,
-            last_activity: Instant::now(),
-            cancel: CancellationToken::new(),
-            files: files
-                .iter()
-                .map(|(offer, path)| {
-                    (
-                        offer.id.clone(),
-                        FileSlot {
-                            offer: offer.clone(),
-                            path: path.clone(),
-                            token: random_hex(),
-                            state: FileState::Pending,
-                        },
-                    )
-                })
-                .collect(),
+    let replaced = match start_session(
+        state,
+        &id,
+        peer.peer_fingerprint,
+        &config,
+        &files,
+        resumable,
+    ) {
+        Ok(replaced) => replaced,
+        Err(reply) => return reply,
+    };
+    if let Some(old) = replaced {
+        let old = discard(old);
+        state.emit(ReceiverEvent::Cancelled {
+            session: old,
+            by_peer: true,
         });
     }
 
@@ -720,12 +1148,18 @@ async fn offer(state: &State, peer: &Authenticated, ip: IpAddr, req: Request<Inc
         files: files.into_iter().map(|(offer, _)| offer).collect(),
         reply,
     }));
-    let outcome = tokio::time::timeout(state.config().decision_timeout, decision).await;
+    let outcome = tokio::time::timeout(config.decision_timeout, decision).await;
     let accepted = matches!(outcome, Ok(Ok(true)));
     guard.settled = true;
 
     let mut inner = state.lock();
     let Some(session) = inner.session.as_mut().filter(|s| s.id == id) else {
+        // A decline can race with the receiver stopping (the app declines waiting offers, then
+        // drops the receiver). The user's explicit answer wins, so the sender is told "declined"
+        // rather than "cancelled".
+        if matches!(outcome, Ok(Ok(false))) {
+            return error(StatusCode::FORBIDDEN, "declined");
+        }
         return error(StatusCode::GONE, "cancelled");
     };
     if !accepted {
@@ -752,8 +1186,72 @@ async fn offer(state: &State, peer: &Authenticated, ip: IpAddr, req: Request<Inc
         &OfferResponse {
             session: id.clone(),
             tokens,
+            features: if resumable {
+                vec![FEATURE_RESUME.to_owned()]
+            } else {
+                Vec::new()
+            },
         },
     )
+}
+
+/// Registers a new, not yet accepted session. Returns a stale session it replaced (see
+/// [`may_replace`]), or `409` if the receiver is busy.
+fn start_session(
+    state: &State,
+    id: &str,
+    peer: Fingerprint,
+    config: &ReceiverConfig,
+    files: &[(FileOffer, SafePath)],
+    resumable: bool,
+) -> std::result::Result<Option<Session>, Reply> {
+    let mut inner = state.lock();
+    let replaced = match &inner.session {
+        Some(current) if may_replace(current, peer) => inner.session.take(),
+        Some(_) => return Err(error(StatusCode::CONFLICT, "busy with another transfer")),
+        None => None,
+    };
+    inner.session = Some(Session {
+        id: id.to_owned(),
+        peer,
+        save_dir: config.save_dir.clone(),
+        accepted: false,
+        resumable,
+        resume_window: config.resume_window,
+        last_activity: Instant::now(),
+        cancel: CancellationToken::new(),
+        files: files
+            .iter()
+            .map(|(offer, path)| {
+                (
+                    offer.id.clone(),
+                    FileSlot {
+                        offer: offer.clone(),
+                        path: path.clone(),
+                        token: random_hex(),
+                        state: FileState::Pending,
+                    },
+                )
+            })
+            .collect(),
+    });
+    Ok(replaced)
+}
+
+/// Whether a new offer from `peer` may take the place of `current`, an accepted resumable session
+/// with no upload running: if the same sender offers again it has given up on the old session,
+/// and anyone may take over once it has been idle for [`SESSION_IDLE_TIMEOUT`]. Other sessions
+/// keep the receiver busy as in v0.1.
+fn may_replace(current: &Session, peer: Fingerprint) -> bool {
+    current.accepted
+        && current.resumable
+        && !current.busy()
+        && ((current.peer == peer
+            && current
+                .files
+                .values()
+                .any(|f| matches!(f.state, FileState::Interrupted(_))))
+            || current.last_activity.elapsed() > SESSION_IDLE_TIMEOUT)
 }
 
 /// Looks up an accepted session of `peer` and runs `f` on one of its files.
@@ -764,6 +1262,7 @@ fn with_slot<T>(
     file_id: &str,
     f: impl FnOnce(&mut Session, &str) -> std::result::Result<T, Reply>,
 ) -> std::result::Result<T, Reply> {
+    state.expire_idle_session();
     let mut inner = state.lock();
     let session = inner
         .session
@@ -784,15 +1283,65 @@ fn with_slot<T>(
     f(session, file_id)
 }
 
-async fn upload(
+/// Size and SHA-256 of a file saved in the last finished session, if `peer` sent it and, when
+/// given, `token` is its token.
+fn finished_file(
     state: &State,
     peer: &Authenticated,
     session_id: &str,
     file_id: &str,
+    token: Option<&str>,
+) -> Option<(u64, [u8; 32])> {
+    let inner = state.lock();
+    let finished = inner.finished.as_ref().filter(|f| {
+        f.id == session_id && f.peer == peer.peer_fingerprint && f.at.elapsed() <= f.window
+    })?;
+    let (expected, size, sha256) = finished.saved.get(file_id)?;
+    if token.is_some_and(|t| !equal_secret(t, expected)) {
+        return None;
+    }
+    Some((*size, *sha256))
+}
+
+/// Moves an interrupted file's data out of its slot and marks the slot busy.
+fn take_partial(state: &mut FileState, stop: CancellationToken) -> Option<Partial> {
+    match std::mem::replace(state, FileState::Busy { stop }) {
+        FileState::Interrupted(partial) => Some(partial),
+        other => {
+            *state = other;
+            None
+        }
+    }
+}
+
+/// One upload being written to disk.
+struct Job {
+    state: Arc<State>,
+    session_id: String,
+    file_id: String,
+    path: SafePath,
+    save_dir: PathBuf,
+    size: u64,
+    /// Where this upload starts: `0`, or the bytes already held when resuming.
+    offset: u64,
+    resumable: bool,
+    /// The session's cancel token.
+    cancel: CancellationToken,
+    /// Interrupts this upload so the sender can resume on a new connection.
+    stop: CancellationToken,
+}
+
+async fn upload(
+    state: &Arc<State>,
+    peer: &Authenticated,
+    session_id: &str,
+    file_id: &str,
     token: &str,
+    start: UploadStart,
     body: Incoming,
 ) -> Reply {
-    let started = with_slot(state, peer, session_id, file_id, |session, file_id| {
+    let claimed = with_slot(state, peer, session_id, file_id, |session, file_id| {
+        let resumable = session.resumable;
         let slot = session
             .files
             .get_mut(file_id)
@@ -800,83 +1349,311 @@ async fn upload(
         if !equal_secret(token, &slot.token) {
             return Err(error(StatusCode::FORBIDDEN, "wrong token"));
         }
-        if !matches!(slot.state, FileState::Pending) {
-            return Err(error(StatusCode::CONFLICT, "file already uploaded"));
+        let size = slot.offer.size;
+        let offset = start.offset.unwrap_or(0);
+        let Some(rest) = size.checked_sub(offset) else {
+            return Err(error(
+                StatusCode::RANGE_NOT_SATISFIABLE,
+                "upload starts past the end of the file",
+            ));
+        };
+        if start.length.is_some_and(|length| length != rest) {
+            return Err(error(
+                StatusCode::BAD_REQUEST,
+                "Content-Length does not match the rest of the file",
+            ));
         }
-        slot.state = FileState::Uploading;
+        let stop = CancellationToken::new();
+        let resume = match &slot.state {
+            FileState::Pending if offset == 0 => None,
+            FileState::Pending => return Err(offset_mismatch(0)),
+            FileState::Interrupted(_) if resumable && start.offset.is_some() => {
+                take_partial(&mut slot.state, stop.clone())
+            }
+            _ => return Err(error(StatusCode::CONFLICT, "file already uploaded")),
+        };
+        slot.state = FileState::Busy { stop: stop.clone() };
         Ok((
-            slot.path.clone(),
-            slot.offer.size,
-            session.cancel.clone(),
-            session.save_dir.clone(),
+            Job {
+                state: state.clone(),
+                session_id: session.id.clone(),
+                file_id: file_id.to_owned(),
+                path: slot.path.clone(),
+                save_dir: session.save_dir.clone(),
+                size,
+                offset,
+                resumable,
+                cancel: session.cancel.clone(),
+                stop,
+            },
+            resume,
         ))
     });
-    let (path, size, cancel, save_dir) = match started {
+    let (job, resume) = match claimed {
         Ok(v) => v,
         Err(reply) => {
             discard_small_body(body).await;
             return reply;
         }
     };
+    if resume.is_some() {
+        state.emit(ReceiverEvent::Resumed {
+            session: job.session_id.clone(),
+            file_id: job.file_id.clone(),
+        });
+    }
+    // The upload runs on its own task, so that if this connection drops midway the upload
+    // still ends properly: it keeps the data for a resume, or deletes it, and never leaves the
+    // file marked busy.
+    tokio::spawn(receive(job, resume, body))
+        .await
+        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "upload failed"))
+}
 
-    let mut guard = UploadGuard {
-        state,
-        session_id,
-        file_id,
+/// A partial file opened for writing, with the hash of what it already holds.
+struct Opened {
+    part: PathBuf,
+    file: std::fs::File,
+    hash: digest::Context,
+}
+
+/// Outcome of reopening an interrupted upload.
+enum Reopened {
+    Ready(Opened),
+    /// The sender's offset is not the length held; the data is untouched.
+    WrongOffset(Partial, u64),
+    Failed(PathBuf, Error),
+}
+
+/// Creates the folders and a new partial file for a fresh upload.
+async fn open_new(job: &Job) -> Result<Opened> {
+    let save_dir = job.save_dir.clone();
+    let dirs = job.path.dirs.clone();
+    let name = job.path.name.clone();
+    let (part, file) = tokio::task::spawn_blocking(move || {
+        let dir = create_dirs(&save_dir, &dirs)?;
+        create_unique(&dir, &name, PART_SUFFIX)
+    })
+    .await
+    .map_err(|_| Error::Cancelled)??;
+    Ok(Opened {
+        part,
+        file,
+        hash: digest::Context::new(&digest::SHA256),
+    })
+}
+
+/// Hashes the first `len` bytes of `file` by reading them back from disk.
+fn rehash(file: &std::fs::File, len: u64) -> std::io::Result<digest::Context> {
+    let mut reader = file;
+    reader.seek(SeekFrom::Start(0))?;
+    let mut limited = reader.take(len);
+    let mut hash = digest::Context::new(&digest::SHA256);
+    let mut buf = vec![0u8; REHASH_CHUNK];
+    let mut read = 0u64;
+    loop {
+        let n = limited.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+        read += n as u64;
+    }
+    if read != len {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::UnexpectedEof,
+            "partial file got shorter",
+        ));
+    }
+    Ok(hash)
+}
+
+/// Checks that a resume starts at `offset`, the length held, and rebuilds the hash of those
+/// bytes by reading them back from disk: neither the sender nor an earlier check is trusted, so
+/// data that changed on disk while waiting fails the final hash check.
+fn reopen(partial: Partial, offset: u64) -> Reopened {
+    let len = match partial.file.metadata() {
+        Ok(meta) => meta.len(),
+        Err(e) => return Reopened::Failed(partial.part, e.into()),
+    };
+    if len != offset {
+        return Reopened::WrongOffset(partial, len);
+    }
+    let Partial { part, file } = partial;
+    let hash = match rehash(&file, len) {
+        Ok(hash) => hash,
+        Err(e) => return Reopened::Failed(part, e.into()),
+    };
+    if let Err(e) = (&file).seek(SeekFrom::Start(len)) {
+        return Reopened::Failed(part, e.into());
+    }
+    Reopened::Ready(Opened { part, file, hash })
+}
+
+/// How the body of an upload ended.
+enum Ended {
+    /// Exactly the offered size arrived.
+    Complete,
+    /// The body broke off, stalled, ended short, or a resume check stopped it. The bytes so far
+    /// came from the proven sender, in order, so they can be kept for a resume.
+    Interrupted(Error),
+    /// The upload can never succeed (too many bytes, disk error).
+    Failed(Error),
+    /// The session was cancelled.
+    Cancelled,
+}
+
+/// Receives one upload: opens or reopens the partial file, writes the body, and records the
+/// outcome in the file's state.
+async fn receive(job: Job, resume: Option<Partial>, body: Incoming) -> Reply {
+    let mut guard = ReceiveGuard {
+        job: &job,
         part: None,
         settled: false,
     };
-    let result = async {
-        let dir = path.dir_under(&save_dir);
-        let name = path.name.clone();
-        let part = tokio::task::spawn_blocking(move || {
-            std::fs::create_dir_all(&dir)?;
-            create_unique(&dir, &name, PART_SUFFIX)
-        })
-        .await
-        .map_err(|_| Error::Cancelled)??;
-        guard.part = Some(part.clone());
-        let sha256 = write_body(state, session_id, file_id, &part, size, &cancel, body).await?;
-        Ok::<_, Error>((part, sha256))
-    }
-    .await;
+    let opened = match resume {
+        None => open_new(&job).await,
+        Some(partial) => {
+            let offset = job.offset;
+            match tokio::task::spawn_blocking(move || reopen(partial, offset)).await {
+                Ok(Reopened::Ready(opened)) => Ok(opened),
+                Ok(Reopened::WrongOffset(partial, have)) => {
+                    guard.settled = true;
+                    job.state.settle(
+                        &job.session_id,
+                        &job.file_id,
+                        FileState::Interrupted(partial),
+                    );
+                    discard_small_body(body).await;
+                    return offset_mismatch(have);
+                }
+                Ok(Reopened::Failed(part, e)) => {
+                    guard.part = Some(part);
+                    Err(e)
+                }
+                Err(_) => Err(Error::Protocol("resume check failed".into())),
+            }
+        }
+    };
+    let Opened {
+        part,
+        file,
+        mut hash,
+    } = match opened {
+        Ok(opened) => opened,
+        Err(e) => {
+            guard.settled = true;
+            return fail(&job, guard.part.as_deref(), e);
+        }
+    };
+    guard.part = Some(part.clone());
+    let mut out = BufWriter::with_capacity(WRITE_BUFFER, tokio::fs::File::from_std(file));
+    let mut received = job.offset;
+    let ended = write_body(&job, &mut out, &mut hash, &mut received, body).await;
+    let reply = finish(&job, part, out, hash, ended).await;
     guard.settled = true;
+    reply
+}
 
-    match result {
-        Ok((part, sha256)) => {
-            state.set_file_state(session_id, file_id, FileState::Uploaded { part, sha256 });
+/// Marks a file failed, deletes its partial data and builds the reply.
+#[allow(clippy::needless_pass_by_value)] // Takes the error over, as its last use.
+fn fail(job: &Job, part: Option<&std::path::Path>, e: Error) -> Reply {
+    if let Some(part) = part {
+        let _ = std::fs::remove_file(part);
+    }
+    let status = match e {
+        Error::Cancelled => StatusCode::GONE,
+        Error::MessageTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        Error::Protocol(_) | Error::InvalidPath(_) => StatusCode::BAD_REQUEST,
+        Error::Timeout => StatusCode::REQUEST_TIMEOUT,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    if !matches!(e, Error::Cancelled) {
+        job.state.fail_file(&job.session_id, &job.file_id, &e);
+    }
+    error(status, e.to_string())
+}
+
+/// Records how an upload ended.
+async fn finish(
+    job: &Job,
+    part: PathBuf,
+    mut out: BufWriter<tokio::fs::File>,
+    hash: digest::Context,
+    ended: Ended,
+) -> Reply {
+    let ended = match ended {
+        // Senders that cannot resume get the v0.1 behaviour: the file fails at once.
+        Ended::Interrupted(e) if !job.resumable => Ended::Failed(e),
+        other => other,
+    };
+    match ended {
+        Ended::Complete => {
+            let synced = async {
+                out.flush().await?;
+                out.get_mut().sync_all().await
+            }
+            .await;
+            // Closed before the file is renamed.
+            drop(out);
+            if let Err(e) = synced {
+                return fail(job, Some(&part), e.into());
+            }
+            let mut sha256 = [0u8; 32];
+            sha256.copy_from_slice(hash.finish().as_ref());
+            job.state.settle(
+                &job.session_id,
+                &job.file_id,
+                FileState::Uploaded { part, sha256 },
+            );
             no_content()
         }
-        Err(e) => {
-            if let Some(part) = &guard.part {
-                let _ = tokio::fs::remove_file(part).await;
+        Ended::Cancelled => {
+            drop(out);
+            let _ = tokio::fs::remove_file(&part).await;
+            error(StatusCode::GONE, "cancelled")
+        }
+        Ended::Failed(e) => {
+            drop(out);
+            fail(job, Some(&part), e)
+        }
+        Ended::Interrupted(e) => {
+            if let Err(flush) = out.flush().await {
+                drop(out);
+                return fail(job, Some(&part), flush.into());
             }
-            let status = match e {
-                Error::Cancelled => StatusCode::GONE,
-                Error::MessageTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-                Error::Protocol(_) | Error::InvalidPath(_) => StatusCode::BAD_REQUEST,
-                Error::Timeout => StatusCode::REQUEST_TIMEOUT,
-                _ => StatusCode::INTERNAL_SERVER_ERROR,
+            let file = out.into_inner().into_std().await;
+            let partial = Partial { part, file };
+            match job.state.set_file_state(
+                &job.session_id,
+                &job.file_id,
+                FileState::Interrupted(partial),
+            ) {
+                Ok(()) => job.state.emit(ReceiverEvent::Interrupted {
+                    session: job.session_id.clone(),
+                    file_id: job.file_id.clone(),
+                }),
+                Err(state) => remove_part(state),
+            }
+            let status = if matches!(e, Error::Timeout) {
+                StatusCode::REQUEST_TIMEOUT
+            } else {
+                StatusCode::BAD_REQUEST
             };
-            if !matches!(e, Error::Cancelled) {
-                state.fail_file(session_id, file_id, &e);
-            }
             error(status, e.to_string())
         }
     }
 }
 
-/// Cleans up if an upload's handler is dropped midway, for example because the sender's
-/// connection closed: deletes the partial file and marks the file failed.
-struct UploadGuard<'a> {
-    state: &'a State,
-    session_id: &'a str,
-    file_id: &'a str,
+/// Settles a file whose upload task was dropped before it finished (the runtime shutting down):
+/// deletes the partial data and marks the file failed.
+struct ReceiveGuard<'a> {
+    job: &'a Job,
     part: Option<PathBuf>,
     settled: bool,
 }
 
-impl Drop for UploadGuard<'_> {
+impl Drop for ReceiveGuard<'_> {
     fn drop(&mut self) {
         if self.settled {
             return;
@@ -884,11 +1661,243 @@ impl Drop for UploadGuard<'_> {
         if let Some(part) = &self.part {
             let _ = std::fs::remove_file(part);
         }
-        self.state.fail_file(
-            self.session_id,
-            self.file_id,
-            &Error::Protocol("connection closed during upload".into()),
+        self.job.state.fail_file(
+            &self.job.session_id,
+            &self.job.file_id,
+            &Error::Protocol("upload stopped".into()),
         );
+    }
+}
+
+/// Writes an upload's body after the `received` bytes already held, hashing as it goes.
+async fn write_body(
+    job: &Job,
+    out: &mut BufWriter<tokio::fs::File>,
+    hash: &mut digest::Context,
+    received: &mut u64,
+    mut body: Incoming,
+) -> Ended {
+    let mut reported = *received;
+    loop {
+        let frame = tokio::select! {
+            () = job.cancel.cancelled() => return Ended::Cancelled,
+            () = job.stop.cancelled() => {
+                return Ended::Interrupted(Error::Protocol("replaced by a resumed upload".into()));
+            }
+            frame = tokio::time::timeout(UPLOAD_IDLE_TIMEOUT, body.frame()) => frame,
+        };
+        let frame = match frame {
+            Err(_) => return Ended::Interrupted(Error::Timeout),
+            Ok(None) => break,
+            Ok(Some(Err(e))) => return Ended::Interrupted(e.into()),
+            Ok(Some(Ok(frame))) => frame,
+        };
+        let Ok(data) = frame.into_data() else {
+            continue; // Trailers carry nothing Way2Go uses.
+        };
+        // Never write past the offered size.
+        if data.len() as u64 > job.size - *received {
+            return Ended::Failed(Error::MessageTooLarge);
+        }
+        if let Err(e) = out.write_all(&data).await {
+            return Ended::Failed(e.into());
+        }
+        hash.update(&data);
+        *received += data.len() as u64;
+        if *received - reported >= PROGRESS_STEP || *received == job.size {
+            reported = *received;
+            job.state.emit(ReceiverEvent::Progress {
+                session: job.session_id.clone(),
+                file_id: job.file_id.clone(),
+                received: *received,
+                size: job.size,
+            });
+        }
+    }
+    if *received == job.size {
+        Ended::Complete
+    } else {
+        Ended::Interrupted(Error::Protocol(format!(
+            "expected {} bytes, got {}",
+            job.size, *received
+        )))
+    }
+}
+
+/// What a resume check found under the lock.
+enum Check {
+    Answer(Reply),
+    /// An upload of this file is still running; it was asked to stop.
+    Wait,
+}
+
+/// `HEAD .../files/{id}`: how many bytes of a file the receiver holds, so the sender can resume
+/// from there. If an upload of the file still runs (this side has not yet noticed that its
+/// connection died), it is stopped first.
+async fn received(
+    state: &Arc<State>,
+    peer: &Authenticated,
+    session_id: &str,
+    file_id: &str,
+    token: &str,
+) -> Reply {
+    let deadline = Instant::now() + SUPERSEDE_WAIT;
+    loop {
+        let check = with_slot(state, peer, session_id, file_id, |session, file_id| {
+            let resumable = session.resumable;
+            let slot = session
+                .files
+                .get_mut(file_id)
+                .expect("checked by with_slot");
+            if !equal_secret(token, &slot.token) {
+                return Err(error(StatusCode::FORBIDDEN, "wrong token"));
+            }
+            let size = slot.offer.size;
+            Ok(match &slot.state {
+                FileState::Pending => Check::Answer(offset_reply(0, false)),
+                FileState::Uploaded { .. } | FileState::Done { .. } => {
+                    Check::Answer(offset_reply(size, true))
+                }
+                FileState::Failed => Check::Answer(error(StatusCode::GONE, "file failed")),
+                // The length of a file this receiver holds open: a quick `fstat`.
+                FileState::Interrupted(partial) => match partial.file.metadata() {
+                    Ok(meta) => Check::Answer(offset_reply(meta.len(), false)),
+                    Err(e) => Check::Answer(error(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Error::from(e).to_string(),
+                    )),
+                },
+                FileState::Busy { stop } => {
+                    // The sender is back, so the old connection is dead even if this side has
+                    // not noticed yet.
+                    if resumable {
+                        stop.cancel();
+                    }
+                    Check::Wait
+                }
+            })
+        });
+        match check {
+            Ok(Check::Answer(reply)) => return reply,
+            Ok(Check::Wait) if Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            Ok(Check::Wait) => return error(StatusCode::CONFLICT, "upload still running"),
+            Err(reply) => {
+                return match finished_file(state, peer, session_id, file_id, Some(token)) {
+                    Some((size, _)) => offset_reply(size, true),
+                    None => reply,
+                };
+            }
+        }
+    }
+}
+
+/// What `complete` found under the lock.
+enum Saving {
+    /// Check the hash and move the file into place.
+    Move {
+        part: PathBuf,
+        sha256: [u8; 32],
+        path: SafePath,
+        save_dir: PathBuf,
+    },
+    /// Already saved, with this hash: a repeated `complete` whose first answer was lost.
+    Saved([u8; 32]),
+}
+
+async fn complete(
+    state: &State,
+    peer: &Authenticated,
+    session_id: &str,
+    file_id: &str,
+    body: Incoming,
+) -> Reply {
+    let request: CompleteRequest = match read_json(body, MAX_SMALL_BODY).await {
+        Ok(r) => r,
+        Err(reply) => return reply,
+    };
+    let found = with_slot(state, peer, session_id, file_id, |session, file_id| {
+        let save_dir = session.save_dir.clone();
+        let slot = session
+            .files
+            .get_mut(file_id)
+            .expect("checked by with_slot");
+        let stop = CancellationToken::new();
+        match std::mem::replace(&mut slot.state, FileState::Busy { stop }) {
+            FileState::Uploaded { part, sha256 } => Ok(Saving::Move {
+                part,
+                sha256,
+                path: slot.path.clone(),
+                save_dir,
+            }),
+            other => {
+                let saved = match &other {
+                    FileState::Done { sha256 } => Some(*sha256),
+                    _ => None,
+                };
+                slot.state = other;
+                saved
+                    .map(Saving::Saved)
+                    .ok_or_else(|| error(StatusCode::CONFLICT, "file is not uploaded yet"))
+            }
+        }
+    });
+    let (part, sha256, path, save_dir) = match found {
+        Ok(Saving::Move {
+            part,
+            sha256,
+            path,
+            save_dir,
+        }) => (part, sha256, path, save_dir),
+        Ok(Saving::Saved(sha256)) => return repeated_complete(sha256, &request),
+        Err(reply) => {
+            return match finished_file(state, peer, session_id, file_id, None) {
+                Some((_, sha256)) => repeated_complete(sha256, &request),
+                None => reply,
+            };
+        }
+    };
+
+    if !equal_secret_bytes(&sha256, &request.sha256) {
+        let _ = tokio::fs::remove_file(&part).await;
+        state.fail_file(session_id, file_id, &Error::HashMismatch);
+        return error(StatusCode::UNPROCESSABLE_ENTITY, "hash mismatch");
+    }
+
+    let moved = tokio::task::spawn_blocking(move || -> Result<PathBuf> {
+        let dir = create_dirs(&save_dir, &path.dirs)?;
+        persist_no_replace(&part, &dir, &path.name).inspect_err(|_| {
+            let _ = std::fs::remove_file(&part);
+        })
+    })
+    .await
+    .map_err(|_| Error::Cancelled)
+    .and_then(|r| r);
+
+    match moved {
+        Ok(target) => {
+            state.emit(ReceiverEvent::FileReceived {
+                session: session_id.to_owned(),
+                file_id: file_id.to_owned(),
+                path: target,
+            });
+            state.settle(session_id, file_id, FileState::Done { sha256 });
+            no_content()
+        }
+        Err(e) => {
+            state.fail_file(session_id, file_id, &e);
+            error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+        }
+    }
+}
+
+/// Answers a `complete` for a file that is already saved.
+fn repeated_complete(saved: [u8; 32], request: &CompleteRequest) -> Reply {
+    if equal_secret_bytes(&saved, &request.sha256) {
+        no_content()
+    } else {
+        error(StatusCode::CONFLICT, "file was already saved")
     }
 }
 
@@ -944,127 +1953,71 @@ async fn discard_small_body(mut body: Incoming) {
     let _ = tokio::time::timeout(Duration::from_secs(2), drain).await;
 }
 
-async fn write_body(
-    state: &State,
-    session_id: &str,
-    file_id: &str,
-    part: &Path,
-    size: u64,
-    cancel: &CancellationToken,
-    mut body: Incoming,
-) -> Result<[u8; 32]> {
-    let file = tokio::fs::OpenOptions::new().write(true).open(part).await?;
-    let mut out = BufWriter::with_capacity(WRITE_BUFFER, file);
-    let mut hash = digest::Context::new(&digest::SHA256);
-    let mut received = 0u64;
-    let mut reported = 0u64;
-    loop {
-        let frame = tokio::select! {
-            () = cancel.cancelled() => return Err(Error::Cancelled),
-            frame = tokio::time::timeout(UPLOAD_IDLE_TIMEOUT, body.frame()) => frame?,
-        };
-        let Some(frame) = frame else { break };
-        let Ok(data) = frame?.into_data() else {
-            continue; // Trailers carry nothing Way2Go uses.
-        };
-        received += data.len() as u64;
-        if received > size {
-            return Err(Error::MessageTooLarge);
-        }
-        hash.update(&data);
-        out.write_all(&data).await?;
-        if received - reported >= PROGRESS_STEP || received == size {
-            reported = received;
-            state.emit(ReceiverEvent::Progress {
-                session: session_id.to_owned(),
-                file_id: file_id.to_owned(),
-                received,
-                size,
-            });
-        }
-    }
-    if received != size {
-        return Err(Error::Protocol(format!(
-            "expected {size} bytes, got {received}"
-        )));
-    }
-    out.flush().await?;
-    out.get_mut().sync_all().await?;
-    let mut sha = [0u8; 32];
-    sha.copy_from_slice(hash.finish().as_ref());
-    Ok(sha)
-}
-
-async fn complete(
-    state: &State,
-    peer: &Authenticated,
-    session_id: &str,
-    file_id: &str,
-    body: Incoming,
-) -> Reply {
-    let request: CompleteRequest = match read_json(body, MAX_SMALL_BODY).await {
-        Ok(r) => r,
-        Err(reply) => return reply,
-    };
-    let uploaded = with_slot(state, peer, session_id, file_id, |session, file_id| {
-        let save_dir = session.save_dir.clone();
-        let slot = session
-            .files
-            .get_mut(file_id)
-            .expect("checked by with_slot");
-        match std::mem::replace(&mut slot.state, FileState::Uploading) {
-            FileState::Uploaded { part, sha256 } => Ok((part, sha256, slot.path.clone(), save_dir)),
-            other => {
-                slot.state = other;
-                Err(error(StatusCode::CONFLICT, "file is not uploaded yet"))
-            }
-        }
-    });
-    let (part, sha256, path, save_dir) = match uploaded {
-        Ok(v) => v,
-        Err(reply) => return reply,
-    };
-
-    if !equal_secret_bytes(&sha256, &request.sha256) {
-        let _ = tokio::fs::remove_file(&part).await;
-        state.fail_file(session_id, file_id, &Error::HashMismatch);
-        return error(StatusCode::UNPROCESSABLE_ENTITY, "hash mismatch");
-    }
-
-    let dir = path.dir_under(&save_dir);
-    let name = path.name.clone();
-    let moved = tokio::task::spawn_blocking(move || -> Result<PathBuf> {
-        // Reserve a free name first, then move the finished file over the empty placeholder,
-        // so an existing file is never replaced.
-        let target = create_unique(&dir, &name, "")?;
-        if let Err(e) = std::fs::rename(&part, &target) {
-            let _ = std::fs::remove_file(&target);
-            let _ = std::fs::remove_file(&part);
-            return Err(e.into());
-        }
-        Ok(target)
-    })
-    .await
-    .map_err(|_| Error::Cancelled)
-    .and_then(|r| r);
-
-    match moved {
-        Ok(target) => {
-            state.emit(ReceiverEvent::FileReceived {
-                session: session_id.to_owned(),
-                file_id: file_id.to_owned(),
-                path: target,
-            });
-            state.set_file_state(session_id, file_id, FileState::Done);
-            no_content()
-        }
-        Err(e) => {
-            state.fail_file(session_id, file_id, &e);
-            error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
-        }
-    }
-}
-
 fn equal_secret_bytes(a: &[u8], b: &[u8]) -> bool {
     aws_lc_rs::constant_time::verify_slices_are_equal(a, b).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use super::*;
+
+    fn ip(n: u32) -> IpAddr {
+        IpAddr::V4(Ipv4Addr::from(0x0a00_0000 + n))
+    }
+
+    #[test]
+    fn one_address_is_locked_out_after_a_few_wrong_pins() {
+        let mut pins = PinGuard::default();
+        let now = Instant::now();
+        for _ in 0..MAX_PIN_FAILURES {
+            assert!(!pins.locked(ip(1), now));
+            pins.failed(ip(1), now);
+        }
+        assert!(pins.locked(ip(1), now));
+        assert!(!pins.locked(ip(2), now), "other addresses are not punished");
+        assert!(!pins.locked(ip(1), now + PIN_LOCKOUT), "the lockout ends");
+    }
+
+    #[test]
+    fn rotating_addresses_hits_the_global_limit() {
+        let mut pins = PinGuard::default();
+        let now = Instant::now();
+        // One wrong PIN from each of many addresses never trips the per-address limit...
+        for n in 0..MAX_GLOBAL_PIN_FAILURES {
+            assert!(!pins.locked(ip(n), now));
+            pins.failed(ip(n), now);
+        }
+        // ...but the total does, for every address, including new ones.
+        assert!(pins.locked(ip(10_000), now));
+        assert!(pins.locked(ip(10_000), now + PIN_LOCKOUT / 2));
+        assert!(!pins.locked(ip(10_000), now + PIN_LOCKOUT));
+        // A right PIN clears its own address but not the total.
+        pins.failed(ip(1), now + PIN_LOCKOUT);
+        pins.succeeded(ip(1));
+        assert!(pins.global.is_some());
+    }
+
+    #[test]
+    fn remembered_addresses_are_capped_oldest_first() {
+        let mut pins = PinGuard::default();
+        let start = Instant::now();
+        let total = u32::try_from(MAX_PIN_ENTRIES).unwrap() + 10;
+        for n in 0..total {
+            pins.failed(ip(n), start + Duration::from_millis(u64::from(n)));
+        }
+        assert_eq!(pins.by_ip.len(), MAX_PIN_ENTRIES);
+        assert!(!pins.by_ip.contains_key(&ip(0)), "the oldest was kept");
+        assert!(pins.by_ip.contains_key(&ip(total - 1)));
+    }
+
+    #[test]
+    fn secrets_compare_by_value_whatever_their_length() {
+        assert!(equal_secret("1234", "1234"));
+        assert!(!equal_secret("1234", "1235"));
+        assert!(!equal_secret("1234", "12345"));
+        assert!(!equal_secret("", "1234"));
+        assert!(equal_secret("", ""));
+    }
 }

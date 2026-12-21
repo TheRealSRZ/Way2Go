@@ -1,7 +1,7 @@
 [package]
 name = "way2go_bridge"
 description = "flutter_rust_bridge glue between the Way2Go Flutter app and way2go_core"
-version = "0.1.0"
+version = "0.2.0"
 publish = false
 edition.workspace = true
 license.workspace = true
@@ -17,6 +17,16 @@ flutter_rust_bridge = "=2.13.0"
 tokio = { version = "1", features = ["rt", "sync"] }
 tokio-util = "0.7.20"
 way2go_core = { path = "../../core" }
+# Wipes identity secret bytes from memory once they have been used (already used by the core).
+zeroize = "1"
+
+# Windows only: reads whether the PC's network is Public through the Network List Manager
+# (COM), so the app can explain why nothing can send to it. No processes are started.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101.0", default-features = false, features = [
+    "Win32_Networking_NetworkListManager",
+    "Win32_System_Com",
+] }
 
 [build-dependencies]
 winresource = { version = "0.1.34", default-features = false }

@@ -38,14 +38,15 @@ impl DeviceInfo {
     }
 }
 
-/// Trims a device name, drops control characters and limits it to [`MAX_NAME_CHARS`].
-/// An empty result becomes "Way2Go device".
+/// Trims a device name, drops control characters and invisible formatting characters (bidi
+/// overrides and zero-width characters, which could make one name look like another) and limits
+/// it to [`MAX_NAME_CHARS`]. An empty result becomes "Way2Go device".
 #[must_use]
 pub fn clean_name(name: &str) -> String {
     let cleaned: String = name
         .trim()
         .chars()
-        .filter(|c| !c.is_control())
+        .filter(|c| !c.is_control() && !is_invisible_format(*c))
         .take(MAX_NAME_CHARS)
         .collect();
     let cleaned = cleaned.trim().to_owned();
@@ -54,6 +55,26 @@ pub fn clean_name(name: &str) -> String {
     } else {
         cleaned
     }
+}
+
+/// Bidirectional controls (they can reorder the text around a name on screen, as in "Trojan
+/// Source", CVE-2021-42574) and invisible characters that no script needs. Zero-width joiner and
+/// non-joiner (U+200C, U+200D) are kept: Persian, Indic scripts and emoji sequences use them.
+fn is_invisible_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+    )
 }
 
 #[cfg(test)]
@@ -65,6 +86,17 @@ mod tests {
         assert_eq!(clean_name("  PC\u{7}\n "), "PC");
         assert_eq!(clean_name("   "), "Way2Go device");
         assert_eq!(clean_name(&"x".repeat(200)).chars().count(), MAX_NAME_CHARS);
+    }
+
+    #[test]
+    fn invisible_and_bidi_characters_are_dropped() {
+        assert_eq!(clean_name("Alice\u{202E}CP"), "AliceCP");
+        assert_eq!(clean_name("Bo\u{200B}b\u{FEFF}"), "Bob");
+        assert_eq!(clean_name("\u{2066}\u{2069}"), "Way2Go device");
+        // Ordinary non-Latin names are kept.
+        assert_eq!(clean_name("Zoë's Pixel 9"), "Zoë's Pixel 9");
+        assert_eq!(clean_name("محمد"), "محمد");
+        assert_eq!(clean_name("می\u{200C}خواهم"), "می\u{200C}خواهم");
     }
 
     #[test]

@@ -15,8 +15,27 @@ as practical, and reporters are credited unless they prefer not to be.
 ## Scope
 
 In scope: the Rust core, the Flutter app, the protocol and crypto design in `docs/`, and the
-release pipeline. The design is documented in [docs/crypto.md](docs/crypto.md).
+release pipeline. The design is documented in [docs/crypto.md](docs/crypto.md), and the
+project's own threat model and security review, with known open findings, in
+[docs/threat-model.md](docs/threat-model.md). That review was done by the project itself; Way2Go
+has not had an independent security audit yet.
+
+Already-listed open findings are welcome too, especially with a proposed fix, and can be
+discussed in public issues.
 
 ## Supported versions
 
 Until v1.0, only the latest release receives security fixes.
+
+v0.2 fixed a weakness in v0.1's first-contact verification code (W2G-01 in the threat model).
+For that reason v0.2 refuses to connect to v0.1 devices; please update every device.
+
+## Verifying downloads
+
+Each GitHub release lists SHA-256 checksums in `SHA256SUMS.txt` and carries a build-provenance
+attestation. With the GitHub CLI you can check that a file was built by this repository's release
+workflow:
+
+```
+gh attestation verify Way2Go-Setup-x64.exe --repo TheRealSRZ/Way2Go
+```

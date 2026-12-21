@@ -3,12 +3,18 @@
 //! * Key exchange: X25519MLKEM768 only (RFC 10024). A peer that offers only classical groups
 //!   fails the handshake; there is no fallback.
 //! * Ciphers: `TLS_AES_256_GCM_SHA384` and `TLS_CHACHA20_POLY1305_SHA256` only (256-bit keys).
-//! * Certificates: each session uses a throwaway self-signed Ed25519 certificate. The TLS
+//! * Certificates: each receiver uses a throwaway self-signed Ed25519 certificate. The TLS
 //!   certificate is *not* the device identity; the identity is proven afterwards by the hybrid
-//!   channel-binding signatures in [`crate::channel`].
+//!   channel-binding signatures in [`crate::channel`]. Only Ed25519 `CertificateVerify`
+//!   signatures are accepted, so no RSA or ECDSA code is reachable from the network.
+//! * No session resumption, no tickets and no 0-RTT: every connection runs a full handshake with
+//!   a fresh X25519MLKEM768 exchange, and the receiver keeps no per-client TLS state.
+//! * ALPN: `way2go/2`. `way2go/1` (Way2Go 0.1) is also offered and accepted, only so that
+//!   [`crate::channel`] can recognise an old peer and fail with a clear error.
 
 use std::sync::Arc;
 
+use rustls::client::Resumption;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::aws_lc_rs::cipher_suite::{
     TLS13_AES_256_GCM_SHA384, TLS13_CHACHA20_POLY1305_SHA256,
@@ -16,15 +22,20 @@ use rustls::crypto::aws_lc_rs::cipher_suite::{
 use rustls::crypto::aws_lc_rs::kx_group::X25519MLKEM768;
 use rustls::crypto::{CryptoProvider, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
+use rustls::server::NoServerSessionStorage;
 use rustls::{
     ClientConfig, CommonState, DigitallySignedStruct, NamedGroup, ProtocolVersion, ServerConfig,
     SignatureScheme,
 };
 
+use zeroize::Zeroize;
+
 use crate::error::{Error, Result};
 
-/// ALPN protocol id. Both sides must agree on it.
-pub const ALPN: &[u8] = b"way2go/1";
+/// ALPN protocol id of this build's channel binding (commit-then-reveal verification code).
+pub const ALPN: &[u8] = b"way2go/2";
+/// ALPN protocol id of Way2Go 0.1. Negotiated only to refuse the peer with a clear error.
+pub const LEGACY_ALPN: &[u8] = b"way2go/1";
 /// Host name placed in session certificates and sent as SNI. Never resolved.
 pub const SERVER_NAME: &str = "way2go.local";
 
@@ -50,6 +61,13 @@ impl std::fmt::Debug for SessionCertificate {
     }
 }
 
+impl Drop for SessionCertificate {
+    fn drop(&mut self) {
+        // rustls keeps its own copy; this wipes ours.
+        self.key.zeroize();
+    }
+}
+
 impl SessionCertificate {
     /// Generates a fresh self-signed Ed25519 certificate.
     pub fn generate() -> Result<Self> {
@@ -63,8 +81,14 @@ impl SessionCertificate {
     }
 }
 
+/// ALPN ids in order of preference. The server picks the first of its own list that the client
+/// offers, so two 0.2 devices always agree on `way2go/2`.
+fn alpn_protocols() -> Vec<Vec<u8>> {
+    vec![ALPN.to_vec(), LEGACY_ALPN.to_vec()]
+}
+
 /// Server side: TLS 1.3, X25519MLKEM768, no client certificate (the client proves its
-/// identity through channel binding instead).
+/// identity through channel binding instead), no resumption.
 pub fn server_config(cert: &SessionCertificate) -> Result<Arc<ServerConfig>> {
     let mut config = ServerConfig::builder_with_provider(provider())
         .with_protocol_versions(&[&rustls::version::TLS13])?
@@ -73,7 +97,12 @@ pub fn server_config(cert: &SessionCertificate) -> Result<Arc<ServerConfig>> {
             vec![cert.cert.clone()],
             PrivateKeyDer::Pkcs8(cert.key.clone_key()),
         )?;
-    config.alpn_protocols = vec![ALPN.to_vec()];
+    config.alpn_protocols = alpn_protocols();
+    // No stateful resumption cache and no tickets: nothing per client is kept in memory, and
+    // every connection gets a fresh post-quantum key exchange.
+    config.session_storage = Arc::new(NoServerSessionStorage {});
+    config.send_tls13_tickets = 0;
+    config.max_early_data_size = 0;
     Ok(Arc::new(config))
 }
 
@@ -86,7 +115,9 @@ pub fn client_config() -> Result<Arc<ClientConfig>> {
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(ChannelBoundVerifier { provider }))
         .with_no_client_auth();
-    config.alpn_protocols = vec![ALPN.to_vec()];
+    config.alpn_protocols = alpn_protocols();
+    config.resumption = Resumption::disabled();
+    config.enable_early_data = false;
     Ok(Arc::new(config))
 }
 
@@ -113,7 +144,7 @@ pub fn ensure_post_quantum(state: &CommonState) -> Result<()> {
 }
 
 /// Accepts the server's throwaway certificate but still checks that the server holds its key
-/// (the TLS 1.3 `CertificateVerify` signature). Trust in *who* the server is comes later, from
+/// (the TLS 1.3 `CertificateVerify` signature, Ed25519 only, as [`SessionCertificate`] makes). Trust in *who* the server is comes later, from
 /// the hybrid signatures over the TLS exporter.
 #[derive(Debug)]
 struct ChannelBoundVerifier {
@@ -147,6 +178,11 @@ impl ServerCertVerifier for ChannelBoundVerifier {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        if dss.scheme != SignatureScheme::ED25519 {
+            return Err(rustls::Error::PeerMisbehaved(
+                rustls::PeerMisbehaved::SignedHandshakeWithUnadvertisedSigScheme,
+            ));
+        }
         verify_tls13_signature(
             message,
             cert,
@@ -156,8 +192,37 @@ impl ServerCertVerifier for ChannelBoundVerifier {
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.provider
-            .signature_verification_algorithms
-            .supported_schemes()
+        // Way2Go certificates are Ed25519. Advertising nothing else keeps RSA and ECDSA
+        // verification code out of reach of whoever answers the connection.
+        vec![SignatureScheme::ED25519]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn configs_are_pq_only_without_resumption() {
+        let server = server_config(&SessionCertificate::generate().unwrap()).unwrap();
+        assert_eq!(server.alpn_protocols[0], ALPN);
+        assert_eq!(server.send_tls13_tickets, 0);
+        assert_eq!(server.max_early_data_size, 0);
+        assert_eq!(server.crypto_provider().kx_groups.len(), 1);
+        assert_eq!(
+            server.crypto_provider().kx_groups[0].name(),
+            NamedGroup::X25519MLKEM768
+        );
+        let client = client_config().unwrap();
+        assert_eq!(client.alpn_protocols[0], ALPN);
+        assert!(!client.enable_early_data);
+    }
+
+    #[test]
+    fn verifier_only_offers_ed25519() {
+        let v = ChannelBoundVerifier {
+            provider: provider(),
+        };
+        assert_eq!(v.supported_verify_schemes(), vec![SignatureScheme::ED25519]);
     }
 }

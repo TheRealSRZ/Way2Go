@@ -10,7 +10,8 @@ authenticated TLS channel unless it says otherwise.
 | --- | --- |
 | Multicast group | `224.0.0.168` (inside 224.0.0.0/24, which Android devices reliably deliver) |
 | Port (UDP and TCP) | `52020`, configurable |
-| ALPN | `way2go/1` |
+| ALPN | `way2go/2` (v0.2; `way2go/1` is still offered, only to recognise and refuse Way2Go 0.1) |
+| Protocol version (`v`, `/api/v1`) | `1` |
 | Crypto suite | `w2g-pq1` |
 
 Way2Go deliberately uses its own port, group and paths, so it can run alongside other local
@@ -48,14 +49,19 @@ address finds a device when multicast is blocked. Implemented in
   Once a fingerprint is heard with one key, hellos claiming it with another key are ignored until
   it times out. Apps can also compare the key with a pinned device's stored identity.
 - A device not heard from for 16 seconds is reported lost.
-- A hello with another `v` or `suite` is reported as "update needed" rather than ignored.
+- A hello with another `v` or `suite` is reported as "update needed" rather than ignored (at most
+  once a minute per address).
 - Names are trimmed, stripped of control characters and cut to 64 characters.
+- Datagram size, per-address rate, reply and list-size limits are in
+  [networking.md](networking.md#limits-that-keep-discovery-safe-on-a-shared-network).
 
 ### Fallbacks when multicast is blocked
 
-1. **Subnet scan:** after about 3 seconds with no hellos, `GET /api/v1/info` on every address of
-   the local /24 on the Way2Go port. Each probe is a full secure connection, so every device
-   found has proven its fingerprint ([`core/src/scan.rs`](../core/src/scan.rs)).
+1. **Subnet scan:** after a few seconds with no hellos, `GET /api/v1/info` on the addresses of
+   each local network on the Way2Go port, sized to the network (every host of a /24 or smaller,
+   one /24 of a larger network up to /16, nothing beyond; at most 1,024 addresses, see
+   [networking.md](networking.md#the-subnet-scan)). Each probe is a full secure connection, so
+   every device found has proven its fingerprint ([`core/src/scan.rs`](../core/src/scan.rs)).
 2. **QR code:** the receiver shows `way2go://<ip>:<port>/<fingerprint>`
    ([`core/src/uri.rs`](../core/src/uri.rs)). Scanning it pins the fingerprint for the first
    connection.
@@ -63,10 +69,20 @@ address finds a device when multicast is blocked. Implemented in
 
 ## 2. Secure channel
 
-TCP connect, TLS 1.3 handshake, then channel binding as in [crypto.md](crypto.md). After that the
-connection carries HTTP/1.1. Every connection is authenticated separately; extra upload
-connections are pinned to the fingerprint the first one proved. The handshake and binding must
-finish within 15 seconds.
+TCP connect, TLS 1.3 handshake with ALPN `way2go/2`, then channel binding: three length-prefixed
+messages in which the client commits to a random nonce and signs the TLS exporter, the server
+answers with its signed identity and nonce, and the client reveals its nonce. Both sides then
+derive the per-session verification code. The messages, signatures and code are specified in
+[crypto.md](crypto.md#secure-channel). After that the connection carries HTTP/1.1. Every
+connection is authenticated separately; extra upload connections are pinned to the fingerprint
+the first one proved. The handshake and binding must finish within 15 seconds, and the binding
+exchange alone within 10 seconds.
+
+If the peer negotiates `way2go/1` (Way2Go 0.1), a 0.2 client stops before sending anything and
+reports that the other device must be updated; a 0.2 server answers the 0.1 hello with a suite of
+`way2go/2 required: update Way2Go to 0.2 or later` and closes, so 0.1 shows its "incompatible
+device" error instead of hanging. There is no fallback to the 0.1 exchange
+([why](crypto.md#compatibility-with-01)).
 
 ## 3. HTTP API
 
@@ -76,10 +92,18 @@ finish within 15 seconds.
 | `POST /api/v1/transfers` | Offer files; returns a session id and per-file tokens |
 | `PUT /api/v1/transfers/{id}/files/{fileId}?token=...` | Upload one file's bytes |
 | `POST /api/v1/transfers/{id}/files/{fileId}/complete` | Send the file's SHA-256 |
-| `HEAD /api/v1/transfers/{id}/files/{fileId}` | Bytes received so far (resume, planned for v0.2) |
+| `HEAD /api/v1/transfers/{id}/files/{fileId}?token=...` | Bytes received so far ([resume](#resume), v0.2) |
 | `DELETE /api/v1/transfers/{id}` | Cancel from either side |
 
 Error responses carry `{ "error": "<short English text>" }`.
+
+### Info and features
+
+`GET /api/v1/info` answers with the device's name and type, `v`, `suite`, `fingerprint`,
+`version` (app version) and, from v0.2, `features`: a list of optional protocol features the
+device supports. The only feature so far is `"resume"`. A missing list means none (v0.1).
+Unknown features and unknown JSON fields are ignored, which is what lets v0.1 and v0.2 devices
+talk to each other.
 
 ### Offer
 
@@ -89,7 +113,8 @@ Error responses carry `{ "error": "<short English text>" }`.
   "files": [
     { "id": "1", "name": "holiday.mp4", "size": 734003200, "type": "video/mp4", "path": "Trip/" }
   ],
-  "pin": "123456"
+  "pin": "123456",
+  "features": ["resume"]
 }
 ```
 
@@ -97,31 +122,71 @@ Error responses carry `{ "error": "<short English text>" }`.
 - `id` is 1 to 64 characters from `A-Z a-z 0-9 - _`, unique in the offer. An offer lists 1 to
   10,000 files.
 - `path` keeps folder structure for folder transfers and is always relative with `/` separators.
-  Receivers reject the whole offer (`400`) if any name or folder is empty, `.` or `..`, longer than
-  255 bytes, contains a control character or any of `/ \ : * ? " < > |`, ends with a dot or space,
-  is a reserved Windows name (`CON`, `NUL`, `COM1`, ... with or without an extension), nests deeper
-  than 32 folders, or if two files would land on the same name.
+  Names are used exactly as sent: nothing is percent-decoded or otherwise unescaped. Receivers
+  reject the whole offer (`400`) if any name or folder:
+  - is empty, `.` or `..`, longer than 255 bytes, or nests deeper than 32 folders;
+  - contains a control character or any of `/ \ : * ? " < > |` (so also NTFS alternate data
+    streams such as `a:b` or `a::$DATA`);
+  - contains a look-alike of a path separator (U+2044, U+2215, U+2216, U+29F5, U+29F8, U+29F9) or
+    a bidirectional override or isolate (U+202A to U+202E, U+2066 to U+2069), which can disguise
+    `gpj.exe` as `exe.jpg`;
+  - ends with a dot or space (Windows strips them);
+  - is a reserved Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `CLOCK$`,
+    `COM0`-`COM9`, `LPT0`-`LPT9` and the superscript forms `COM¹`-`COM³`, `LPT¹`-`LPT³`), with or
+    without an extension or trailing spaces;
+  - has the shape of an NTFS 8.3 short name (`PROGRA~1`, `REPORT~1.PDF`: up to 8 characters
+    ending in `~` and digits, extension up to 3), which Windows may resolve to another file;
+  - after Unicode compatibility normalisation (NFKC) contains `/` or `\`, consists only of dots
+    and spaces (fullwidth `．．`, `‥`), or is a device name (fullwidth `ＣＯＮ`). Fullwidth `：`,
+    `？` and similar stay allowed, since East Asian file names use them in place of the forbidden
+    ASCII characters.
+
+  The offer is also rejected if two entries would land on the same name on a case-insensitive or
+  normalisation-insensitive file system (compared after NFKC and lower-casing, so `a.txt` and
+  `A.TXT`, or `é` as one or as two code points, clash), if a file has the same name as a folder of
+  another entry, or if the sizes add up to more than 2^64 - 1. Such offers are refused rather
+  than renamed, since no real folder contains them.
+- Before asking its user, the receiver checks the free space on the save folder's volume (and
+  recreates the folder if it went missing). It needs the total size plus 64 KiB per file plus
+  32 MiB to spare, and otherwise answers `507` with
+  `{ "error": "the receiver does not have enough free space" }`.
 - `pin` is present only if the receiver requires one.
+- `features` (v0.2, optional) lists what the sender supports; `"resume"` asks the receiver to keep
+  interrupted uploads.
 
 The receiver asks its user, who has 120 seconds to answer. Responses:
 
-- `200` with `{ "session": "<id>", "tokens": { "1": "<token>" } }` once the user taps Accept.
+- `200` with `{ "session": "<id>", "tokens": { "1": "<token>" }, "features": ["resume"] }` once
+  the user taps Accept. `features` (v0.2, optional) lists the features the receiver will use for
+  this session: those the sender offered that it also supports.
 - `403` if declined or unanswered, `401` for a missing or wrong PIN, `429` after 5 wrong PINs
-  from one address (for 60 seconds), `409` if the receiver is busy with another offer or transfer,
-  `410` if the receiver cancelled while asking.
+  from one address (for 60 seconds) or after 20 wrong PINs from all addresses within a minute
+  (for the rest of that minute), `409` if the receiver is busy with another offer or transfer,
+  `410` if the receiver cancelled while asking, `400` for an unsafe offer, `507` if it does not
+  fit.
 
 A receiver handles one session at a time. If the sender disconnects before the user answers, the
-offer is withdrawn. An accepted session with no upload activity for 120 seconds is dropped.
+offer is withdrawn. An accepted session with no upload activity for 120 seconds is dropped, unless
+it is resumable (see [Resume](#resume)).
 
 ### Upload
 
-The body is the raw file bytes, with `Content-Length` set to the offered size. Up to 3 files may
+The body is the raw file bytes, with `Content-Length` set to the offered size (a different
+`Content-Length` is refused with `400` before anything is written). Up to 3 files may
 upload in parallel. Uploads are accepted only from a connection that proved the same fingerprint
-as the offer, and only with the file's token. The receiver writes to `<name>.way2go-part` in the
-target folder, hashes while writing, and answers `204` when the body ends with exactly the offered
-size. Other answers: `400` wrong size, `413` more bytes than offered, `403` wrong token or device,
+as the offer, and only with the file's token. The receiver creates the target folders one at a
+time and refuses (`400`) any that already exists as a symbolic link, a Windows junction or other
+redirecting reparse point, or a file, so data is never written through a link planted in the
+save folder. It creates `<name>.way2go-part` with an exclusive create (which never follows or
+replaces an existing name), writes through that handle, hashes while writing, and answers `204`
+when the body ends with exactly the offered size; a body that goes past the offered size is
+stopped at that point. Other answers: `400` wrong size, `413` more bytes than offered, `403` wrong token or device,
 `409` file already uploaded, `410` session cancelled, `408` nothing received for 30 seconds. On
-any failure the partial file is deleted.
+any failure the partial file is deleted, except that a resumable session keeps it after an
+interruption (below).
+
+The sender gives up on an upload that makes no progress for 60 seconds (a connection that died
+without a reset), rather than waiting for the operating system's TCP timeout.
 
 ### Complete
 
@@ -130,16 +195,106 @@ any failure the partial file is deleted.
 ```
 
 `204` if the hash matches: the file is moved into place under a free name (`report.pdf`, then
-`report (1).pdf`, ...), so an existing file is never replaced. `422` if not, and the partial file
+`report (1).pdf`, ...), so an existing file is never replaced. The move is a hard link to the new
+name (atomic, and fails if the name exists) followed by removing the part name; on file systems
+without hard links (FAT32, exFAT, Android shared storage) the receiver reserves the name with an
+exclusive create and renames over that empty placeholder. `422` if not, and the partial file
 is deleted. When every file has been saved or has failed, the session ends.
 
 ### Cancel
 
 `DELETE /api/v1/transfers/{id}` from the device that made the offer stops running uploads and
-deletes partial files. The receiver's user can cancel too; the sender's next request then gets
-`410`.
+deletes partial files. The sender also sends it, as a best effort, when it gives up. The
+receiver's user can cancel too; the sender's next request then gets `410`.
+
+### Resume
+
+From v0.2, an upload interrupted by a dropped connection (Wi-Fi roaming, a restarted hotspot, the
+sending app paused in the background) continues where it stopped, within the same session. It
+needs both sides to support it: the sender lists `"resume"` in the offer's `features` and the
+receiver lists it in the answer's `features`. Otherwise both behave exactly as in v0.1. Resume
+is negotiated only through `features`: it changes neither the protocol version nor the ALPN.
+
+**Receiver.** In a resumable session, when an upload's body breaks off, ends short, sends nothing
+for 30 seconds, or is stopped by a resume check (below), the receiver flushes what it received to
+the part file and keeps that file open, without reopening it by path later. Every byte it holds
+came from the proven sender, in order. The file waits in that state until:
+
+- the sender resumes it;
+- the receiver's user cancels, the sender sends `DELETE`, or the same sender makes a new offer
+  (it has given up on the old session); the part files are deleted;
+- the session has had no activity for **10 minutes** (the resume window): the session is
+  cancelled and the part files are deleted. Ten minutes covers roaming, a hotspot restart or a
+  briefly paused app, while bounding how long an abandoned session holds disk space;
+- another device makes an offer after the session has been idle for 120 seconds: as before, the
+  receiver is busy (`409`) for others only that long.
+
+**Resume check.** The sender connects again (pinned to the receiver's fingerprint, with its own
+identity) and asks:
+
+```
+HEAD /api/v1/transfers/{id}/files/{fileId}?token=<token>
+```
+
+Only a connection that proved the session's sender fingerprint, with the file's token, gets an
+answer: `403` otherwise, `410` if the session is gone or expired (or the file failed), `404` for
+an unknown file. `200` carries:
+
+- `Upload-Offset: <n>`, the bytes the receiver holds (`0` if nothing was received yet);
+- `Upload-Complete: ?1` if every byte is held and only the hash is missing (the file is
+  uploaded or already saved), `?0` otherwise.
+
+If an upload of that file is still running on the receiver (it has not yet noticed that the old
+connection died), the check stops it, keeps its data and then answers; if that takes more than 10
+seconds the answer is `409` and the sender tries again. For a session that has just finished, a
+check for one of its saved files answers `Upload-Offset: <size>` and `Upload-Complete: ?1` for
+the resume window.
+
+**Continuing.** If `Upload-Complete` is `?1`, the sender sends `complete` with the SHA-256 of the
+whole file. Otherwise it continues the upload:
+
+```
+PUT /api/v1/transfers/{id}/files/{fileId}?token=<token>
+Upload-Offset: <n>
+Content-Length: <size - n>
+```
+
+The body is bytes `n` to `size` of the file. The receiver accepts it only if `n` equals exactly
+the length it holds (`416` with the right `Upload-Offset` otherwise, leaving the data as it was).
+Before reading the body it rebuilds the SHA-256 state by reading the held bytes back from disk; it
+never takes a hash or length from the sender. The sender hashes its own first `n` bytes the same
+way, so `complete` carries the hash of the whole file, and the receiver still saves the file only
+if that matches. Data that changed on disk while waiting, or a resume that went wrong in any way,
+therefore fails with `422` and can never produce a wrong file. `Upload-Offset` (repeated, empty,
+signed, longer than 20 digits or not a number) and `Content-Length` are checked strictly (`400`).
+On a file that has received nothing yet, `Upload-Offset` must be `0` (`416` otherwise); a `PUT`
+without it on an interrupted file, or any `PUT` on a file already uploaded, is `409`.
+
+`complete` is idempotent: repeating it for a saved file with the same hash answers `204` (also
+for the resume window after the session finished), so a sender whose first answer was lost does
+not report a failure.
+
+**Sender retries.** The sender retries a file after a connection error, a timeout, or `409`, at
+most 8 times, waiting 1, 2, 4, 8, 16, 30, 30 and 30 seconds (about two minutes in all, inside the
+receiver's window), then fails the transfer and sends `DELETE`. Each retry makes a new connection
+to the same pinned fingerprint and starts with a resume check. It does not retry other refusals
+(`403`, `410`, `416`, `422`, ...) or a problem reading the file on the sending device, and
+cancelling stops it at once, including during a pause. A resumed upload allows extra time before
+counting as stalled (one second per 50 MiB already held), since the receiver re-reads those bytes
+before taking new ones.
+
+### Leftover partial files
+
+When the receiver starts, and when its save folder changes, it deletes `*.way2go-part` files in
+the save folder tree that were last written more than an hour ago (left by a crash). The sweep
+never follows or deletes links, goes at most 32 folders deep and looks at no more than 100,000
+entries.
 
 ## Versioning
 
 `v` in the hello and the `/api/v1` prefix change together. A device that sees a higher major
 version it does not speak shows "Update Way2Go to connect to this device" instead of trying.
+
+The secure channel is versioned separately, by ALPN: v0.2 changed channel binding (`way2go/2`)
+but not `v`, the hello or the HTTP API, so 0.1 and 0.2 devices still discover each other, and the
+secure channel tells them to update.

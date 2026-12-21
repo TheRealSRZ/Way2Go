@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
 /// The kind of device, used to pick an icon.
 enum DeviceKind {
@@ -70,7 +70,8 @@ class NearbyDevice {
 
 /// What the app needs to start this device's Way2Go service.
 class NodeConfig {
-  /// The stored identity blob from secure storage.
+  /// The stored identity blob from secure storage. [`crate::node::Node::start`] wipes it
+  /// once the identity is loaded.
   final Uint8List secret;
 
   /// Name other devices see.
@@ -88,6 +89,10 @@ class NodeConfig {
   /// If set, senders must know this PIN.
   final String? pin;
 
+  /// Whether to start receiving: accept connections and announce this device. When `false`
+  /// the device can still find others and send; see `Way2GoNode::set_receiving`.
+  final bool receiving;
+
   const NodeConfig({
     required this.secret,
     required this.deviceName,
@@ -95,6 +100,7 @@ class NodeConfig {
     required this.saveDir,
     required this.port,
     this.pin,
+    required this.receiving,
   });
 
   @override
@@ -104,7 +110,8 @@ class NodeConfig {
       deviceKind.hashCode ^
       saveDir.hashCode ^
       port.hashCode ^
-      pin.hashCode;
+      pin.hashCode ^
+      receiving.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -116,7 +123,8 @@ class NodeConfig {
           deviceKind == other.deviceKind &&
           saveDir == other.saveDir &&
           port == other.port &&
-          pin == other.pin;
+          pin == other.pin &&
+          receiving == other.receiving;
 }
 
 @freezed
@@ -198,6 +206,25 @@ sealed class NodeEvent with _$NodeEvent {
     required String path,
   }) = NodeEvent_FileReceived;
 
+  /// The sender's connection dropped during a file. Its data so far is kept while the
+  /// sender reconnects; the transfer is still running.
+  const factory NodeEvent.incomingInterrupted({
+    /// Session id.
+    required String session,
+
+    /// File id.
+    required String fileId,
+  }) = NodeEvent_IncomingInterrupted;
+
+  /// The sender reconnected and is continuing an interrupted file.
+  const factory NodeEvent.incomingResumed({
+    /// Session id.
+    required String session,
+
+    /// File id.
+    required String fileId,
+  }) = NodeEvent_IncomingResumed;
+
   /// A file failed and its partial data was deleted.
   const factory NodeEvent.fileFailed({
     /// Session id.
@@ -276,6 +303,13 @@ enum SendFailure {
   /// The device speaks another protocol or did not use post-quantum TLS.
   incompatible,
 
+  /// The device runs Way2Go 0.1, whose first-contact check is too weak to trust. Both
+  /// devices need 0.2 or later.
+  outdated,
+
+  /// The receiver does not have enough free space for the files.
+  noSpace,
+
   /// Could not reach the device, or the connection dropped.
   unreachable,
 
@@ -351,6 +385,16 @@ sealed class SendUpdate with _$SendUpdate {
     /// File size.
     required BigInt size,
   }) = SendUpdate_Progress;
+
+  /// The connection dropped during a file; reconnecting to continue it where it stopped.
+  /// Progress for the file means it is moving again.
+  const factory SendUpdate.reconnecting({
+    /// File id.
+    required String fileId,
+
+    /// 1 for the first retry, then 2, 3, ...
+    required int attempt,
+  }) = SendUpdate_Reconnecting;
 
   /// The receiver confirmed one file.
   const factory SendUpdate.fileSent({

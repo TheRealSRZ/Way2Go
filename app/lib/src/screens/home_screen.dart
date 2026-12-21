@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../brand.dart';
 import '../format.dart';
+import '../network_help.dart';
 import '../rust/api/types.dart';
 import '../send_flow.dart';
 import '../state/incoming.dart';
@@ -10,7 +11,9 @@ import '../state/nearby.dart';
 import '../state/outgoing.dart';
 import '../state/providers.dart';
 import '../state/settings.dart';
+import '../state/trusted.dart';
 import '../widgets/common.dart';
+import '../widgets/trust.dart';
 import 'history_screen.dart';
 import 'pairing_screen.dart';
 import 'receive_screen.dart';
@@ -72,7 +75,10 @@ class HomeScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              const _StartupNoticeBanner(),
+              const _ReceivingOffBanner(),
               const _ActiveTransfers(),
+              const NetworkHints(),
               Row(
                 children: [
                   Expanded(
@@ -93,16 +99,7 @@ class HomeScreen extends ConsumerWidget {
                   clipBehavior: Clip.antiAlias,
                   child: Column(
                     children: [
-                      for (final device in devices)
-                        ListTile(
-                          leading: Icon(deviceIcon(device.kind)),
-                          title: Text(device.name),
-                          subtitle: Text(
-                            '${device.ip} · ${shortFingerprint(device.fingerprint)}',
-                          ),
-                          trailing: const Icon(Icons.send_outlined),
-                          onTap: () => sendTo(context, ref, device),
-                        ),
+                      for (final device in devices) _DeviceTile(device: device),
                     ],
                   ),
                 ),
@@ -132,6 +129,171 @@ Future<void> _enterAddress(BuildContext context, WidgetRef ref) async {
   );
   if (device != null && context.mounted) {
     await sendTo(context, ref, device);
+  }
+}
+
+/// One device to send to: trusted ones carry a badge, and one using a trusted device's name
+/// with another identity carries a warning.
+class _DeviceTile extends ConsumerWidget {
+  const _DeviceTile({required this.device});
+
+  final NearbyDevice device;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final trustedList = ref.watch(trustedProvider);
+    final trusted = trustedList[device.fingerprint];
+    final impersonated = ref
+        .read(trustedProvider.notifier)
+        .impersonated(device.fingerprint, device.name);
+    final theme = Theme.of(context);
+    final address = '${device.ip} · ${shortFingerprint(device.fingerprint)}';
+    return ListTile(
+      leading: Icon(
+        impersonated != null ? Icons.gpp_bad_outlined : deviceIcon(device.kind),
+        color: impersonated != null ? theme.colorScheme.error : null,
+      ),
+      title: Row(
+        children: [
+          Flexible(
+            child: Text(
+              trusted?.displayName ?? device.name,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (trusted != null) ...[
+            const SizedBox(width: 8),
+            const TrustedBadge(),
+          ],
+        ],
+      ),
+      subtitle: impersonated != null
+          ? Text(
+              'Identity changed · $address',
+              style: TextStyle(color: theme.colorScheme.error),
+            )
+          : Text(address),
+      trailing: const Icon(Icons.send_outlined),
+      onTap: () => sendTo(context, ref, device),
+    );
+  }
+}
+
+/// Shown while receiving is off, so the user knows why nobody can send to them.
+class _ReceivingOffBanner extends ConsumerWidget {
+  const _ReceivingOffBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    if (settings.receiving) return const SizedBox.shrink();
+    return _Notice(
+      key: const Key('receiving-off'),
+      icon: Icons.do_not_disturb_on_outlined,
+      title: 'Receiving is off',
+      body:
+          'Other devices cannot find this one or send files to it. You can '
+          'still send.',
+      action: 'Turn on receiving',
+      onAction: () async {
+        try {
+          await ref
+              .read(settingsProvider.notifier)
+              .apply(settings.copyWith(receiving: true));
+        } on Object {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Way2Go could not start receiving. Close other copies of '
+                  'Way2Go and try again.',
+                ),
+              ),
+            );
+          }
+        }
+      },
+    );
+  }
+}
+
+/// Something from startup the user should act on.
+class _StartupNoticeBanner extends ConsumerWidget {
+  const _StartupNoticeBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notice = ref.watch(startupNoticeProvider);
+    if (notice == null) return const SizedBox.shrink();
+    return switch (notice) {
+      StartupNotice.pinLost => _Notice(
+        icon: Icons.pin_outlined,
+        title: 'Your receive PIN could not be read',
+        body:
+            'Receiving is off so nobody can send without it. Set a new PIN in '
+            'Settings, then turn receiving on.',
+        action: 'Open settings',
+        onAction: () {
+          ref.read(startupNoticeProvider.notifier).dismiss();
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+          );
+        },
+      ),
+    };
+  }
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice({
+    required this.icon,
+    required this.title,
+    required this.body,
+    required this.action,
+    required this.onAction,
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final String action;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Card.outlined(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, color: theme.colorScheme.primary),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(title, style: theme.textTheme.titleSmall),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.only(left: 36),
+                child: Text(body, style: theme.textTheme.bodySmall),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(onPressed: onAction, child: Text(action)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

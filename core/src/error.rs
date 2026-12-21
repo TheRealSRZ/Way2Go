@@ -51,6 +51,12 @@ pub enum Error {
     /// The peer did not answer in time.
     #[error("timed out")]
     Timeout,
+    /// A network is too large to scan address by address.
+    #[error("network /{prefix_len} is too large to scan")]
+    SubnetTooLarge {
+        /// The network's prefix length, such as 8 for 255.0.0.0.
+        prefix_len: u8,
+    },
     /// Socket or file I/O failed.
     #[error(transparent)]
     Io(#[from] std::io::Error),
@@ -66,6 +72,13 @@ pub enum Error {
     /// The per-session TLS certificate could not be made.
     #[error(transparent)]
     Cert(#[from] rcgen::Error),
+    /// The other device runs Way2Go 0.1, whose first-contact verification code is too weak to
+    /// trust. Both devices need Way2Go 0.2 or later.
+    #[error("the other device runs an older Way2Go; update both devices to 0.2 or later")]
+    PeerOutdated,
+    /// The receiver does not have room for the offered files.
+    #[error("the receiver does not have enough free space")]
+    InsufficientStorage,
 }
 
 impl From<aws_lc_rs::error::Unspecified> for Error {

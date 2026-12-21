@@ -2,13 +2,103 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
-## Unreleased
+## 0.2.0
 
+Version 0.2 is about security and reliability.
+
+**Update both devices.** Way2Go 0.2 does not connect to Way2Go 0.1, in either direction, because
+0.1's verification code was too weak (see Security). A 0.1 device still shows up in the device
+list, but sending to it or receiving from it stops with a message to update Way2Go, instead of
+hanging. Install 0.2 on every device you use.
+
+### Security
+
+- The verification code is new for every connection. In 0.1 it depended only on the two devices'
+  public identities, so an attacker on the same network could prepare a pair of fake identities
+  in advance whose codes would match. Now both devices add a fresh random value that the other
+  side cannot predict, so matching codes really mean nobody is in between. Details in
+  [docs/crypto.md](docs/crypto.md) and [docs/threat-model.md](docs/threat-model.md).
+- Trusted devices: compare the code once and tap **Codes match, trust this device**. After that
+  Way2Go checks that device's identity for you, shows a trusted badge, and never sends to another
+  device at the same address. Rename or remove trusted devices in Settings.
+- If a device uses a trusted device's name with a different identity, Way2Go warns you and does
+  not send to it.
+- New setting **Only accept from trusted devices**: offers from anyone else are declined without
+  asking.
+- Received files are checked more strictly. Names that disguise their type (such as a hidden
+  right-to-left mark that makes `gpj.exe` look like `exe.jpg`), look-alike slashes and dots,
+  Windows device and short names, and folders whose names differ only in upper and lower case
+  are refused. Way2Go never writes through a link or junction in the save folder and still never
+  replaces an existing file.
+- The receiver limits how many connections one address can hold, and locks out PIN guessing
+  more strongly.
+- Discovery is rate limited: floods of fake devices cannot fill the device list or slow the app
+  down, replies cannot be used to flood other devices, and a device can no longer hide another
+  by announcing its identity first.
+- Release builds are harder to tamper with: every build step is pinned to an exact version, each
+  release job gets only the permissions it needs, Android APKs may only ask for a reviewed list of
+  permissions, and Windows checks that the bundled Microsoft runtime is signed by Microsoft. How
+  to check a download: [docs/release-safety.md](docs/release-safety.md).
+
+### Reliability
+
+- Interrupted transfers between two 0.2 devices pick up where they stopped: Wi-Fi roaming, a
+  restarted hotspot or a phone pausing the app no longer means starting over. The sender keeps
+  trying for about two minutes and shows that it is reconnecting; the receiver keeps the partial
+  file for 10 minutes. Every file is still checked with SHA-256 before it is saved.
+- The receiver checks for free space before asking you, and the sender sees "not enough space"
+  instead of a transfer that fails halfway.
+- Partial files are deleted when a transfer is cancelled, and leftovers from a crash are cleaned up
+  on the next start.
+- A transfer whose connection silently dies now fails after a minute instead of hanging.
+- Way2Go follows network changes on its own: turn on a hotspot, switch Wi-Fi or plug in a cable,
+  and devices appear within a few seconds, without restarting the app.
+- Phone and PC hotspots are found more reliably, and mobile data and VPN connections are no
+  longer used for discovery, so searching for devices never costs mobile data.
+- The network scan is sized to the network: small hotspot networks are scanned completely, large
+  ones are limited, and a scan always ends within seconds.
+- The home screen explains when devices may not reach each other: a Windows network set to
+  Public, no Wi-Fi or hotspot at all, or a network that keeps devices apart (client isolation).
+  See [docs/networking.md](docs/networking.md).
+- New **Receive files** switch in Settings: turn receiving off and other devices can neither find
+  this one nor send to it. You can still send.
+- If this device's identity cannot be read (for example after restoring a backup onto a new
+  phone), Way2Go says so and offers **Try again** or **Reset identity**, instead of quietly
+  making a new one that trusted devices would no longer recognise.
+
+### Android
+
+- Transfers keep running with the screen off or the app in the background, with a progress
+  notification. A transfer offer that arrives in the background shows a notification that opens
+  Way2Go, where you check the code and accept.
+- Way2Go asks for permission to show notifications when the first transfer starts.
+- Received photos, videos and music show up in the gallery and other apps straight away.
+- App data, including the device's identity, is no longer included in backups or copied to a new
+  phone. The background service cannot be started by other apps, and APKs are signed with APK
+  Signature Scheme v2 and v3.
+
+### Windows
+
+- The installer adds its firewall rule through the Windows Firewall API instead of running a
+  hidden `netsh` command, which behaviour-based antivirus tools can mistake for malware.
+- The installer offers **Install for me only**, which needs no administrator rights (and adds no
+  firewall rule). After setup Way2Go always starts as the signed-in user.
+- The home screen says when Windows treats the network as Public, which stops other devices from
+  sending to the PC, and how to set it to Private.
 - Windows releases are ready to be signed through the SignPath Foundation once the project is
   accepted. See the [code signing policy](https://way2go.fyi/code-signing-policy).
 - The Windows installer now asks before it adds the firewall rule for private networks.
 - `way2go_bridge.dll` and the installer now report the product name and version, like
   `way2go.exe`.
+
+### Privacy
+
+- The receive PIN is kept in the system's secure storage (Android Keystore, Windows DPAPI). A PIN
+  saved in plain text by 0.1 is moved there on first start. If a PIN cannot be read back,
+  receiving is turned off rather than left open.
+- History can keep entries forever, for 30 days or for 7 days.
+- A device with receiving turned off marks itself as not receiving and accepts no connections.
+- What the app stores, where, and how to delete it: [docs/app-storage.md](docs/app-storage.md).
 
 ## 0.1.0
 

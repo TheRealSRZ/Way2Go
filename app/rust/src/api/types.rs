@@ -37,9 +37,10 @@ impl From<DeviceKind> for DeviceType {
 }
 
 /// What the app needs to start this device's Way2Go service.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct NodeConfig {
-    /// The stored identity blob from secure storage.
+    /// The stored identity blob from secure storage. [`crate::node::Node::start`] wipes it
+    /// once the identity is loaded.
     pub secret: Vec<u8>,
     /// Name other devices see.
     pub device_name: String,
@@ -51,6 +52,22 @@ pub struct NodeConfig {
     pub port: u16,
     /// If set, senders must know this PIN.
     pub pin: Option<String>,
+    /// Whether to start receiving: accept connections and announce this device. When `false`
+    /// the device can still find others and send; see `Way2GoNode::set_receiving`.
+    pub receiving: bool,
+}
+
+/// Leaves out the identity secret and the PIN, so a logged config reveals neither.
+impl std::fmt::Debug for NodeConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NodeConfig")
+            .field("device_name", &self.device_name)
+            .field("device_kind", &self.device_kind)
+            .field("port", &self.port)
+            .field("pin", &self.pin.as_ref().map(|_| "<set>"))
+            .field("receiving", &self.receiving)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A Way2Go device on the local network.
@@ -163,6 +180,21 @@ pub enum NodeEvent {
         /// Where it was saved.
         path: String,
     },
+    /// The sender's connection dropped during a file. Its data so far is kept while the
+    /// sender reconnects; the transfer is still running.
+    IncomingInterrupted {
+        /// Session id.
+        session: String,
+        /// File id.
+        file_id: String,
+    },
+    /// The sender reconnected and is continuing an interrupted file.
+    IncomingResumed {
+        /// Session id.
+        session: String,
+        /// File id.
+        file_id: String,
+    },
     /// A file failed and its partial data was deleted.
     FileFailed {
         /// Session id.
@@ -212,6 +244,11 @@ pub enum SendFailure {
     WrongDevice,
     /// The device speaks another protocol or did not use post-quantum TLS.
     Incompatible,
+    /// The device runs Way2Go 0.1, whose first-contact check is too weak to trust. Both
+    /// devices need 0.2 or later.
+    Outdated,
+    /// The receiver does not have enough free space for the files.
+    NoSpace,
     /// Could not reach the device, or the connection dropped.
     Unreachable,
     /// A file could not be read on this device.
@@ -249,6 +286,14 @@ pub enum SendUpdate {
         sent: u64,
         /// File size.
         size: u64,
+    },
+    /// The connection dropped during a file; reconnecting to continue it where it stopped.
+    /// Progress for the file means it is moving again.
+    Reconnecting {
+        /// File id.
+        file_id: String,
+        /// 1 for the first retry, then 2, 3, ...
+        attempt: u32,
     },
     /// The receiver confirmed one file.
     FileSent {

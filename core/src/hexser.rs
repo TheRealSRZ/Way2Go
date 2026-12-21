@@ -1,7 +1,10 @@
 //! Serde helpers that write byte strings as lower-case hex in JSON.
 
+/// Strict hex decoding: an even number of `0-9`, `a-f` or `A-F` digits and nothing else.
+/// (`u8::from_str_radix` alone would also accept a leading `+`, giving one value several
+/// spellings.)
 pub(crate) fn decode(s: &str) -> Result<Vec<u8>, String> {
-    if !s.len().is_multiple_of(2) || !s.is_ascii() {
+    if !s.len().is_multiple_of(2) || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("expected an even number of hex digits".into());
     }
     (0..s.len())
@@ -53,6 +56,11 @@ mod tests {
     fn decode_rejects_bad_input() {
         assert!(super::decode("abc").is_err());
         assert!(super::decode("zz").is_err());
+        assert!(super::decode("+f").is_err(), "sign prefix accepted");
+        assert!(super::decode("-1").is_err());
+        assert!(super::decode(" f").is_err());
+        assert_eq!(super::decode("").unwrap(), Vec::<u8>::new());
+        assert_eq!(super::decode("ABcd").unwrap(), vec![0xab, 0xcd]);
         assert_eq!(super::decode("00ff").unwrap(), vec![0, 255]);
     }
 }

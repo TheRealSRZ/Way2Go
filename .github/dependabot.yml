@@ -1,9 +1,14 @@
 version: 2
+# Version updates wait a few days after a release ("cooldown"), so a hijacked release is more
+# likely to be caught and yanked before it reaches a pull request here. Security updates are not
+# delayed.
 updates:
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
     groups:
       rust:
         patterns: ["*"]
@@ -15,6 +20,8 @@ updates:
     directory: /website
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
     ignore:
       # @astrojs/check supports TypeScript 5 and 6 only. Remove once it supports 7.
       - dependency-name: typescript
@@ -22,7 +29,14 @@ updates:
     groups:
       website:
         patterns: ["*"]
+  # Workflows pin every action to a full commit SHA with a "# vX.Y.Z" comment; Dependabot
+  # updates the SHA and the comment together.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
+    groups:
+      actions:
+        patterns: ["*"]

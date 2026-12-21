@@ -20,6 +20,10 @@ class FakeBackend implements Way2GoBackend {
   List<PairingLink> links = [];
   bool offerStillWaiting = true;
   final settingsCalls = <({String deviceName, String saveDir, String pin})>[];
+  final receivingCalls = <bool>[];
+  Object? receivingError;
+  @override
+  bool receiving = true;
   Object? settingsError;
 
   @override
@@ -96,6 +100,13 @@ class FakeBackend implements Way2GoBackend {
       port: int.parse(match[2]!),
       fingerprint: match[3],
     );
+  }
+
+  @override
+  Future<void> setReceiving({required bool on}) async {
+    if (receivingError != null) throw receivingError!;
+    receivingCalls.add(on);
+    receiving = on;
   }
 
   @override

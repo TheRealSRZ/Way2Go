@@ -6,8 +6,11 @@
 //! Security design, in short (see `docs/crypto.md` for the full version):
 //! 1. TLS 1.3 with the hybrid X25519MLKEM768 key exchange only ([`tls`]).
 //! 2. Hybrid Ed25519 + ML-DSA-65 device identities ([`identity`]).
-//! 3. Channel binding that signs the TLS exporter with both keys ([`channel`]).
-//! 4. A 12-character verification code for first contact ([`sas`]).
+//! 3. Channel binding that signs the TLS exporter with both keys ([`channel`]), negotiated as
+//!    ALPN `way2go/2`.
+//! 4. A 12-character verification code for first contact, fresh for every connection: derived
+//!    from the TLS exporter, both fingerprints and a commit-then-reveal of one random nonce per
+//!    side, so it cannot be matched by an offline search ([`channel`], [`sas`]).
 //!
 //! On top of that:
 //! - [`discovery`] finds nearby devices with signed UDP hellos; [`scan`] and [`uri`] are the
@@ -32,8 +35,9 @@ pub use device::{DeviceInfo, DeviceType};
 pub use discovery::{Discovery, DiscoveryConfig, DiscoveryEvent, Peer};
 pub use error::{Error, Result};
 pub use identity::{Fingerprint, HybridSignature, Identity, PublicIdentity};
-pub use sas::verification_code;
 pub use transfer::{Receiver, ReceiverConfig, ReceiverEvent, SendEvent, SendOptions, send_files};
 
-/// Way2Go protocol version spoken by this build.
+/// Version of the discovery and HTTP API messages spoken by this build. The channel-binding
+/// exchange is versioned separately, by ALPN ([`tls::ALPN`]), so 0.1 and 0.2 devices still see
+/// each other and can explain why they cannot connect.
 pub const PROTOCOL_VERSION: u32 = 1;

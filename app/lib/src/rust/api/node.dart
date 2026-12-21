@@ -39,14 +39,17 @@ abstract class Way2GoNode implements RustOpaqueInterface {
   /// The TCP port this device receives on.
   int get port;
 
+  /// Whether this device is receiving: accepting connections and announcing itself.
+  bool get receiving;
+
   /// Announces this device now, so others see it straight away.
   void refresh();
 
   /// Accepts or declines an incoming offer. Returns `false` if it is no longer waiting.
   bool respondToOffer({required String session, required bool accept});
 
-  /// Probes this device's /24 networks for Way2Go devices, for networks that drop
-  /// multicast. Takes a few seconds.
+  /// Probes the addresses of this device's local networks for Way2Go devices, for networks
+  /// that drop multicast. Small hotspot networks take a moment, a /24 up to about 12 seconds.
   Future<List<NearbyDevice>> scan();
 
   /// Sends files or folders. `id` is the app's own number for this send, for
@@ -58,6 +61,13 @@ abstract class Way2GoNode implements RustOpaqueInterface {
     required List<String> paths,
     String? pin,
   });
+
+  /// Turns receiving on or off. Off stops the transfer server, declines offers waiting for
+  /// an answer and tells other devices this one is not receiving; finding devices and
+  /// sending still work. A running incoming transfer ends with `IncomingCancelled` and its
+  /// partial files are deleted; cancel it first with `cancel_incoming` so its sender is told
+  /// at once.
+  Future<void> setReceiving({required bool enabled});
 
   /// Starts discovery and the receiver.
   static Future<Way2GoNode> start({required NodeConfig config}) =>
