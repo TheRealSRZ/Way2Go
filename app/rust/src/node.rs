@@ -20,6 +20,7 @@ use way2go_core::{
     DeviceInfo, Discovery, DiscoveryConfig, DiscoveryEvent, Error as CoreError, Fingerprint,
     Identity, Receiver, ReceiverConfig, ReceiverEvent, SendEvent, SendOptions, net, send_files,
 };
+use zeroize::Zeroizing;
 
 use crate::api::types::{
     NearbyDevice, NodeConfig, NodeEvent, PairingLink, SendFailure, SendTarget, SendUpdate,
@@ -105,10 +106,11 @@ impl Node {
     }
 
     /// [`Node::start`] with explicit discovery settings, so tests can keep to loopback.
-    pub(crate) async fn start_with(config: NodeConfig, discovery: DiscoveryConfig) -> Result<Self> {
-        let identity = Arc::new(
-            Identity::from_secret_bytes(&config.secret).context("stored identity is damaged")?,
-        );
+    pub(crate) async fn start_with(
+        mut config: NodeConfig,
+        discovery: DiscoveryConfig,
+    ) -> Result<Self> {
+        let identity = Arc::new(load_identity(&mut config.secret)?);
         let device = DeviceInfo::new(&config.device_name, config.device_kind.into());
         let mut receiver_config = ReceiverConfig::new(device.clone(), &config.save_dir);
         receiver_config.pin = config.pin.filter(|p| !p.is_empty());
@@ -764,6 +766,12 @@ fn receiver_event(
     }
 }
 
+/// Loads the identity from its stored bytes and wipes them, whether or not they were valid.
+fn load_identity(secret: &mut Vec<u8>) -> Result<Identity> {
+    let secret = Zeroizing::new(std::mem::take(secret));
+    Identity::from_secret_bytes(&secret).context("stored identity is damaged")
+}
+
 /// Parses `192.168.1.20`, `192.168.1.20:52020` or a `way2go://` link.
 pub fn parse_address(text: &str) -> Result<SocketAddr> {
     let text = text.trim();
@@ -1345,6 +1353,37 @@ mod tests {
                 session: "s".into(),
                 file_id: "1".into(),
             }
+        );
+    }
+
+    #[test]
+    fn identity_secret_is_taken_and_never_shown() {
+        let identity = Identity::generate().unwrap();
+        let mut secret = identity.to_secret_bytes().unwrap().to_vec();
+        let config = NodeConfig {
+            secret: secret.clone(),
+            device_name: "PC".into(),
+            device_kind: DeviceKind::Desktop,
+            save_dir: "/tmp".into(),
+            port: 0,
+            pin: Some("4321".into()),
+            receiving: true,
+        };
+        let shown = format!("{config:?}");
+        assert!(!shown.contains("4321"), "{shown}");
+        assert!(!shown.contains("secret"), "{shown}");
+
+        let loaded = load_identity(&mut secret).unwrap();
+        assert_eq!(loaded.fingerprint(), identity.fingerprint());
+        assert!(secret.is_empty(), "the caller's copy was left behind");
+        let mut damaged = vec![1u8; 40];
+        assert!(load_identity(&mut damaged).is_err());
+        assert!(damaged.is_empty());
+
+        let created = crate::api::device::create_identity().unwrap();
+        assert_eq!(
+            crate::api::device::identity_fingerprint(created.secret).unwrap(),
+            created.fingerprint
         );
     }
 

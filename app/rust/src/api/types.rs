@@ -37,9 +37,10 @@ impl From<DeviceKind> for DeviceType {
 }
 
 /// What the app needs to start this device's Way2Go service.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct NodeConfig {
-    /// The stored identity blob from secure storage.
+    /// The stored identity blob from secure storage. [`crate::node::Node::start`] wipes it
+    /// once the identity is loaded.
     pub secret: Vec<u8>,
     /// Name other devices see.
     pub device_name: String,
@@ -54,6 +55,19 @@ pub struct NodeConfig {
     /// Whether to start receiving: accept connections and announce this device. When `false`
     /// the device can still find others and send; see `Way2GoNode::set_receiving`.
     pub receiving: bool,
+}
+
+/// Leaves out the identity secret and the PIN, so a logged config reveals neither.
+impl std::fmt::Debug for NodeConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NodeConfig")
+            .field("device_name", &self.device_name)
+            .field("device_kind", &self.device_kind)
+            .field("port", &self.port)
+            .field("pin", &self.pin.as_ref().map(|_| "<set>"))
+            .field("receiving", &self.receiving)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A Way2Go device on the local network.

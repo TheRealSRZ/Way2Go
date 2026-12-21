@@ -1565,6 +1565,7 @@ dependencies = [
  "way2go_core",
  "windows",
  "winresource",
+ "zeroize",
 ]
 
 [[package]]
