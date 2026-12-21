@@ -184,7 +184,7 @@ mod tests {
         let started = std::time::Instant::now();
         let per_host = Duration::from_millis(500);
         let hits = scan(&identity, targets, per_host, 0).await;
-        assert!(hits.is_empty());
+        assert_eq!(hits, [] as [ScanHit; 0]);
         let limit = worst_case_duration(8, per_host, 1) + Duration::from_secs(2);
         assert!(started.elapsed() < limit, "took {:?}", started.elapsed());
     }

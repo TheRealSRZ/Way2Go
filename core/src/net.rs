@@ -401,10 +401,9 @@ mod tests {
             scan_hosts(Ipv4Addr::new(10, 0, 0, 4), 31).unwrap(),
             vec![Ipv4Addr::new(10, 0, 0, 5)]
         );
-        assert!(
-            scan_hosts(Ipv4Addr::new(10, 0, 0, 4), 32)
-                .unwrap()
-                .is_empty()
+        assert_eq!(
+            scan_hosts(Ipv4Addr::new(10, 0, 0, 4), 32).unwrap(),
+            [] as [Ipv4Addr; 0]
         );
         assert_eq!(
             scan_hosts(Ipv4Addr::new(10, 0, 0, 4), 30).unwrap(),

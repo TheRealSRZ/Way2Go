@@ -851,6 +851,8 @@ async fn relay(
                     if n == 0 {
                         break;
                     }
+                    // `try_update` replaces this from Rust 1.100, but the MSRV is 1.88.
+                    #[allow(deprecated)]
                     let before = left
                         .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |b| {
                             Some(b.saturating_sub(n as u64))
@@ -1317,7 +1319,7 @@ async fn sender_without_resume_gets_v0_1_behaviour() {
         ]))
         .await
         .unwrap();
-    assert!(accepted.features.is_empty());
+    assert_eq!(accepted.features, [] as [std::string::String; 0]);
     let sha = conn
         .upload(
             &accepted.session,
@@ -1334,7 +1336,10 @@ async fn sender_without_resume_gets_v0_1_behaviour() {
     // An interrupted upload fails the file at once and deletes its data, as in v0.1.
     let (through, budget) = relay(addr, u64::MAX, Fault::Cut).await;
     let mut cut = connect(&identity, through, None).await.unwrap();
-    budget.store(20_000, std::sync::atomic::Ordering::SeqCst);
+    // Cut well past the first TLS record (up to about 16 KiB): if the cut came inside the record
+    // that carries the request head, the receiver could not decrypt it and would never learn
+    // that an upload had started at all.
+    budget.store(40_000, std::sync::atomic::Ordering::SeqCst);
     let result = cut
         .upload(
             &accepted.session,

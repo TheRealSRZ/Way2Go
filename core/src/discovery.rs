@@ -1192,7 +1192,7 @@ mod tests {
         // Turning on a hotspot adds an interface: joined, and reported as a change.
         assert!(m.sync(addrs(&[hotspot, wifi]), &mut ops));
         assert_eq!(ops.joins.last(), Some(&Ipv4Addr::from(hotspot)));
-        assert!(ops.leaves.is_empty());
+        assert_eq!(ops.leaves, [] as [Ipv4Addr; 0]);
 
         // Wi-Fi switching networks: the old address is left, every remaining one confirmed.
         let new_wifi = [10, 0, 0, 7];
@@ -1208,8 +1208,8 @@ mod tests {
 
         // Everything gone (airplane mode).
         assert!(m.sync(Vec::new(), &mut ops));
-        assert!(m.joined.is_empty());
-        assert!(m.wanted.is_empty());
+        assert_eq!(m.joined, [] as [Ipv4Addr; 0]);
+        assert_eq!(m.wanted, [] as [LocalAddr; 0]);
     }
 
     #[test]
@@ -1221,7 +1221,7 @@ mod tests {
             ..FakeOps::default()
         };
         assert!(m.sync(addrs(&[ip]), &mut ops));
-        assert!(m.joined.is_empty());
+        assert_eq!(m.joined, [] as [Ipv4Addr; 0]);
         ops.broken.clear();
         assert!(!m.sync(addrs(&[ip]), &mut ops));
         assert_eq!(m.joined, vec![Ipv4Addr::from(ip)]);
@@ -1251,6 +1251,6 @@ mod tests {
         // Joining again is answered "already joined" and keeps the membership.
         assert!(!m.sync(addrs(&[[127, 0, 0, 1]]), &mut ops));
         assert!(m.sync(Vec::new(), &mut ops));
-        assert!(m.joined.is_empty());
+        assert_eq!(m.joined, [] as [Ipv4Addr; 0]);
     }
 }
