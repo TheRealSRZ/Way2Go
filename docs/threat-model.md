@@ -150,6 +150,9 @@ to the table in section 5.
   - W2G-07: any device can prompt the user with offers (no rate limit, no "only trusted devices").
 - **Status:** PIN in secure storage, trusted devices and a receive toggle are part of v0.2's
   trusted-devices work; W2G-06 and the offer rate limit are open (see section 5).
+- **Status after v0.2:** W2G-03 fixed (PIN in secure storage, 0.1 PIN migrated). W2G-07 fixed:
+  trusted devices, **Only accept from trusted devices** and a **Receive files** switch. W2G-06
+  (stronger PIN lockout) is being fixed in v0.2.
 
 ### 4.6 Discovery (`core/src/discovery.rs`, `core/src/scan.rs`)
 
@@ -169,6 +172,16 @@ to the table in section 5.
     service can be used as a weak (about 1:1) reflector.
 - **Status:** rate limiting of discovery is part of v0.2's network-reliability work; W2G-09 and
   W2G-10 are open.
+- **Status after v0.2:** W2G-08 fixed: datagrams over 1,472 bytes or not shaped like JSON are
+  dropped before parsing, each source IP gets a token bucket (burst 8, then 4 per second) before
+  signature checks, the device list holds at most 256 devices and "update needed" events come at
+  most once a minute per IP ([networking.md](networking.md#limits-that-keep-discovery-safe-on-a-shared-network)).
+  The event channel is still unbounded in type, but its rate is now bounded by these limits.
+  W2G-10 fixed: replies go only to private, link-local or same-network addresses, at most one per
+  second per IP (any port) and 16 per second in total. W2G-09 open: the first key heard for a
+  fingerprint still wins until it times out, and a full device list keeps the devices it has, so
+  a flood can still hide devices from the list (denial of service only; the QR code and typed
+  addresses still work).
 
 ### 4.7 Malformed input and resource exhaustion
 
@@ -184,6 +197,9 @@ to the table in section 5.
   15 seconds, so one LAN host can hold every slot and block receiving. W2G-11: an authenticated
   but idle HTTP keep-alive connection has no idle timeout.
 - **Status:** open (transfer server).
+- **Status after v0.2:** W2G-05 (per-address connection caps) is being fixed in v0.2. The channel
+  binding exchange now has its own 10-second limit (W2G-02). W2G-11 is open until checked against
+  the transfer server's connection limits.
 
 ### 4.8 File system (`core/src/transfer/paths.rs`, server)
 
@@ -197,6 +213,15 @@ to the table in section 5.
 - **Residual risk:** received files are ordinary files; Way2Go does not scan them. Windows marks
   downloaded files with Mark-of-the-Web only if the app sets it (not done).
 - **Status:** in progress in v0.2 (other workstream).
+- **Status after v0.2:** done. Look-alike separators and dots (after NFKC), bidirectional
+  overrides, 8.3 short names and more device-name forms are refused; entries that clash on
+  case-insensitive or normalisation-insensitive file systems are refused; folders are created one
+  at a time and existing links, junctions and non-folders are refused; data is written through the
+  handle from an exclusive create and finished with a no-replace hard link (or an exclusive
+  placeholder); free space is checked before the user is asked; leftover part files are swept
+  without following links. Resumed uploads are bound to the session's proven fingerprint and file
+  token, and the receiver rebuilds the hash from its own bytes. Details in
+  [protocol.md](protocol.md#offer). Mark-of-the-Web is still not set.
 
 ### 4.9 Local storage of keys, settings and history
 
@@ -214,6 +239,11 @@ to the table in section 5.
     received file) this is accepted, but the list should live in secure storage or carry a MAC
     keyed from it.
 - **Status:** W2G-03 in v0.2; W2G-04 open (Android manifest).
+- **Status after v0.2:** W2G-03 fixed. W2G-04 fixed: `allowBackup="false"` and data extraction
+  rules exclude every domain from cloud backup and device-to-device transfer. An identity that
+  cannot be decrypted is reported, never silently replaced, and the plugin's wipe-on-error is off
+  ([app-storage.md](app-storage.md)). Trusted devices live in a plain `trusted.json` in the app
+  folder, without a MAC: accepted under A4 for now.
 
 ### 4.10 Logging
 
@@ -223,6 +253,7 @@ to the table in section 5.
   handshake steps (no secrets; no key log file is configured). Error strings for invalid paths
   include the offending file name, which the sender chose.
 - **Status:** good; drop the rustls `logging` feature in release builds when convenient.
+- **Status after v0.2:** unchanged; the rustls `logging` feature is still on.
 
 ### 4.11 Supply chain and release integrity
 
@@ -240,27 +271,33 @@ to the table in section 5.
   engines will warn. Dart packages have no automated advisory gate (Dependabot alerts only).
   Builds are not yet reproducible.
 - **Status:** CI hardened in v0.2; release workflow pins open (W2G-13).
+- **Status after v0.2:** W2G-13 fixed: every action in `ci.yml`, `release.yml` and
+  `website-deploy.yml` is pinned to a commit SHA, checkouts keep no credentials, workflows grant
+  no permissions by default, the release build uses no caches, APK permissions are checked against
+  an allowlist and the Visual C++ runtime's Microsoft signature is checked
+  ([release-safety.md](release-safety.md)). Windows signing through SignPath is deliberately
+  deferred by the maintainer, so SmartScreen and antivirus warnings remain likely until then.
 
 ## 5. Findings and their status
 
-Severity is for v0.1 unless noted. "v0.2 (other work)" means the fix is planned as part of v0.2
-by another part of the release work; check the changelog for what shipped.
+Severity is for v0.1 unless noted. "Being fixed in v0.2" means the work is under way for the
+v0.2 release; check the [changelog](../CHANGELOG.md) for what shipped.
 
-| Id | Area | Finding | Severity | Status |
+| Id | Area | Finding | Severity | Status after v0.2 |
 | --- | --- | --- | --- | --- |
 | W2G-01 | Verification code | Code was a function of public fingerprints; MITM could precompute matching codes (about 2^31 work). | High | Fixed in v0.2 (commit-then-reveal, `way2go/2`) |
 | W2G-02 | Channel binding | No time limit inside the auth exchange (relied on callers). | Low | Fixed in v0.2 (10 s) |
-| W2G-03 | Storage | PIN stored in plain text in `settings.json`. | Medium | v0.2 (other work) |
-| W2G-04 | Android | App data, including settings and history, is eligible for backup. | Medium | Open |
-| W2G-05 | Receiver | One host can occupy all 32 connection slots for 15 s at a time. | Medium | Open |
-| W2G-06 | Receiver | PIN lockout is per IP; length leaks; failures invisible to the user. | Medium | Open |
-| W2G-07 | Receiver | Anyone can prompt the user with offers; no trusted-only mode. | Low | v0.2 (other work: trusted devices, receive toggle) |
-| W2G-08 | Discovery | Unbounded peer map and event channel; unsigned "incompatible" events. | Medium | v0.2 (other work: discovery rate limiting) |
+| W2G-03 | Storage | PIN stored in plain text in `settings.json`. | Medium | Fixed in v0.2 (secure storage; 0.1 PIN migrated) |
+| W2G-04 | Android | App data, including settings and history, is eligible for backup. | Medium | Fixed in v0.2 (no backup or device-to-device copy) |
+| W2G-05 | Receiver | One host can occupy all 32 connection slots for 15 s at a time. | Medium | Being fixed in v0.2 (per-address connection caps) |
+| W2G-06 | Receiver | PIN lockout is per IP; length leaks; failures invisible to the user. | Medium | Being fixed in v0.2 (stronger PIN lockout) |
+| W2G-07 | Receiver | Anyone can prompt the user with offers; no trusted-only mode. | Low | Fixed in v0.2 (trusted devices, trusted-only mode, receive switch) |
+| W2G-08 | Discovery | Unbounded peer map and event channel; unsigned "incompatible" events. | Medium | Fixed in v0.2 (per-IP rate limits, 256-device cap) |
 | W2G-09 | Discovery | First hello for a fingerprint wins; squatting hides a device. | Low | Open |
-| W2G-10 | Discovery | Weak reflection: reply limit per address and port, any source. | Low | Open |
-| W2G-11 | Receiver | Authenticated idle keep-alive connections have no idle timeout. | Low | Open |
+| W2G-10 | Discovery | Weak reflection: reply limit per address and port, any source. | Low | Fixed in v0.2 (replies per IP, global cap, private addresses only) |
+| W2G-11 | Receiver | Authenticated idle keep-alive connections have no idle timeout. | Low | Open (check with W2G-05) |
 | W2G-12 | Bridge | Identity secret crosses FFI as a plain byte list; not wiped. | Low | Open |
-| W2G-13 | Release | Release and website workflows use tag-pinned actions near secrets. | Medium | Open |
+| W2G-13 | Release | Release and website workflows use tag-pinned actions near secrets. | Medium | Fixed in v0.2 (all workflows SHA-pinned) |
 | W2G-14 | TLS | Resumption/tickets on by default; any signature scheme accepted for the session certificate. | Info | Fixed in v0.2 |
 | W2G-15 | Parsing | Hex decoding accepted a leading `+`; bidi controls allowed in device names; pairing links could name broadcast, multicast or port 0. | Low | Fixed in v0.2 |
 
