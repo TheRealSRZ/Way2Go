@@ -40,8 +40,21 @@ pub struct Node {
     /// How this device describes itself; the settings screen can change it.
     device: Mutex<DeviceInfo>,
     runtime: Handle,
-    discovery: Discovery,
-    receiver: Receiver,
+    /// Discovery, restarted when receiving is turned on or off (see [`Node::set_receiving`]).
+    discovery: Mutex<Discovery>,
+    /// The transfer server, or `None` while receiving is off.
+    receiver: Mutex<Option<Receiver>>,
+    /// The receiver's settings, kept up to date while receiving is off so it can start again.
+    receiver_config: Mutex<ReceiverConfig>,
+    /// The TCP port receiving tries first.
+    preferred_port: u16,
+    /// Discovery settings, for restarts.
+    discovery_config: DiscoveryConfig,
+    /// Where every discovery and receiver instance sends its events, so [`Node::listen`] sees
+    /// one stream across restarts.
+    pipes: EventPipes,
+    /// Serializes [`Node::set_receiving`] calls.
+    switching: tokio::sync::Mutex<()>,
     /// Event channels, taken by the first [`Node::listen`].
     pending_events: Mutex<
         Option<(
@@ -62,6 +75,7 @@ impl std::fmt::Debug for Node {
         f.debug_struct("Node")
             .field("device", &*lock(&self.device))
             .field("port", &self.port())
+            .field("receiving", &self.is_receiving())
             .finish_non_exhaustive()
     }
 }
@@ -100,33 +114,44 @@ impl Node {
         let device = DeviceInfo::new(&config.device_name, config.device_kind.into());
         let mut receiver_config = ReceiverConfig::new(device.clone(), &config.save_dir);
         receiver_config.pin = config.pin.filter(|p| !p.is_empty());
+        if !config.receiving {
+            // The receiver normally creates the folder; check it can be used all the same.
+            std::fs::create_dir_all(&receiver_config.save_dir)
+                .context("could not create the folder for received files")?;
+        }
 
-        let bind = |port: u16| {
-            Receiver::bind(
-                identity.clone(),
-                receiver_config.clone(),
-                SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)),
-            )
+        let runtime = Handle::current();
+        let shutdown = CancellationToken::new();
+        let (pipes, discovery_events, receiver_events) = EventPipes::new();
+        let receiver = if config.receiving {
+            let (receiver, events) =
+                bind_receiver(identity.clone(), receiver_config.clone(), config.port).await?;
+            pipe(&runtime, events, pipes.receiver.clone(), shutdown.clone());
+            Some(receiver)
+        } else {
+            None
         };
-        let (receiver, receiver_events) = match bind(config.port).await {
-            Ok(bound) => bound,
-            Err(_) if config.port != 0 => bind(0).await.context("could not start receiving")?,
-            Err(e) => return Err(e).context("could not start receiving"),
-        };
-        let (discovery, discovery_events) =
-            Discovery::start(&identity, &device, receiver.local_addr().port(), discovery)
+        let service_port = receiver.as_ref().map_or(0, |r| r.local_addr().port());
+        let (discovery_instance, events) =
+            Discovery::start(&identity, &device, service_port, discovery.clone())
                 .context("could not start looking for devices")?;
+        pipe(&runtime, events, pipes.discovery.clone(), shutdown.clone());
 
         Ok(Self {
             identity,
             device: Mutex::new(device),
-            runtime: Handle::current(),
-            discovery,
-            receiver,
+            runtime,
+            discovery: Mutex::new(discovery_instance),
+            receiver: Mutex::new(receiver),
+            receiver_config: Mutex::new(receiver_config),
+            preferred_port: config.port,
+            discovery_config: discovery,
+            pipes,
+            switching: tokio::sync::Mutex::new(()),
             pending_events: Mutex::new(Some((discovery_events, receiver_events))),
             offers: Arc::default(),
             sends: Arc::default(),
-            shutdown: CancellationToken::new(),
+            shutdown,
         })
     }
 
@@ -135,9 +160,11 @@ impl Node {
         self.identity.fingerprint().to_hex()
     }
 
-    /// The TCP port the receiver listens on.
+    /// The TCP port the receiver listens on, or 0 while receiving is off.
     pub fn port(&self) -> u16 {
-        self.receiver.local_addr().port()
+        lock(&self.receiver)
+            .as_ref()
+            .map_or(0, |r| r.local_addr().port())
     }
 
     /// Applies the settings screen: the name others see, where received files go, and the
@@ -153,10 +180,10 @@ impl Node {
             *device = DeviceInfo::new(device_name, device.device_type);
             device.clone()
         };
-        self.receiver
-            .update(device.clone(), save_dir, pin.filter(|p| !p.is_empty()))
-            .with_context(|| format!("could not use {save_dir} for received files"))?;
-        self.discovery.set_device(&self.identity, &device)?;
+        let pin = pin.filter(|p| !p.is_empty());
+        self.update_receiver_config(&device, save_dir, pin)
+            .context("could not use that folder for received files")?;
+        lock(&self.discovery).set_device(&self.identity, &device)?;
         Ok(())
     }
 
@@ -190,7 +217,7 @@ impl Node {
 
     /// Devices discovery currently lists.
     pub fn nearby(&self) -> Vec<NearbyDevice> {
-        self.discovery
+        lock(&self.discovery)
             .peers()
             .iter()
             .map(NearbyDevice::from)
@@ -199,13 +226,17 @@ impl Node {
 
     /// Announces this device now instead of waiting for the next interval.
     pub fn refresh(&self) {
-        self.discovery.announce_now();
+        lock(&self.discovery).announce_now();
     }
 
     /// One `way2go://` link per local network, for the QR code.
     pub fn pairing_links(&self) -> Vec<PairingLink> {
         let fingerprint = self.identity.fingerprint();
         let port = self.port();
+        if port == 0 {
+            // Receiving is off: nobody could connect through a link.
+            return Vec::new();
+        }
         net::lan_ipv4_interfaces()
             .into_iter()
             .map(|iface| PairingLink {
@@ -244,8 +275,7 @@ impl Node {
     pub async fn lookup(&self, address: &str) -> Result<NearbyDevice> {
         let addr = parse_address(address)?;
         // A UDP hello too, so the device also appears in the discovered list.
-        self.discovery
-            .probe(SocketAddr::new(addr.ip(), DEFAULT_PORT));
+        lock(&self.discovery).probe(SocketAddr::new(addr.ip(), DEFAULT_PORT));
         let identity = self.identity.clone();
         let hits =
             self.runtime
@@ -301,7 +331,9 @@ impl Node {
         if self.respond_to_offer(session, false) {
             return true;
         }
-        self.receiver.cancel(session)
+        lock(&self.receiver)
+            .as_ref()
+            .is_some_and(|r| r.cancel(session))
     }
 
     /// Starts sending `paths` (files or folders) to `target`. `id` is the caller's name for
@@ -359,6 +391,178 @@ impl Node {
             }
             None => false,
         }
+    }
+}
+
+// Receiving on and off. Kept apart from the transfer code above: turning receiving off drops
+// the transfer server and restarts discovery with port 0, which means "looking, not
+// receiving", so other devices stop listing this one while it can still find and send to them.
+impl Node {
+    /// Whether this device is accepting connections and announcing itself.
+    pub fn is_receiving(&self) -> bool {
+        lock(&self.receiver).is_some()
+    }
+
+    /// Turns receiving on or off.
+    ///
+    /// Off: offers waiting for an answer are declined, the transfer server stops (no new
+    /// connections, no answers to scans or typed-address lookups), and discovery announces
+    /// this device as not receiving. Sending and finding other devices keep working.
+    ///
+    /// On: the transfer server starts again with the current settings, on the usual port if it
+    /// is free, and discovery announces it.
+    pub async fn set_receiving(&self, on: bool) -> Result<()> {
+        let _switching = self.switching.lock().await;
+        if on == self.is_receiving() {
+            return Ok(());
+        }
+        let bound = if on {
+            let config = lock(&self.receiver_config).clone();
+            Some(bind_receiver(self.identity.clone(), config, self.preferred_port).await?)
+        } else {
+            // Nobody can accept these any more; tell their senders now instead of letting
+            // them wait for the timeout.
+            let waiting: Vec<IncomingOffer> =
+                lock(&self.offers).drain().map(|(_, offer)| offer).collect();
+            for offer in waiting {
+                offer.decline();
+            }
+            None
+        };
+        let service_port = bound.as_ref().map_or(0, |(r, _)| r.local_addr().port());
+        let device = lock(&self.device).clone();
+        let (discovery, discovery_events) = Discovery::start(
+            &self.identity,
+            &device,
+            service_port,
+            self.discovery_config.clone(),
+        )
+        .context("could not start looking for devices")?;
+
+        // The new discovery starts with an empty list and hears everyone again within a
+        // second (they answer its first announcement). Report the old list as lost first, so
+        // a device that went away meanwhile does not stay listed forever.
+        let old = std::mem::replace(&mut *lock(&self.discovery), discovery);
+        let lost = old.peers();
+        drop(old);
+        for peer in lost {
+            let _ = self
+                .pipes
+                .discovery
+                .send(DiscoveryEvent::Lost(peer.fingerprint));
+        }
+        pipe(
+            &self.runtime,
+            discovery_events,
+            self.pipes.discovery.clone(),
+            self.shutdown.clone(),
+        );
+
+        let receiver = bound.map(|(receiver, events)| {
+            pipe(
+                &self.runtime,
+                events,
+                self.pipes.receiver.clone(),
+                self.shutdown.clone(),
+            );
+            receiver
+        });
+        // Dropping the old receiver stops its server and every connection it was serving.
+        let old = std::mem::replace(&mut *lock(&self.receiver), receiver);
+        drop(old);
+        Ok(())
+    }
+
+    /// Records new receiver settings, and applies them to the running receiver if there is
+    /// one. Fails, changing nothing, if the folder cannot be created.
+    fn update_receiver_config(
+        &self,
+        device: &DeviceInfo,
+        save_dir: &str,
+        pin: Option<String>,
+    ) -> Result<()> {
+        if let Some(receiver) = lock(&self.receiver).as_ref() {
+            receiver.update(device.clone(), save_dir, pin.clone())?;
+        } else {
+            std::fs::create_dir_all(save_dir)?;
+        }
+        let mut config = lock(&self.receiver_config);
+        config.device = device.clone();
+        config.save_dir = PathBuf::from(save_dir);
+        config.pin = pin;
+        Ok(())
+    }
+}
+
+/// The single event channels behind [`Node::listen`]; each discovery and receiver instance is
+/// piped into them by [`pipe`].
+struct EventPipes {
+    discovery: mpsc::UnboundedSender<DiscoveryEvent>,
+    receiver: mpsc::UnboundedSender<ReceiverEvent>,
+}
+
+impl EventPipes {
+    fn new() -> (
+        Self,
+        mpsc::UnboundedReceiver<DiscoveryEvent>,
+        mpsc::UnboundedReceiver<ReceiverEvent>,
+    ) {
+        let (discovery, discovery_rx) = mpsc::unbounded_channel();
+        let (receiver, receiver_rx) = mpsc::unbounded_channel();
+        (
+            Self {
+                discovery,
+                receiver,
+            },
+            discovery_rx,
+            receiver_rx,
+        )
+    }
+}
+
+/// Forwards one instance's events into the node's channel until the instance stops (its
+/// sender is dropped) or the node shuts down.
+fn pipe<T: Send + 'static>(
+    runtime: &Handle,
+    mut from: mpsc::UnboundedReceiver<T>,
+    to: mpsc::UnboundedSender<T>,
+    shutdown: CancellationToken,
+) {
+    runtime.spawn(async move {
+        loop {
+            tokio::select! {
+                () = shutdown.cancelled() => return,
+                event = from.recv() => match event {
+                    Some(event) => {
+                        if to.send(event).is_err() {
+                            return;
+                        }
+                    }
+                    None => return,
+                },
+            }
+        }
+    });
+}
+
+/// Starts the transfer server on `port`, or on any free port if that one is taken (for
+/// example by a second copy of the app, or briefly after receiving was turned off).
+async fn bind_receiver(
+    identity: Arc<Identity>,
+    config: ReceiverConfig,
+    port: u16,
+) -> Result<(Receiver, mpsc::UnboundedReceiver<ReceiverEvent>)> {
+    let bind = |port: u16| {
+        Receiver::bind(
+            identity.clone(),
+            config.clone(),
+            SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)),
+        )
+    };
+    match bind(port).await {
+        Ok(bound) => Ok(bound),
+        Err(_) if port != 0 => bind(0).await.context("could not start receiving"),
+        Err(e) => Err(e).context("could not start receiving"),
     }
 }
 
@@ -602,6 +806,7 @@ mod tests {
             save_dir: save_dir.display().to_string(),
             port: 0,
             pin: None,
+            receiving: true,
         };
         // Loopback only: no multicast, so parallel tests cannot see each other.
         let discovery = DiscoveryConfig {
@@ -957,6 +1162,123 @@ mod tests {
             Some(SendUpdate::Done)
         ));
         assert_eq!(std::fs::read(new_dir.join("a.txt")).unwrap(), b"moved");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn receiving_can_be_turned_off_and_on() {
+        let out = tempfile::tempdir().unwrap();
+        let inbox = tempfile::tempdir().unwrap();
+        std::fs::write(out.path().join("a.txt"), b"again").unwrap();
+        let (sender, _) = node("Sender", out.path()).await;
+        let (receiver, mut events) = node("Receiver", inbox.path()).await;
+        let old_port = receiver.port();
+        assert!(receiver.is_receiving());
+
+        receiver.set_receiving(false).await.unwrap();
+        assert!(!receiver.is_receiving());
+        assert_eq!(receiver.port(), 0);
+        assert!(receiver.pairing_links().is_empty());
+        // Nothing answers on the old port: no lookups, no offers.
+        assert!(
+            sender
+                .lookup(&format!("127.0.0.1:{old_port}"))
+                .await
+                .is_err()
+        );
+        let (_, mut updates) = send(
+            &sender,
+            SendTarget {
+                ip: "127.0.0.1".into(),
+                port: old_port,
+                fingerprint: Some(receiver.fingerprint()),
+            },
+            vec![out.path().join("a.txt").display().to_string()],
+        );
+        assert!(matches!(
+            finish(&mut updates).await.last(),
+            Some(SendUpdate::Failed {
+                reason: SendFailure::Unreachable,
+                ..
+            })
+        ));
+        // Settings changed while off are used once receiving is back on.
+        let chosen = inbox.path().join("Chosen");
+        receiver
+            .update_settings("Receiver", &chosen.display().to_string(), None)
+            .unwrap();
+        // Turning it off twice is harmless.
+        receiver.set_receiving(false).await.unwrap();
+
+        receiver.set_receiving(true).await.unwrap();
+        assert!(receiver.is_receiving());
+        assert_ne!(receiver.port(), 0);
+        let (_, mut updates) = send(
+            &sender,
+            target(&receiver, Some(receiver.fingerprint())),
+            vec![out.path().join("a.txt").display().to_string()],
+        );
+        // Events from the new server reach the same listener.
+        let offer = next_offer(&mut events).await;
+        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
+        assert_eq!(std::fs::read(chosen.join("a.txt")).unwrap(), b"again");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn turning_receiving_off_declines_waiting_offers() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), b"a").unwrap();
+        let (sender, _) = node("Sender", dir.path()).await;
+        let (receiver, mut events) = node("Receiver", &dir.path().join("in")).await;
+        let (_, mut updates) = send(
+            &sender,
+            target(&receiver, None),
+            vec![dir.path().join("a.txt").display().to_string()],
+        );
+        let offer = next_offer(&mut events).await;
+        receiver.set_receiving(false).await.unwrap();
+        assert!(!receiver.respond_to_offer(&session_of(&offer), true));
+        let last = finish(&mut updates).await.pop();
+        assert!(
+            matches!(last, Some(SendUpdate::Failed { .. })),
+            "the sender was not told: {last:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_node_can_start_with_receiving_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let identity = Identity::generate().unwrap();
+        let config = NodeConfig {
+            secret: identity.to_secret_bytes().unwrap().to_vec(),
+            device_name: "Quiet".into(),
+            device_kind: DeviceKind::Phone,
+            save_dir: dir.path().join("in").display().to_string(),
+            port: 0,
+            pin: None,
+            receiving: false,
+        };
+        let discovery = DiscoveryConfig {
+            port: 0,
+            interfaces: Some(vec![]),
+            ..DiscoveryConfig::default()
+        };
+        let quiet = Node::start_with(config, discovery).await.unwrap();
+        assert!(!quiet.is_receiving());
+        assert_eq!(quiet.port(), 0);
+        assert!(dir.path().join("in").is_dir());
+
+        // It can still send.
+        let (other, mut events) = node("Other", &dir.path().join("other")).await;
+        std::fs::write(dir.path().join("a.txt"), b"a").unwrap();
+        let (_, mut updates) = send(
+            &quiet,
+            target(&other, Some(other.fingerprint())),
+            vec![dir.path().join("a.txt").display().to_string()],
+        );
+        let offer = next_offer(&mut events).await;
+        assert!(other.respond_to_offer(&session_of(&offer), true));
+        assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
     }
 
     #[test]

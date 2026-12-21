@@ -51,6 +51,9 @@ pub struct NodeConfig {
     pub port: u16,
     /// If set, senders must know this PIN.
     pub pin: Option<String>,
+    /// Whether to start receiving: accept connections and announce this device. When `false`
+    /// the device can still find others and send; see `Way2GoNode::set_receiving`.
+    pub receiving: bool,
 }
 
 /// A Way2Go device on the local network.
