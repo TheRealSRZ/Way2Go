@@ -462,9 +462,14 @@ impl Worker {
         }
     }
 
-    /// Whether `ip` is on one of this device's networks, so a reply to it stays local.
+    /// Whether a reply to `ip` stays on the local network: loopback, a private or link-local
+    /// address, or an address on one of this device's own networks (some LANs use public
+    /// addresses). Private addresses are always allowed, so a hotspot interface the operating
+    /// system does not list still gets answers; the reply budget bounds anything else.
     fn on_link(&self, ip: Ipv4Addr) -> bool {
         ip.is_loopback()
+            || ip.is_private()
+            || ip.is_link_local()
             || self
                 .memberships
                 .wanted
@@ -503,8 +508,8 @@ impl Worker {
         if hello.fingerprint == self.own {
             return;
         }
-        // Answer announcements, but only from this device's own networks and within the reply
-        // budget, so forged sources cannot aim replies at hosts elsewhere.
+        // Answer announcements, but only to local addresses and within the reply budget, so
+        // forged sources cannot aim replies at hosts on the internet.
         if hello.announce && self.on_link(source) && self.limiter.allow_reply(from.ip(), now) {
             let _ = self.socket.send_to(&self.reply, from).await;
         }
