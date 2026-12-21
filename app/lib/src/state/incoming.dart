@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../rust/api/types.dart';
 import 'progress.dart';
 import 'providers.dart';
+import 'settings.dart';
+import 'trusted.dart';
 
 /// Where an incoming transfer stands.
 enum IncomingStatus {
@@ -103,6 +105,17 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
     final current = state;
     switch (event) {
       case NodeEvent_IncomingOffer():
+        final trusted = ref.read(trustedProvider.notifier);
+        if (trusted.lookup(event.fingerprint) != null) {
+          // The fingerprint is proven by now, so the name it gives is worth keeping.
+          trusted.sawName(event.fingerprint, event.senderName);
+        } else if (ref.read(settingsProvider).onlyTrusted) {
+          // Declined without asking, as the user chose.
+          ref
+              .read(backendProvider)
+              .respondToOffer(event.session, accept: false);
+          return;
+        }
         state = IncomingTransfer(
           session: event.session,
           senderName: event.senderName,

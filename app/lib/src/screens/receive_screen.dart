@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../format.dart';
 import '../state/incoming.dart';
 import '../state/providers.dart';
+import '../state/trusted.dart';
 import '../widgets/common.dart';
+import '../widgets/trust.dart';
 
 /// The incoming offer prompt, then the transfer's progress.
 class ReceiveScreen extends ConsumerWidget {
@@ -19,6 +21,7 @@ class ReceiveScreen extends ConsumerWidget {
     final notifier = ref.read(incomingProvider.notifier);
     final theme = Theme.of(context);
     final saveDir = ref.watch(saveDirProvider);
+    final trusted = ref.watch(trustedProvider)[t.fingerprint];
 
     void close() {
       notifier.dismiss();
@@ -26,7 +29,9 @@ class ReceiveScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text('From ${t.senderName}')),
+      appBar: AppBar(
+        title: Text('From ${trusted?.displayName ?? t.senderName}'),
+      ),
       body: Readable(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -44,21 +49,28 @@ class ReceiveScreen extends ConsumerWidget {
                         key: const Key('receive-status'),
                         style: theme.textTheme.titleMedium,
                       ),
-                      Text(
-                        'Fingerprint ${shortFingerprint(t.fingerprint)}',
-                        style: theme.textTheme.bodySmall,
-                      ),
+                      if (trusted != null)
+                        const TrustedBadge()
+                      else
+                        Text(
+                          'Not verified yet · Fingerprint '
+                          '${shortFingerprint(t.fingerprint)}',
+                          style: theme.textTheme.bodySmall,
+                        ),
                     ],
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            if (t.status == IncomingStatus.asking)
-              VerificationCodeCard(
+            if (t.status != IncomingStatus.cancelled)
+              VerificationPanel(
                 code: t.verificationCode,
-                otherName: t.senderName,
+                fingerprint: t.fingerprint,
+                name: t.senderName,
+                kind: t.senderKind,
               ),
+            const SizedBox(height: 8),
             if (t.status == IncomingStatus.receiving ||
                 t.status == IncomingStatus.finished)
               OverallProgress(

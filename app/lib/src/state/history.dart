@@ -141,7 +141,11 @@ Future<List<HistoryEntry>> loadHistory(JsonStore store) async {
   return [for (final item in json) ?HistoryEntry.fromJson(item)];
 }
 
-/// Past transfers, newest first. Adds an entry whenever a transfer on this device ends.
+/// The current time. Tests override it.
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// Past transfers, newest first. Adds an entry whenever a transfer on this device ends, and
+/// drops entries older than the user's [HistoryRetention].
 class HistoryNotifier extends Notifier<List<HistoryEntry>> {
   /// The most entries kept; older ones drop off.
   static const limit = 200;
@@ -151,6 +155,10 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
 
   @override
   List<HistoryEntry> build() {
+    ref.listen(settingsProvider.select((s) => s.historyRetention), (_, _) {
+      final pruned = _pruned(state);
+      if (pruned.length != state.length) _replace(pruned);
+    });
     ref.listen(outgoingProvider, (_, next) {
       if (next != null && next.isOver && next.id != _lastSend) {
         _lastSend = next.id;
@@ -171,25 +179,41 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
         );
       }
     });
-    return ref.watch(initialHistoryProvider);
+    final initial = ref.watch(initialHistoryProvider);
+    final pruned = _pruned(initial);
+    if (pruned.length != initial.length) _save(pruned);
+    return pruned;
   }
 
   /// Adds an entry, if the user keeps history.
   void add(HistoryEntry entry) {
     if (!ref.read(settingsProvider).keepHistory) return;
-    state = [entry, ...state].take(limit).toList();
-    _save();
+    _replace(_pruned([entry, ...state]));
   }
 
   /// Forgets every entry.
-  void clear() {
-    state = const [];
-    _save();
+  void clear() => _replace(const []);
+
+  /// Entries within the retention period and the size limit.
+  List<HistoryEntry> _pruned(List<HistoryEntry> entries) {
+    final keep = ref.read(settingsProvider).historyRetention.keep;
+    final cutoff = keep == null
+        ? null
+        : ref.read(clockProvider)().subtract(keep);
+    return [
+      for (final e in entries)
+        if (cutoff == null || e.time.isAfter(cutoff)) e,
+    ].take(limit).toList();
   }
 
-  void _save() {
+  void _replace(List<HistoryEntry> next) {
+    state = next;
+    _save(next);
+  }
+
+  void _save(List<HistoryEntry> entries) {
     ref.read(historyStoreProvider).write([
-      for (final e in state) e.toJson(),
+      for (final e in entries) e.toJson(),
     ]).ignore();
   }
 
@@ -216,7 +240,7 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
         return null;
     }
     return HistoryEntry(
-      time: DateTime.now(),
+      time: ref.read(clockProvider)(),
       direction: TransferDirection.sent,
       peerName: t.device.name,
       peerKind: t.device.kind,
@@ -241,7 +265,7 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
       outcome = TransferOutcome.cancelled;
     }
     return HistoryEntry(
-      time: DateTime.now(),
+      time: ref.read(clockProvider)(),
       direction: TransferDirection.received,
       peerName: t.senderName,
       peerKind: t.senderKind,

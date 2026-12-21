@@ -1,15 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Scrollable;
 import 'package:way2go/main.dart';
 import 'package:way2go/src/identity_store.dart';
 import 'package:way2go/src/json_store.dart';
 import 'package:way2go/src/rust/api/types.dart';
 import 'package:way2go/src/screens/pairing_screen.dart';
 import 'package:way2go/src/screens/settings_screen.dart';
+import 'package:way2go/src/secure_store.dart';
 import 'package:way2go/src/send_flow.dart';
 import 'package:way2go/src/state/history.dart';
 import 'package:way2go/src/state/providers.dart';
 import 'package:way2go/src/state/settings.dart';
+import 'package:way2go/src/state/trusted.dart';
 
 import 'fake_backend.dart';
 
@@ -51,8 +54,14 @@ Future<FakeBackend> pumpApp(
   JsonStore? historyStore,
   List<HistoryEntry> history = const [],
   FolderPicker? folderPicker,
+  List<TrustedDevice> trusted = const [],
+  JsonStore? trustedStore,
+  ReceivePinStore? pinStore,
+  StartupNotice? notice,
+  DateTime Function()? clock,
 }) async {
-  final backend = FakeBackend(fingerprint: myFingerprint);
+  final backend = FakeBackend(fingerprint: myFingerprint)
+    ..receiving = settings.receiving;
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -65,6 +74,15 @@ Future<FakeBackend> pumpApp(
           settingsStore ?? MemoryJsonStore(),
         ),
         initialHistoryProvider.overrideWithValue(history),
+        initialTrustedProvider.overrideWithValue(trusted),
+        trustedStoreProvider.overrideWithValue(
+          trustedStore ?? MemoryJsonStore(),
+        ),
+        pinStoreProvider.overrideWithValue(
+          pinStore ?? ReceivePinStore(MemorySecretStore()),
+        ),
+        initialNoticeProvider.overrideWithValue(notice),
+        if (clock != null) clockProvider.overrideWithValue(clock),
         historyStoreProvider.overrideWithValue(
           historyStore ?? MemoryJsonStore(),
         ),
@@ -79,6 +97,16 @@ Future<FakeBackend> pumpApp(
     ),
   );
   return backend;
+}
+
+/// Scrolls the page until `finder` is on screen, then taps it.
+Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(
+    finder,
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.tap(finder);
 }
 
 /// Lets stream events arrive, widgets rebuild and route transitions finish. Not

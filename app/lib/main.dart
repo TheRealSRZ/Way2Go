@@ -13,6 +13,8 @@ import 'src/backend.dart';
 import 'src/brand.dart';
 import 'src/identity_store.dart';
 import 'src/json_store.dart';
+import 'src/screens/identity_problem_screen.dart';
+import 'src/secure_store.dart';
 import 'src/platform.dart';
 import 'src/rust/api/device.dart' as rust;
 import 'src/rust/api/node.dart';
@@ -24,6 +26,7 @@ import 'src/state/history.dart';
 import 'src/state/incoming.dart';
 import 'src/state/providers.dart';
 import 'src/state/settings.dart';
+import 'src/state/trusted.dart';
 
 /// Discovery and transfer port, the same for UDP and TCP.
 const way2goPort = 52020;
@@ -35,18 +38,51 @@ Future<void> main() async {
       'Montserrat',
     ], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
+  await _start();
+}
+
+bool _rustReady = false;
+
+/// Opens secure storage and the saved files, starts the Rust core and shows the app.
+///
+/// With `resetIdentity`, which only the user's explicit choice on [IdentityProblemApp] sets,
+/// this device's identity is replaced first.
+Future<void> _start({bool resetIdentity = false}) async {
   try {
-    await RustLib.init();
-    final identity = await IdentityStore().loadOrCreate();
+    if (!_rustReady) {
+      await RustLib.init();
+      _rustReady = true;
+    }
     final support = await getApplicationSupportDirectory();
-    final settingsStore = FileJsonStore(
-      File('${support.path}${Platform.pathSeparator}settings.json'),
+    File file(String name) =>
+        File('${support.path}${Platform.pathSeparator}$name');
+    final secrets = PlatformSecretStore();
+    final identities = IdentityStore(
+      secrets: secrets,
+      record: FileJsonStore(file('identity.json')),
     );
-    final historyStore = FileJsonStore(
-      File('${support.path}${Platform.pathSeparator}history.json'),
-    );
-    final settings = await _loadSettings(settingsStore);
+    final StoredIdentity identity;
+    try {
+      identity = resetIdentity
+          ? await identities.reset()
+          : await identities.load();
+    } on IdentityUnavailable catch (e) {
+      runApp(
+        IdentityProblemApp(
+          problem: e.problem,
+          onRetry: _start,
+          onReset: () => _start(resetIdentity: true),
+        ),
+      );
+      return;
+    }
+    final settingsStore = FileJsonStore(file('settings.json'));
+    final historyStore = FileJsonStore(file('history.json'));
+    final trustedStore = FileJsonStore(file('trusted.json'));
+    final pins = ReceivePinStore(secrets);
+    final (settings, notice) = await _loadSettings(settingsStore, pins);
     final history = await loadHistory(historyStore);
+    final trusted = await loadTrusted(trustedStore);
     final node = await Way2GoNode.start(
       config: NodeConfig(
         secret: identity.secret,
@@ -55,6 +91,7 @@ Future<void> main() async {
         saveDir: settings.saveDir,
         port: way2goPort,
         pin: settings.pin.isEmpty ? null : settings.pin,
+        receiving: settings.receiving,
       ),
     );
     await const AndroidPlatform().acquireMulticastLock();
@@ -69,7 +106,11 @@ Future<void> main() async {
             ),
           ),
           settingsStoreProvider.overrideWithValue(settingsStore),
+          pinStoreProvider.overrideWithValue(pins),
           initialSettingsProvider.overrideWithValue(settings),
+          initialNoticeProvider.overrideWithValue(notice),
+          trustedStoreProvider.overrideWithValue(trustedStore),
+          initialTrustedProvider.overrideWithValue(trusted),
           historyStoreProvider.overrideWithValue(historyStore),
           initialHistoryProvider.overrideWithValue(history),
           cryptoSummaryProvider.overrideWithValue(rust.cryptoSuiteSummary()),
@@ -84,18 +125,21 @@ Future<void> main() async {
 
 /// Saved settings, with defaults for anything not set yet. Falls back to the default save
 /// folder if the saved one can no longer be written to (for example a removed USB drive).
-Future<AppSettings> _loadSettings(JsonStore store) async {
+Future<(AppSettings, StartupNotice?)> _loadSettings(
+  JsonStore store,
+  ReceivePinStore pins,
+) async {
   final defaultDir = await defaultSaveDir();
   final defaults = AppSettings(
     deviceName: await defaultDeviceName(),
     saveDir: defaultDir,
   );
-  final saved = AppSettings.fromJson(await store.read(), defaults);
+  final (saved, notice) = await loadSettings(store, pins, defaults);
   if (saved.saveDir != defaultDir &&
       !await isWritableDir(Directory(saved.saveDir))) {
-    return saved.copyWith(saveDir: defaultDir);
+    return (saved.copyWith(saveDir: defaultDir), notice);
   }
-  return saved;
+  return (saved, notice);
 }
 
 DeviceKind _deviceKind() {

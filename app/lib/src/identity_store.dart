@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-
+import 'json_store.dart';
 import 'rust/api/device.dart' as rust;
+import 'secure_store.dart';
 
 /// What the UI needs to know about this device's identity.
 class DeviceInfo {
@@ -27,31 +27,125 @@ class StoredIdentity {
   final String fingerprint;
 }
 
+/// Why this device's identity cannot be used.
+enum IdentityProblem {
+  /// Secure storage could not be opened or decrypted.
+  unreadable,
+
+  /// Secure storage opened, but the identity that was there before is gone, for example
+  /// after a backup was restored on another phone or PC.
+  missing,
+
+  /// The stored identity is not a valid key.
+  damaged,
+}
+
+/// Thrown by [IdentityStore.load] instead of quietly making a new identity, so other devices
+/// never see this one change without the user knowing.
+class IdentityUnavailable implements Exception {
+  const IdentityUnavailable(this.problem);
+
+  final IdentityProblem problem;
+
+  @override
+  String toString() => 'IdentityUnavailable(${problem.name})';
+}
+
 /// Loads this device's identity from secure storage, or creates one on first run.
 ///
 /// The secret keys never leave the Rust core except as an opaque blob that goes straight into
 /// Android Keystore-backed storage or Windows DPAPI, and back into the core at startup.
+///
+/// Next to it, a small public record (`identity.json`, holding only the fingerprint) notes
+/// that an identity exists. If secure storage later comes back empty or unreadable, the
+/// record tells the two cases apart: first run, or an identity that was lost. A lost identity
+/// is reported as [IdentityUnavailable]; only [reset] replaces it.
 class IdentityStore {
-  IdentityStore({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+  IdentityStore({
+    required this._secrets,
+    required this._record,
+    Future<String> Function(Uint8List secret)? fingerprintOf,
+    Future<StoredIdentity> Function()? create,
+  }) : _fingerprintOf = fingerprintOf ?? _rustFingerprint,
+       _create = create ?? _rustCreate;
 
   static const _key = 'way2go.identity.v1';
 
-  final FlutterSecureStorage _storage;
+  final SecretStore _secrets;
+  final JsonStore _record;
+  final Future<String> Function(Uint8List secret) _fingerprintOf;
+  final Future<StoredIdentity> Function() _create;
 
-  /// Returns the stored identity, creating and storing one if needed.
-  Future<StoredIdentity> loadOrCreate() async {
-    final stored = await _storage.read(key: _key);
-    if (stored != null) {
-      final secret = base64Decode(stored);
-      final fingerprint = await rust.identityFingerprint(secret: secret);
-      return StoredIdentity(secret: secret, fingerprint: fingerprint);
-    }
+  static Future<String> _rustFingerprint(Uint8List secret) =>
+      rust.identityFingerprint(secret: secret);
+
+  static Future<StoredIdentity> _rustCreate() async {
     final created = await rust.createIdentity();
-    await _storage.write(key: _key, value: base64Encode(created.secret));
     return StoredIdentity(
       secret: created.secret,
       fingerprint: created.fingerprint,
     );
   }
+
+  /// Returns the stored identity, creating one on first run. Throws [IdentityUnavailable]
+  /// if an identity existed but cannot be read now.
+  Future<StoredIdentity> load() async {
+    final String? stored;
+    try {
+      stored = await _secrets.read(_key);
+    } on Object {
+      throw const IdentityUnavailable(IdentityProblem.unreadable);
+    }
+    if (stored == null) {
+      if (await _recordedFingerprint() != null) {
+        throw const IdentityUnavailable(IdentityProblem.missing);
+      }
+      return _createAndStore();
+    }
+    final StoredIdentity identity;
+    try {
+      final secret = base64Decode(stored);
+      identity = StoredIdentity(
+        secret: secret,
+        fingerprint: await _fingerprintOf(secret),
+      );
+    } on Object {
+      throw const IdentityUnavailable(IdentityProblem.damaged);
+    }
+    if (await _recordedFingerprint() != identity.fingerprint) {
+      // Installs from before the record existed, or a record that was lost: note it now.
+      await _writeRecord(identity.fingerprint);
+    }
+    return identity;
+  }
+
+  /// Deletes the stored identity and creates a new one. Only on the user's say-so: devices
+  /// that trusted the old identity will see this one as changed.
+  Future<StoredIdentity> reset() async {
+    try {
+      await _secrets.delete(_key);
+    } on Object {
+      // The store may be unreadable as a whole; writing the new value below still replaces
+      // the entry, or fails and is reported.
+    }
+    await _record.write(null);
+    return _createAndStore();
+  }
+
+  Future<StoredIdentity> _createAndStore() async {
+    final created = await _create();
+    await _secrets.write(_key, base64Encode(created.secret));
+    await _writeRecord(created.fingerprint);
+    return created;
+  }
+
+  Future<String?> _recordedFingerprint() async {
+    final json = await _record.read();
+    if (json is! Map) return null;
+    final fingerprint = json['fingerprint'];
+    return fingerprint is String && fingerprint.isNotEmpty ? fingerprint : null;
+  }
+
+  Future<void> _writeRecord(String fingerprint) =>
+      _record.write({'v': 1, 'fingerprint': fingerprint});
 }
