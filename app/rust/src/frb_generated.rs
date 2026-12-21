@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1734091326;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 145648109;
 
 // Section: executor
 
@@ -1006,6 +1006,38 @@ fn wire__crate__api__device__init_app_impl(
         },
     )
 }
+fn wire__crate__api__network__network_diagnostics_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "network_diagnostics",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::network::network_diagnostics())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__node__parse_pairing_link_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -1200,6 +1232,20 @@ impl SseDecode for Vec<crate::api::types::NearbyDevice> {
     }
 }
 
+impl SseDecode for Vec<crate::api::network::NetworkInterfaceInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::network::NetworkInterfaceInfo>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::types::PairingLink> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1250,6 +1296,35 @@ impl SseDecode for crate::api::types::NearbyDevice {
             kind: var_kind,
             ip: var_ip,
             port: var_port,
+        };
+    }
+}
+
+impl SseDecode for crate::api::network::NetworkDiagnostics {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_interfaces =
+            <Vec<crate::api::network::NetworkInterfaceInfo>>::sse_decode(deserializer);
+        let mut var_windowsPublicNetwork = <Option<bool>>::sse_decode(deserializer);
+        return crate::api::network::NetworkDiagnostics {
+            interfaces: var_interfaces,
+            windows_public_network: var_windowsPublicNetwork,
+        };
+    }
+}
+
+impl SseDecode for crate::api::network::NetworkInterfaceInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_ip = <String>::sse_decode(deserializer);
+        let mut var_prefixLen = <u8>::sse_decode(deserializer);
+        let mut var_virtualAdapter = <bool>::sse_decode(deserializer);
+        return crate::api::network::NetworkInterfaceInfo {
+            name: var_name,
+            ip: var_ip,
+            prefix_len: var_prefixLen,
+            virtual_adapter: var_virtualAdapter,
         };
     }
 }
@@ -1378,6 +1453,17 @@ impl SseDecode for Option<String> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<String>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<bool> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<bool>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -1578,6 +1664,9 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__device__identity_fingerprint_impl(port, ptr, rust_vec_len, data_len)
         }
         20 => wire__crate__api__device__init_app_impl(port, ptr, rust_vec_len, data_len),
+        21 => {
+            wire__crate__api__network__network_diagnostics_impl(port, ptr, rust_vec_len, data_len)
+        }
         _ => unreachable!(),
     }
 }
@@ -1600,8 +1689,8 @@ fn pde_ffi_dispatcher_sync_impl(
         10 => wire__crate__api__node__Way2GoNode_refresh_impl(ptr, rust_vec_len, data_len),
         11 => wire__crate__api__node__Way2GoNode_respond_to_offer_impl(ptr, rust_vec_len, data_len),
         18 => wire__crate__api__device__crypto_suite_summary_impl(ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__node__parse_pairing_link_impl(ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__device__verification_code_for_impl(ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__node__parse_pairing_link_impl(ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__device__verification_code_for_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1684,6 +1773,50 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::NearbyDevice>
     for crate::api::types::NearbyDevice
 {
     fn into_into_dart(self) -> crate::api::types::NearbyDevice {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::network::NetworkDiagnostics {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.interfaces.into_into_dart().into_dart(),
+            self.windows_public_network.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::network::NetworkDiagnostics
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::network::NetworkDiagnostics>
+    for crate::api::network::NetworkDiagnostics
+{
+    fn into_into_dart(self) -> crate::api::network::NetworkDiagnostics {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::network::NetworkInterfaceInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.ip.into_into_dart().into_dart(),
+            self.prefix_len.into_into_dart().into_dart(),
+            self.virtual_adapter.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::network::NetworkInterfaceInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::network::NetworkInterfaceInfo>
+    for crate::api::network::NetworkInterfaceInfo
+{
+    fn into_into_dart(self) -> crate::api::network::NetworkInterfaceInfo {
         self
     }
 }
@@ -2063,6 +2196,16 @@ impl SseEncode for Vec<crate::api::types::NearbyDevice> {
     }
 }
 
+impl SseEncode for Vec<crate::api::network::NetworkInterfaceInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::network::NetworkInterfaceInfo>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::types::PairingLink> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2101,6 +2244,24 @@ impl SseEncode for crate::api::types::NearbyDevice {
         <crate::api::types::DeviceKind>::sse_encode(self.kind, serializer);
         <String>::sse_encode(self.ip, serializer);
         <u16>::sse_encode(self.port, serializer);
+    }
+}
+
+impl SseEncode for crate::api::network::NetworkDiagnostics {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::network::NetworkInterfaceInfo>>::sse_encode(self.interfaces, serializer);
+        <Option<bool>>::sse_encode(self.windows_public_network, serializer);
+    }
+}
+
+impl SseEncode for crate::api::network::NetworkInterfaceInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.ip, serializer);
+        <u8>::sse_encode(self.prefix_len, serializer);
+        <bool>::sse_encode(self.virtual_adapter, serializer);
     }
 }
 
@@ -2207,6 +2368,16 @@ impl SseEncode for Option<String> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <String>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<bool> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <bool>::sse_encode(value, serializer);
         }
     }
 }
