@@ -1,23 +1,39 @@
 package fyi.way2go.app
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /**
  * Hosts the Flutter app and answers the small platform channel in `lib/src/platform.dart`:
- * the Wi-Fi multicast lock discovery needs, the phone's name and the Downloads folder.
+ * the Wi-Fi multicast lock discovery needs, the phone's name, the Downloads folder, the
+ * background transfer service and its notifications, and media scanning of received files.
  */
 class MainActivity : FlutterActivity() {
     private var multicastLock: WifiManager.MulticastLock? = null
 
+    /** Whether the app is on screen, where the accept prompt is already showing. */
+    private var resumed = false
+
+    /** Whether Dart asked for the transfer service and has not stopped it yet. */
+    private var transferServiceWanted = false
+
+    /** Ask for the notification permission at most once per run. */
+    private var askedForNotifications = false
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        TransferNotifications.createChannels(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -31,14 +47,121 @@ class MainActivity : FlutterActivity() {
                     }
                     "deviceName" -> result.success(deviceName())
                     "publicDownloadsDir" -> result.success(publicDownloadsDir())
+                    "startTransferService" -> result.success(startTransferService(call))
+                    "updateTransferService" -> {
+                        updateTransferService(call)
+                        result.success(null)
+                    }
+                    "stopTransferService" -> {
+                        stopTransferService()
+                        result.success(null)
+                    }
+                    "showIncomingOffer" -> result.success(showIncomingOffer(call))
+                    "cancelIncomingOffer" -> {
+                        TransferNotifications.cancel(this, TransferNotifications.OFFER_ID)
+                        result.success(null)
+                    }
+                    "requestNotificationPermission" ->
+                        result.success(requestNotificationPermission())
+                    "scanMediaFile" -> result.success(scanMediaFile(call.argument<String>("path")))
                     else -> result.notImplemented()
                 }
             }
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        // The accept prompt is on screen now; the notification has done its job.
+        TransferNotifications.cancel(this, TransferNotifications.OFFER_ID)
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
         releaseMulticastLock()
+        // Leaving for good (swiped away, or back from the home screen) ends the Flutter side
+        // that drives the service, so stop it rather than leave a notification nobody updates.
+        if (!isChangingConfigurations) stopTransferService()
         super.onDestroy()
+    }
+
+    private fun startTransferService(call: MethodCall): Boolean {
+        val started = TransferService.start(
+            applicationContext,
+            call.argument<String>("title").orEmpty(),
+            call.argument<String>("text").orEmpty(),
+            call.argument<Int>("percent"),
+        )
+        transferServiceWanted = transferServiceWanted || started
+        return started
+    }
+
+    /** Updates the running service's notification. Ignored once the service has stopped. */
+    private fun updateTransferService(call: MethodCall) {
+        if (!transferServiceWanted || !TransferService.isForeground) return
+        TransferNotifications.notify(
+            applicationContext,
+            TransferNotifications.TRANSFER_ID,
+            TransferNotifications.progress(
+                applicationContext,
+                call.argument<String>("title").orEmpty(),
+                call.argument<String>("text").orEmpty(),
+                call.argument<Int>("percent"),
+            ),
+        )
+    }
+
+    private fun stopTransferService() {
+        if (!transferServiceWanted) return
+        transferServiceWanted = false
+        TransferService.stop(applicationContext)
+    }
+
+    /** Shows the incoming-offer notification, only while the app is not on screen. */
+    private fun showIncomingOffer(call: MethodCall): Boolean {
+        if (resumed) return false
+        TransferNotifications.notify(
+            applicationContext,
+            TransferNotifications.OFFER_ID,
+            TransferNotifications.offer(
+                applicationContext,
+                call.argument<String>("title").orEmpty(),
+                call.argument<String>("text").orEmpty(),
+            ),
+        )
+        return true
+    }
+
+    /**
+     * Android 13+ asks the user before an app may post notifications. Called when the first
+     * transfer starts, where the reason is obvious. Returns whether notifications are allowed
+     * now; the answer to the prompt arrives later and needs no handling here.
+     */
+    private fun requestNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return true
+        if (!askedForNotifications) {
+            askedForNotifications = true
+            requestPermissions(arrayOf(permission), NOTIFICATION_PERMISSION_REQUEST)
+        }
+        return false
+    }
+
+    /**
+     * Asks Android to index a finished file so galleries and file managers list it straight
+     * away. Only absolute paths to existing regular files, with no `..`, are accepted.
+     */
+    private fun scanMediaFile(path: String?): Boolean {
+        if (path.isNullOrEmpty() || path.length > MAX_PATH_CHARS) return false
+        val file = File(path)
+        if (!file.isAbsolute || path.split('/').any { it == ".." } || !file.isFile) return false
+        MediaScannerConnection.scanFile(applicationContext, arrayOf(file.absolutePath), null, null)
+        return true
     }
 
     /** Android drops incoming multicast packets unless an app holds this lock. */
@@ -87,5 +210,7 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val CHANNEL = "fyi.way2go.app/platform"
+        const val NOTIFICATION_PERMISSION_REQUEST = 0x5732
+        const val MAX_PATH_CHARS = 4096
     }
 }

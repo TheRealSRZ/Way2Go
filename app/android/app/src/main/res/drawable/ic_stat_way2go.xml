@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon for Way2Go's notifications: the one-colour W mark from
+     ic_launcher_monochrome.xml, scaled to fill a 24dp icon. Android tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="324"
+    android:viewportHeight="324">
+    <group
+        android:scaleX="0.9"
+        android:scaleY="0.9"
+        android:translateX="-10.8"
+        android:translateY="-9">
+        <path
+            android:pathData="M75,112.5L133.5,273L192,160.5L250.5,273L309,112.5"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="43.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M48,112.5a27,27 0,1 0,54 0a27,27 0,1 0,-54 0z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M282,112.5a27,27 0,1 0,54 0a27,27 0,1 0,-54 0z" />
+    </group>
+</vector>
