@@ -66,7 +66,7 @@ abstract class Way2GoNode implements RustOpaqueInterface {
   /// an answer and tells other devices this one is not receiving; finding devices and
   /// sending still work. Cancel a running incoming transfer first, or its partial files
   /// stay behind.
-  Future<void> setReceiving({required bool on_});
+  Future<void> setReceiving({required bool enabled});
 
   /// Starts discovery and the receiver.
   static Future<Way2GoNode> start({required NodeConfig config}) =>

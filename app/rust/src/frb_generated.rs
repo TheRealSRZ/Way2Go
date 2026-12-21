@@ -744,7 +744,7 @@ fn wire__crate__api__node__Way2GoNode_set_receiving_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Way2GoNode>,
             >>::sse_decode(&mut deserializer);
-            let api_on = <bool>::sse_decode(&mut deserializer);
+            let api_enabled = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -766,9 +766,11 @@ fn wire__crate__api__node__Way2GoNode_set_receiving_impl(
                             }
                         }
                         let api_that_guard = api_that_guard.unwrap();
-                        let output_ok =
-                            crate::api::node::Way2GoNode::set_receiving(&*api_that_guard, api_on)
-                                .await?;
+                        let output_ok = crate::api::node::Way2GoNode::set_receiving(
+                            &*api_that_guard,
+                            api_enabled,
+                        )
+                        .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,

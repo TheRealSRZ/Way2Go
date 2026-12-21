@@ -134,7 +134,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiNodeWay2GoNodeSetReceiving({
     required Way2GoNode that,
-    required bool on_,
+    required bool enabled,
   });
 
   Future<Way2GoNode> crateApiNodeWay2GoNodeStart({required NodeConfig config});
@@ -607,7 +607,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<void> crateApiNodeWay2GoNodeSetReceiving({
     required Way2GoNode that,
-    required bool on_,
+    required bool enabled,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -617,7 +617,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          sse_encode_bool(on_, serializer);
+          sse_encode_bool(enabled, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -630,7 +630,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiNodeWay2GoNodeSetReceivingConstMeta,
-        argValues: [that, on_],
+        argValues: [that, enabled],
         apiImpl: this,
       ),
     );
@@ -639,7 +639,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiNodeWay2GoNodeSetReceivingConstMeta =>
       const TaskConstMeta(
         debugName: "Way2GoNode_set_receiving",
-        argNames: ["that", "on_"],
+        argNames: ["that", "enabled"],
       );
 
   @override
@@ -2186,8 +2186,8 @@ class Way2GoNodeImpl extends RustOpaque implements Way2GoNode {
   /// an answer and tells other devices this one is not receiving; finding devices and
   /// sending still work. Cancel a running incoming transfer first, or its partial files
   /// stay behind.
-  Future<void> setReceiving({required bool on_}) => RustLib.instance.api
-      .crateApiNodeWay2GoNodeSetReceiving(that: this, on_: on_);
+  Future<void> setReceiving({required bool enabled}) => RustLib.instance.api
+      .crateApiNodeWay2GoNodeSetReceiving(that: this, enabled: enabled);
 
   /// Applies new settings: the name others see, the folder received files go in, and the
   /// PIN senders must know (empty for none). Takes effect for the next transfer.
