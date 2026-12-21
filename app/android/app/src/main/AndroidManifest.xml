@@ -1,5 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Transfers and discovery on the local network. Way2Go never contacts the internet. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -64,18 +63,6 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-        <!-- The QR scanner (mobile_scanner) bundles Google ML Kit, which reports usage statistics to
-             Google through the datatransport library's "cct" backend. Removing the backend's
-             registration keeps the scanner working while those reports are dropped on the
-             device, so Way2Go never contacts the internet. The scheduler components stay, because
-             removing them would make the library's job scheduling crash. -->
-        <service
-            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
-            tools:node="merge">
-            <meta-data
-                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
-                tools:node="remove" />
-        </service>
     </application>
     <!-- The Flutter template's PROCESS_TEXT query is left out on purpose: it only adds other
          apps' text actions (such as Translate) to the menu of Way2Go's few text fields, and

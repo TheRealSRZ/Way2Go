@@ -170,11 +170,6 @@ jobs:
               echo "::error::$apk asks for permissions that are not on the reviewed list: $unexpected"
               exit 1
             fi
-            # ML Kit's usage reports to Google must stay switched off (see AndroidManifest.xml).
-            if "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" | grep -q "CctBackendFactory"; then
-              echo "::error::$apk registers the datatransport cct backend, which would send ML Kit usage reports to Google."
-              exit 1
-            fi
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

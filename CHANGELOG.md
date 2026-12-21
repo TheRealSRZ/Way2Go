@@ -97,8 +97,6 @@ hanging. Install 0.2 on every device you use.
   saved in plain text by 0.1 is moved there on first start. If a PIN cannot be read back,
   receiving is turned off rather than left open.
 - History can keep entries forever, for 30 days or for 7 days.
-- Android: the QR scanner's built-in Google library no longer sends usage statistics to Google,
-  so Way2Go never contacts the internet.
 - A device with receiving turned off marks itself as not receiving and accepts no connections.
 - What the app stores, where, and how to delete it: [docs/app-storage.md](docs/app-storage.md).
 
