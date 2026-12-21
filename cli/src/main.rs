@@ -280,7 +280,7 @@ async fn receive(
 }
 
 async fn discover(
-    identity: &Identity,
+    identity: &Arc<Identity>,
     device: &DeviceInfo,
     port: u16,
     wait: Duration,

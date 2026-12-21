@@ -8,6 +8,14 @@
 //! Hellos are hints only. They are signed with the device's Ed25519 key to stop casual spoofing,
 //! but nothing is trusted until the post-quantum secure channel ([`crate::channel`]) has proven
 //! the full hybrid identity behind the fingerprint.
+//!
+//! A hello carries only the Ed25519 half of the identity, so its signature cannot show that the
+//! fingerprint belongs to the signer: anyone can sign a hello that claims someone else's
+//! fingerprint. When two hellos claim one fingerprint with different keys, discovery settles it
+//! with a secure connection to each claimant (the same check a scan does). The key the real
+//! device proves is remembered, and hellos for that fingerprint signed by any other key are
+//! dropped from then on, so a forger can neither hide a real device by announcing first nor
+//! push it out later.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
@@ -18,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use socket2::{Domain, Protocol, SockRef, Socket, Type};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 
 use crate::channel::SUITE;
 use crate::device::{DeviceInfo, DeviceType, MAX_NAME_CHARS, clean_name};
@@ -57,6 +65,12 @@ const REPLY_BURST: f64 = 32.0;
 const REPLY_RATE: f64 = 16.0;
 /// Minimum gap between two "incompatible device" events for the same IP address.
 const INCOMPATIBLE_GAP: Duration = Duration::from_secs(60);
+/// Shortest gap between two secure checks of the same fingerprint's claimants.
+const VERIFY_GAP: Duration = Duration::from_secs(10);
+/// Most secure checks in flight at once.
+const MAX_VERIFYING: usize = 4;
+/// Time one secure check may take, connection and handshake included.
+const VERIFY_TIMEOUT: Duration = Duration::from_secs(5);
 /// Most IP addresses the rate limiter remembers at once.
 const MAX_SOURCES: usize = 1024;
 /// An address silent for this long is forgotten when the limiter's table is full.
@@ -265,7 +279,7 @@ impl Discovery {
     /// transfer server, which hellos advertise; 0 means this device is only looking for others
     /// and will not be listed by them. Must be called inside a Tokio runtime.
     pub fn start(
-        identity: &Identity,
+        identity: &Arc<Identity>,
         device: &DeviceInfo,
         service_port: u16,
         config: DiscoveryConfig,
@@ -288,6 +302,7 @@ impl Discovery {
             peers: peers.clone(),
             limiter: Limiter::new(Instant::now()),
             events,
+            verifier: Verifier::new(identity.clone()),
         };
         let task = tokio::spawn(worker.run(command_rx));
         Ok((
@@ -368,6 +383,7 @@ struct Worker {
     peers: Arc<Mutex<HashMap<Fingerprint, Peer>>>,
     limiter: Limiter,
     events: mpsc::UnboundedSender<DiscoveryEvent>,
+    verifier: Verifier,
 }
 
 impl Worker {
@@ -405,6 +421,11 @@ impl Worker {
                     }
                     None => return,
                 },
+                Some(proof) = self.verifier.checks.join_next(), if !self.verifier.checks.is_empty() => {
+                    if let Ok(Some(proof)) = proof {
+                        self.apply_proof(proof);
+                    }
+                }
                 received = self.socket.recv_from(&mut buf) => {
                     // Errors here are per datagram (for example an ICMP "port unreachable"
                     // reported by Windows, or a datagram too big for the buffer); keep listening.
@@ -525,13 +546,30 @@ impl Worker {
             addr: SocketAddr::new(from.ip(), hello.port),
             last_seen: now,
         };
+        // A key other than the one this fingerprint's device proved: forged.
+        if self
+            .verifier
+            .proven
+            .get(&peer.fingerprint)
+            .is_some_and(|key| *key != peer.ed25519)
+        {
+            return;
+        }
         let changed = {
             let mut peers = self.peers.lock().unwrap_or_else(PoisonError::into_inner);
             let full = peers.len() >= MAX_PEERS;
             match peers.get_mut(&peer.fingerprint) {
-                // Someone else claiming a fingerprint we already hear from with another key:
-                // ignore it until the real device times out.
-                Some(old) if old.ed25519 != peer.ed25519 => return,
+                // Two keys claim one fingerprint, and at most one of them can be the device's.
+                // Neither wins on timing: both are checked over a secure channel, and the list
+                // follows whichever proves the fingerprint.
+                Some(old) if old.ed25519 != peer.ed25519 => {
+                    let listed = old.clone();
+                    drop(peers);
+                    if self.on_link(source) {
+                        self.verifier.check(listed, peer, now);
+                    }
+                    return;
+                }
                 Some(old) => {
                     let changed = old.name != peer.name
                         || old.device_type != peer.device_type
@@ -552,8 +590,36 @@ impl Worker {
         }
     }
 
+    /// Applies the outcome of a secure check: the list shows the claimant whose key the device
+    /// proved, and nobody if no listed or checked claimant has it.
+    fn apply_proof(&mut self, proof: Proof) {
+        let fingerprint = proof.candidate.fingerprint;
+        self.verifier.remember(fingerprint, proof.ed25519);
+        let event = {
+            let mut peers = self.peers.lock().unwrap_or_else(PoisonError::into_inner);
+            match peers.get(&fingerprint) {
+                Some(listed) if listed.ed25519 == proof.ed25519 => None,
+                _ if proof.candidate.ed25519 == proof.ed25519 => {
+                    let mut real = proof.candidate;
+                    real.last_seen = Instant::now();
+                    peers.insert(fingerprint, real.clone());
+                    Some(DiscoveryEvent::Found(real))
+                }
+                Some(_) => {
+                    peers.remove(&fingerprint);
+                    Some(DiscoveryEvent::Lost(fingerprint))
+                }
+                None => None,
+            }
+        };
+        if let Some(event) = event {
+            let _ = self.events.send(event);
+        }
+    }
+
     fn prune(&mut self) {
         let now = Instant::now();
+        self.verifier.prune(now);
         let timeout = self.config.peer_timeout;
         let lost: Vec<Fingerprint> = {
             let mut peers = self.peers.lock().unwrap_or_else(PoisonError::into_inner);
@@ -571,6 +637,93 @@ impl Worker {
             let _ = self.events.send(DiscoveryEvent::Lost(fp));
         }
         self.limiter.prune(now);
+    }
+}
+
+/// What a secure check proved: the Ed25519 key of the device that owns a fingerprint.
+struct Proof {
+    /// The claimant that was checked, as its hello described it.
+    candidate: Peer,
+    /// The Ed25519 half of the identity the device at the candidate's address proved.
+    ed25519: [u8; 32],
+}
+
+/// Settles fingerprints claimed with two different keys, with bounded work: at most
+/// [`MAX_VERIFYING`] checks in flight, one round per fingerprint per [`VERIFY_GAP`], and at most
+/// [`MAX_PEERS`] remembered results.
+struct Verifier {
+    identity: Arc<Identity>,
+    /// Running checks. Dropped (and so aborted) with the worker.
+    checks: JoinSet<Option<Proof>>,
+    /// Ed25519 keys proven over a secure channel, by fingerprint.
+    proven: HashMap<Fingerprint, [u8; 32]>,
+    /// When each fingerprint's claimants were last checked.
+    last_check: HashMap<Fingerprint, Instant>,
+}
+
+impl Verifier {
+    fn new(identity: Arc<Identity>) -> Self {
+        Self {
+            identity,
+            checks: JoinSet::new(),
+            proven: HashMap::new(),
+            last_check: HashMap::new(),
+        }
+    }
+
+    /// Starts a secure check of both claimants of a fingerprint, unless one ran recently or too
+    /// many are running.
+    fn check(&mut self, listed: Peer, newcomer: Peer, now: Instant) {
+        let fingerprint = listed.fingerprint;
+        if self
+            .last_check
+            .get(&fingerprint)
+            .is_some_and(|at| now.duration_since(*at) < VERIFY_GAP)
+        {
+            return;
+        }
+        if self.checks.len() + 2 > MAX_VERIFYING || self.last_check.len() >= MAX_PEERS {
+            return;
+        }
+        self.last_check.insert(fingerprint, now);
+        for candidate in [listed, newcomer] {
+            let identity = self.identity.clone();
+            self.checks.spawn(async move {
+                let proven = tokio::time::timeout(VERIFY_TIMEOUT, async {
+                    let conn = crate::transfer::connect(
+                        &identity,
+                        candidate.addr,
+                        Some(candidate.fingerprint),
+                    )
+                    .await
+                    .ok()?;
+                    <[u8; 32]>::try_from(conn.peer().peer.ed25519.as_slice()).ok()
+                })
+                .await
+                .ok()??;
+                Some(Proof {
+                    candidate,
+                    ed25519: proven,
+                })
+            });
+        }
+    }
+
+    /// Records a fingerprint's proven key, keeping the table bounded.
+    fn remember(&mut self, fingerprint: Fingerprint, ed25519: [u8; 32]) {
+        if self.proven.len() >= MAX_PEERS && !self.proven.contains_key(&fingerprint) {
+            // Arbitrary eviction is fine: a forgotten key is proven again on the next conflict.
+            if let Some(old) = self.proven.keys().next().copied() {
+                self.proven.remove(&old);
+            }
+        }
+        self.proven.insert(fingerprint, ed25519);
+    }
+
+    /// Forgets check times old enough not to matter.
+    fn prune(&mut self, now: Instant) {
+        self.last_check
+            .retain(|_, at| now.duration_since(*at) < VERIFY_GAP);
     }
 }
 

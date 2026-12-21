@@ -1,6 +1,7 @@
 //! Discovery between two instances on one machine, over 127.0.0.1.
 
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -23,7 +24,7 @@ fn start(
     service_port: u16,
     config: DiscoveryConfig,
 ) -> (Discovery, UnboundedReceiver<DiscoveryEvent>, Fingerprint) {
-    let id = Identity::generate().unwrap();
+    let id = Arc::new(Identity::generate().unwrap());
     let fp = id.fingerprint();
     let (discovery, events) = Discovery::start(
         &id,
@@ -141,7 +142,7 @@ async fn renaming_reaches_peers() {
         interfaces: Some(vec![]),
         ..DiscoveryConfig::default()
     };
-    let id = Identity::generate().unwrap();
+    let id = Arc::new(Identity::generate().unwrap());
     let a_fp = id.fingerprint();
     let (a, _a_events) = Discovery::start(
         &id,
@@ -286,4 +287,149 @@ async fn incompatible_devices_are_reported_once_not_per_packet() {
         }
     }
     assert_eq!(incompatible, 1);
+}
+
+/// A device whose transfer server proves its identity, and whose discovery can be pointed at an
+/// observer.
+struct RealDevice {
+    _receiver: way2go_core::Receiver,
+    discovery: Discovery,
+    fingerprint: Fingerprint,
+    port: u16,
+    _dir: tempfile::TempDir,
+}
+
+async fn real_device() -> RealDevice {
+    let id = Arc::new(Identity::generate().unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let device = DeviceInfo::new("Real", DeviceType::Desktop);
+    let (receiver, _events) = way2go_core::Receiver::bind(
+        id.clone(),
+        way2go_core::ReceiverConfig::new(device.clone(), dir.path()),
+        SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+    )
+    .await
+    .unwrap();
+    let port = receiver.local_addr().port();
+    let (discovery, _found) = Discovery::start(
+        &id,
+        &device,
+        port,
+        DiscoveryConfig {
+            port: 0,
+            interfaces: Some(vec![]),
+            ..DiscoveryConfig::default()
+        },
+    )
+    .unwrap();
+    RealDevice {
+        _receiver: receiver,
+        discovery,
+        fingerprint: id.fingerprint(),
+        port,
+        _dir: dir,
+    }
+}
+
+/// A hello claiming `fingerprint`, validly signed by a key that is not that device's, and
+/// pointing at `port`.
+fn forged_hello(fingerprint: Fingerprint, port: u16) -> Vec<u8> {
+    let forger = Identity::generate().unwrap();
+    let mut hello = Hello::new(
+        &forger,
+        &DeviceInfo::new("Real", DeviceType::Desktop),
+        port,
+        false,
+    );
+    hello.fingerprint = fingerprint;
+    let datagram = hello.encode(&forger).unwrap();
+    // The signature is valid: it is only the fingerprint that is not the signer's.
+    assert_eq!(Hello::decode(&datagram).unwrap().fingerprint, fingerprint);
+    datagram
+}
+
+/// Waits until `fp` is listed at `port`.
+async fn wait_listed_at(
+    events: &mut UnboundedReceiver<DiscoveryEvent>,
+    fp: Fingerprint,
+    port: u16,
+) {
+    timeout(Duration::from_secs(15), async {
+        loop {
+            if let Some(DiscoveryEvent::Found(peer)) = events.recv().await
+                && peer.fingerprint == fp
+                && peer.addr.port() == port
+            {
+                return;
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{fp:?} was never listed at port {port}"));
+}
+
+fn observer() -> (Discovery, UnboundedReceiver<DiscoveryEvent>, UdpSocket) {
+    let (o, events, _) = start(
+        "Observer",
+        0,
+        DiscoveryConfig {
+            port: 0,
+            interfaces: Some(vec![]),
+            ..DiscoveryConfig::default()
+        },
+    );
+    let forger = UdpSocket::bind("127.0.0.1:0").unwrap();
+    forger
+        .connect(SocketAddr::from((Ipv4Addr::LOCALHOST, o.local_port())))
+        .unwrap();
+    (o, events, forger)
+}
+
+#[tokio::test]
+async fn a_forger_announcing_first_cannot_hide_the_real_device() {
+    let real = real_device().await;
+    let (o, mut events, attacker) = observer();
+    let forged = forged_hello(real.fingerprint, 9);
+
+    attacker.send(&forged).unwrap();
+    wait_listed_at(&mut events, real.fingerprint, 9).await;
+
+    // The real device's hello conflicts; a secure check settles it in the real device's favour.
+    real.discovery
+        .probe(SocketAddr::from((Ipv4Addr::LOCALHOST, o.local_port())));
+    wait_listed_at(&mut events, real.fingerprint, real.port).await;
+
+    // From now on the forger's hellos are dropped without another check.
+    for _ in 0..3 {
+        attacker.send(&forged).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let listed = o.peers();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].addr.port(), real.port);
+}
+
+#[tokio::test]
+async fn a_forger_cannot_take_over_a_listed_device() {
+    let real = real_device().await;
+    let (o, mut events, attacker) = observer();
+    real.discovery
+        .probe(SocketAddr::from((Ipv4Addr::LOCALHOST, o.local_port())));
+    wait_listed_at(&mut events, real.fingerprint, real.port).await;
+
+    let forged = forged_hello(real.fingerprint, 9);
+    for _ in 0..10 {
+        attacker.send(&forged).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let listed = o.peers();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].addr.port(), real.port);
+    while let Ok(event) = events.try_recv() {
+        assert!(
+            !matches!(&event, DiscoveryEvent::Found(p) if p.addr.port() == 9),
+            "the forger was listed: {event:?}"
+        );
+        assert!(!matches!(event, DiscoveryEvent::Lost(_)), "{event:?}");
+    }
 }
