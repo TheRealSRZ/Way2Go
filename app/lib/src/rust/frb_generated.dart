@@ -72,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 145648109;
+  int get rustContentHash => -1246847454;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -158,11 +158,6 @@ abstract class RustLibApi extends BaseApi {
   Future<NetworkDiagnostics> crateApiNetworkNetworkDiagnostics();
 
   SendTarget crateApiNodeParsePairingLink({required String link});
-
-  String crateApiDeviceVerificationCodeFor({
-    required String mine,
-    required String theirs,
-  });
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_Way2GoNode;
@@ -874,36 +869,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiNodeParsePairingLinkConstMeta =>
       const TaskConstMeta(debugName: "parse_pairing_link", argNames: ["link"]);
-
-  @override
-  String crateApiDeviceVerificationCodeFor({
-    required String mine,
-    required String theirs,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(mine, serializer);
-          sse_encode_String(theirs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiDeviceVerificationCodeForConstMeta,
-        argValues: [mine, theirs],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDeviceVerificationCodeForConstMeta =>
-      const TaskConstMeta(
-        debugName: "verification_code_for",
-        argNames: ["mine", "theirs"],
-      );
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_Way2GoNode => wire
@@ -2352,8 +2317,8 @@ class Way2GoNodeImpl extends RustOpaque implements Way2GoNode {
         accept: accept,
       );
 
-  /// Probes this device's /24 networks for Way2Go devices, for networks that drop
-  /// multicast. Takes a few seconds.
+  /// Probes the addresses of this device's local networks for Way2Go devices, for networks
+  /// that drop multicast. Small hotspot networks take a moment, a /24 up to about 12 seconds.
   Future<List<NearbyDevice>> scan() =>
       RustLib.instance.api.crateApiNodeWay2GoNodeScan(that: this);
 

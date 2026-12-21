@@ -48,8 +48,8 @@ abstract class Way2GoNode implements RustOpaqueInterface {
   /// Accepts or declines an incoming offer. Returns `false` if it is no longer waiting.
   bool respondToOffer({required String session, required bool accept});
 
-  /// Probes this device's /24 networks for Way2Go devices, for networks that drop
-  /// multicast. Takes a few seconds.
+  /// Probes the addresses of this device's local networks for Way2Go devices, for networks
+  /// that drop multicast. Small hotspot networks take a moment, a /24 up to about 12 seconds.
   Future<List<NearbyDevice>> scan();
 
   /// Sends files or folders. `id` is the app's own number for this send, for
