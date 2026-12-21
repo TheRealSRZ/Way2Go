@@ -6,7 +6,7 @@ members = ["core", "cli", "app/rust"]
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/TheRealSRZ/Way2Go"
-rust-version = "1.85"
+rust-version = "1.88"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

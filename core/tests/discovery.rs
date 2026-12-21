@@ -39,10 +39,10 @@ fn start(
 async fn wait_for(events: &mut UnboundedReceiver<DiscoveryEvent>, fp: Fingerprint) -> SocketAddr {
     timeout(Duration::from_secs(10), async {
         loop {
-            if let Some(DiscoveryEvent::Found(peer)) = events.recv().await {
-                if peer.fingerprint == fp {
-                    return peer.addr;
-                }
+            if let Some(DiscoveryEvent::Found(peer)) = events.recv().await
+                && peer.fingerprint == fp
+            {
+                return peer.addr;
             }
         }
     })

@@ -1,7 +1,7 @@
 //! Serde helpers that write byte strings as lower-case hex in JSON.
 
 pub(crate) fn decode(s: &str) -> Result<Vec<u8>, String> {
-    if s.len() % 2 != 0 || !s.is_ascii() {
+    if !s.len().is_multiple_of(2) || !s.is_ascii() {
         return Err("expected an even number of hex digits".into());
     }
     (0..s.len())
