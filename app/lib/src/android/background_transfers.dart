@@ -114,7 +114,9 @@ class OfferNotice {
 
 /// The notification for whatever is running, or null when no transfer is active (so the
 /// service should stop). An offer still waiting for an answer is not active: the service
-/// starts once the user accepts it, with the app on screen.
+/// starts once the user accepts it, with the app on screen. A transfer waiting for a dropped
+/// connection to come back is active: it keeps its status (receiving or sending), so the
+/// service keeps running and the transfer can resume while the app is in the background.
 TransferNotice? describeTransfers(
   IncomingTransfer? incoming,
   OutgoingTransfer? outgoing,
@@ -137,8 +139,11 @@ TransferNotice? describeTransfers(
   }
   if (receiving != null) {
     final percent = _percent(receiving.receivedBytes, receiving.totalSize);
+    final name = noticeName(receiving.senderName);
     return TransferNotice(
-      title: 'Receiving from ${noticeName(receiving.senderName)}',
+      title: receiving.waitingForSender
+          ? 'Waiting for $name to reconnect'
+          : 'Receiving from $name',
       text: '${fileCount(receiving.files.length)} · $percent%',
       percent: percent,
     );
@@ -152,7 +157,9 @@ TransferNotice? describeTransfers(
       case SendStatus.sending:
         final percent = _percent(sending.sentBytes, sending.totalSize);
         return TransferNotice(
-          title: 'Sending to $name',
+          title: sending.isReconnecting
+              ? 'Reconnecting to $name'
+              : 'Sending to $name',
           text: '$files · $percent%',
           percent: percent,
         );

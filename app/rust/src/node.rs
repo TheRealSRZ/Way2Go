@@ -202,9 +202,7 @@ impl Node {
                     },
                     event = incoming.recv() => match event {
                         Some(event) => {
-                            if let Some(event) = receiver_event(event, &offers) {
-                                emit(event);
-                            }
+                            emit(receiver_event(event, &offers));
                         }
                         None => return,
                     },
@@ -588,26 +586,7 @@ async fn run_send(
         let emit = emit.clone();
         tokio::spawn(async move {
             while let Some(event) = rx.recv().await {
-                emit(match event {
-                    // Resuming happens on its own; progress picks up again once it does. (The
-                    // app shows no separate state for it yet.)
-                    SendEvent::Reconnecting { .. } => continue,
-                    SendEvent::Connected(peer) => SendUpdate::Connected {
-                        fingerprint: peer.peer_fingerprint.to_hex(),
-                        verification_code: peer.verification_code,
-                    },
-                    SendEvent::Accepted { .. } => SendUpdate::Accepted,
-                    SendEvent::Progress {
-                        file_id,
-                        sent,
-                        size,
-                    } => SendUpdate::Progress {
-                        file_id,
-                        sent,
-                        size,
-                    },
-                    SendEvent::FileSent { file_id } => SendUpdate::FileSent { file_id },
-                });
+                emit(send_update(event));
             }
         })
     };
@@ -618,6 +597,30 @@ async fn run_send(
         Ok(_) => SendUpdate::Done,
         Err(CoreError::Cancelled) => SendUpdate::Cancelled,
         Err(e) => failure(&e),
+    }
+}
+
+/// Converts a core send event for the app.
+fn send_update(event: SendEvent) -> SendUpdate {
+    match event {
+        SendEvent::Reconnecting { file_id, attempt } => {
+            SendUpdate::Reconnecting { file_id, attempt }
+        }
+        SendEvent::Connected(peer) => SendUpdate::Connected {
+            fingerprint: peer.peer_fingerprint.to_hex(),
+            verification_code: peer.verification_code,
+        },
+        SendEvent::Accepted { .. } => SendUpdate::Accepted,
+        SendEvent::Progress {
+            file_id,
+            sent,
+            size,
+        } => SendUpdate::Progress {
+            file_id,
+            sent,
+            size,
+        },
+        SendEvent::FileSent { file_id } => SendUpdate::FileSent { file_id },
     }
 }
 
@@ -699,8 +702,8 @@ fn discovery_event(event: DiscoveryEvent) -> NodeEvent {
 fn receiver_event(
     event: ReceiverEvent,
     offers: &Mutex<HashMap<String, IncomingOffer>>,
-) -> Option<NodeEvent> {
-    Some(match event {
+) -> NodeEvent {
+    match event {
         ReceiverEvent::Offer(offer) => {
             let converted = NodeEvent::IncomingOffer {
                 session: offer.session.clone(),
@@ -752,9 +755,13 @@ fn receiver_event(
             lock(offers).remove(&session);
             NodeEvent::IncomingCancelled { session, by_peer }
         }
-        // The transfer waits for the sender to resume; progress continues if it does.
-        ReceiverEvent::Interrupted { .. } => return None,
-    })
+        ReceiverEvent::Interrupted { session, file_id } => {
+            NodeEvent::IncomingInterrupted { session, file_id }
+        }
+        ReceiverEvent::Resumed { session, file_id } => {
+            NodeEvent::IncomingResumed { session, file_id }
+        }
+    }
 }
 
 /// Parses `192.168.1.20`, `192.168.1.20:52020` or a `way2go://` link.
@@ -1297,6 +1304,47 @@ mod tests {
         assert_eq!(
             reason(CoreError::Io(std::io::ErrorKind::NotFound.into())),
             SendFailure::FileError
+        );
+    }
+
+    #[test]
+    fn resume_states_reach_the_app() {
+        assert_eq!(
+            send_update(SendEvent::Reconnecting {
+                file_id: "2".into(),
+                attempt: 3,
+            }),
+            SendUpdate::Reconnecting {
+                file_id: "2".into(),
+                attempt: 3,
+            }
+        );
+        let offers = Mutex::default();
+        assert_eq!(
+            receiver_event(
+                ReceiverEvent::Interrupted {
+                    session: "s".into(),
+                    file_id: "1".into(),
+                },
+                &offers,
+            ),
+            NodeEvent::IncomingInterrupted {
+                session: "s".into(),
+                file_id: "1".into(),
+            }
+        );
+        assert_eq!(
+            receiver_event(
+                ReceiverEvent::Resumed {
+                    session: "s".into(),
+                    file_id: "1".into(),
+                },
+                &offers,
+            ),
+            NodeEvent::IncomingResumed {
+                session: "s".into(),
+                file_id: "1".into(),
+            }
         );
     }
 

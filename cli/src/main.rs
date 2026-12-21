@@ -258,6 +258,10 @@ async fn receive(
                     "Connection lost during file {file_id}; waiting for the sender to resume."
                 );
             }
+            ReceiverEvent::Resumed { file_id, .. } => {
+                progress.clear_line();
+                println!("The sender is back; resuming file {file_id}.");
+            }
             ReceiverEvent::FileFailed { file_id, error, .. } => {
                 progress.clear_line();
                 println!("File {file_id} failed: {error}");

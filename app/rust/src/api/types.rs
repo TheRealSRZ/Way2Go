@@ -166,6 +166,21 @@ pub enum NodeEvent {
         /// Where it was saved.
         path: String,
     },
+    /// The sender's connection dropped during a file. Its data so far is kept while the
+    /// sender reconnects; the transfer is still running.
+    IncomingInterrupted {
+        /// Session id.
+        session: String,
+        /// File id.
+        file_id: String,
+    },
+    /// The sender reconnected and is continuing an interrupted file.
+    IncomingResumed {
+        /// Session id.
+        session: String,
+        /// File id.
+        file_id: String,
+    },
     /// A file failed and its partial data was deleted.
     FileFailed {
         /// Session id.
@@ -257,6 +272,14 @@ pub enum SendUpdate {
         sent: u64,
         /// File size.
         size: u64,
+    },
+    /// The connection dropped during a file; reconnecting to continue it where it stopped.
+    /// Progress for the file means it is moving again.
+    Reconnecting {
+        /// File id.
+        file_id: String,
+        /// 1 for the first retry, then 2, 3, ...
+        attempt: u32,
     },
     /// The receiver confirmed one file.
     FileSent {

@@ -45,6 +45,7 @@ class OutgoingTransfer {
     this.peerFingerprint,
     this.sent = const {},
     this.confirmed = const {},
+    this.reconnecting = const {},
     this.failure,
     this.failureMessage,
     RateMeter? meter,
@@ -77,11 +78,18 @@ class OutgoingTransfer {
   /// File ids the receiver confirmed.
   final Set<String> confirmed;
 
+  /// File ids whose connection dropped and that are reconnecting to resume.
+  final Set<String> reconnecting;
+
   final SendFailure? failure;
   final String? failureMessage;
   final RateMeter meter;
 
   int get sentBytes => sent.values.fold(0, (a, b) => a + b);
+
+  /// Whether the transfer is waiting to reconnect: it is still running, but nothing moves.
+  bool get isReconnecting =>
+      status == SendStatus.sending && reconnecting.isNotEmpty;
 
   double get fraction => totalSize == 0 ? 0 : sentBytes / totalSize;
 
@@ -98,6 +106,7 @@ class OutgoingTransfer {
     String? peerFingerprint,
     Map<String, int>? sent,
     Set<String>? confirmed,
+    Set<String>? reconnecting,
     SendFailure? failure,
     String? failureMessage,
   }) => OutgoingTransfer(
@@ -112,6 +121,7 @@ class OutgoingTransfer {
     peerFingerprint: peerFingerprint ?? this.peerFingerprint,
     sent: sent ?? this.sent,
     confirmed: confirmed ?? this.confirmed,
+    reconnecting: reconnecting ?? this.reconnecting,
     failure: failure ?? this.failure,
     failureMessage: failureMessage ?? this.failureMessage,
     meter: meter,
@@ -185,18 +195,27 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
         fileId,
         sent.toInt(),
       ),
+      SendUpdate_Reconnecting(:final fileId) => current.copyWith(
+        reconnecting: {...current.reconnecting, fileId},
+      ),
       SendUpdate_FileSent(:final fileId) => current.copyWith(
         confirmed: {...current.confirmed, fileId},
+        reconnecting: current.reconnecting.difference({fileId}),
       ),
       SendUpdate_Done() => current.copyWith(
         status: SendStatus.done,
         sent: {for (final f in current.files) f.id: f.size.toInt()},
+        reconnecting: const {},
       ),
-      SendUpdate_Cancelled() => current.copyWith(status: SendStatus.cancelled),
+      SendUpdate_Cancelled() => current.copyWith(
+        status: SendStatus.cancelled,
+        reconnecting: const {},
+      ),
       SendUpdate_Failed(:final reason, :final message) => current.copyWith(
         status: SendStatus.failed,
         failure: reason,
         failureMessage: message,
+        reconnecting: const {},
       ),
     };
   }
@@ -217,7 +236,12 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
   OutgoingTransfer _progress(OutgoingTransfer t, String fileId, int bytes) {
     final sent = {...t.sent, fileId: bytes};
     t.meter.record(sent.values.fold(0, (a, b) => a + b));
-    return t.copyWith(status: SendStatus.sending, sent: sent);
+    return t.copyWith(
+      status: SendStatus.sending,
+      sent: sent,
+      // Bytes moving again means the file resumed.
+      reconnecting: t.reconnecting.difference({fileId}),
+    );
   }
 
   /// Cancels the running transfer.

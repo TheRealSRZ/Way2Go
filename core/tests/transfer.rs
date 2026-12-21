@@ -928,7 +928,15 @@ async fn dropped_upload_resumes_and_verifies() {
         send_through_fault(8 << 20, Fault::Cut, |_| {}, |_| {}).await;
     result.unwrap();
     assert!(reconnects(&events) >= 1, "{events:?}");
-    assert!(log.iter().any(|l| l.starts_with("Interrupted")), "{log:#?}");
+    let interrupted = log.iter().position(|l| l.starts_with("Interrupted"));
+    let resumed = log.iter().position(|l| l.starts_with("Resumed"));
+    assert!(interrupted.is_some(), "{log:#?}");
+    // The receiving app learns that the sender came back, before the file is saved.
+    assert!(resumed > interrupted, "{log:#?}");
+    assert!(
+        resumed < log.iter().position(|l| l.starts_with("FileReceived")),
+        "{log:#?}"
+    );
     assert!(!log.iter().any(|l| l.starts_with("FileFailed")), "{log:#?}");
     assert_eq!(tree(rx.dir.path()), ["movie.bin"]);
     assert_eq!(

@@ -156,6 +156,14 @@ pub enum ReceiverEvent {
         /// File id from the offer.
         file_id: String,
     },
+    /// The sender came back for an [`ReceiverEvent::Interrupted`] file and is continuing it
+    /// where it stopped. Progress follows once the kept data has been checked.
+    Resumed {
+        /// Session id.
+        session: String,
+        /// File id from the offer.
+        file_id: String,
+    },
     /// A file failed (interrupted, wrong size or hash mismatch); its partial data was deleted.
     FileFailed {
         /// Session id.
@@ -1240,6 +1248,12 @@ async fn upload(
             return reply;
         }
     };
+    if resume.is_some() {
+        state.emit(ReceiverEvent::Resumed {
+            session: job.session_id.clone(),
+            file_id: job.file_id.clone(),
+        });
+    }
     // The upload runs on its own task, so that if this connection drops midway the upload
     // still ends properly: it keeps the data for a resume, or deletes it, and never leaves the
     // file marked busy.

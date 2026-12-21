@@ -76,10 +76,12 @@ class ReceiveScreen extends ConsumerWidget {
               OverallProgress(
                 done: t.receivedBytes,
                 total: t.totalSize,
-                bytesPerSecond: t.status == IncomingStatus.receiving
+                bytesPerSecond:
+                    t.status == IncomingStatus.receiving && !t.waitingForSender
                     ? t.meter.bytesPerSecond
                     : null,
-                timeLeft: t.status == IncomingStatus.receiving
+                timeLeft:
+                    t.status == IncomingStatus.receiving && !t.waitingForSender
                     ? t.meter.timeLeft(t.totalSize)
                     : null,
               ),
@@ -144,6 +146,8 @@ class ReceiveScreen extends ConsumerWidget {
     final what = '${fileCount(t.files.length)} (${formatBytes(t.totalSize)})';
     return switch (t.status) {
       IncomingStatus.asking => '${t.senderName} wants to send you $what',
+      IncomingStatus.receiving when t.waitingForSender =>
+        'Waiting for the sender to reconnect…',
       IncomingStatus.receiving => 'Receiving $what',
       IncomingStatus.finished when t.failed.isEmpty => 'Received $what',
       IncomingStatus.finished =>

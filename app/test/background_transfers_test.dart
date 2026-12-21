@@ -70,6 +70,7 @@ IncomingTransfer incoming({
   IncomingStatus status = IncomingStatus.receiving,
   String sender = 'Pixel',
   Map<String, int> received = const {},
+  Set<String> interrupted = const {},
 }) => IncomingTransfer(
   session: 's1',
   senderName: sender,
@@ -80,11 +81,13 @@ IncomingTransfer incoming({
   totalSize: 2000,
   status: status,
   received: received,
+  interrupted: interrupted,
 );
 
 OutgoingTransfer outgoing(
   SendStatus status, {
   Map<String, int> sent = const {},
+  Set<String> reconnecting = const {},
 }) => OutgoingTransfer(
   id: 1,
   device: phone(),
@@ -93,6 +96,7 @@ OutgoingTransfer outgoing(
   files: [file('1', 'photo.jpg', 4000)],
   totalSize: 4000,
   sent: sent,
+  reconnecting: reconnecting,
 );
 
 NodeEvent offerEvent({String sender = 'Pixel'}) => NodeEvent.incomingOffer(
@@ -177,6 +181,31 @@ void main() {
         ),
         const TransferNotice(
           title: 'Sending to Pixel',
+          text: '1 file · 25%',
+          percent: 25,
+        ),
+      );
+    });
+
+    test('keeps the service running while a connection comes back', () {
+      expect(
+        describeTransfers(
+          incoming(received: {'1': 500}, interrupted: {'1'}),
+          null,
+        ),
+        const TransferNotice(
+          title: 'Waiting for Pixel to reconnect',
+          text: '2 files · 25%',
+          percent: 25,
+        ),
+      );
+      expect(
+        describeTransfers(
+          null,
+          outgoing(SendStatus.sending, sent: {'1': 1000}, reconnecting: {'1'}),
+        ),
+        const TransferNotice(
+          title: 'Reconnecting to Pixel',
           text: '1 file · 25%',
           percent: 25,
         ),
@@ -370,6 +399,34 @@ void main() {
       container.read(incomingProvider.notifier).decline();
       await tester.pump();
       expect(host.calls, ['offer', 'cancelOffer']);
+    });
+
+    testWidgets('the service keeps running while a send reconnects', (
+      tester,
+    ) async {
+      final (backend, host, container) = await pump(tester);
+      container.read(outgoingProvider.notifier).start(phone(), const [
+        '/tmp/photo.jpg',
+      ]);
+      final id = backend.sendCalls.single.id;
+      backend
+        ..update(id, const SendUpdate.accepted())
+        ..update(id, const SendUpdate.reconnecting(fileId: '1', attempt: 1));
+      await tester.pump();
+      expect(host.calls, isNot(contains('stop')));
+      expect(host.notices.last.title, 'Reconnecting to Pixel');
+
+      backend.update(
+        id,
+        SendUpdate.progress(
+          fileId: '1',
+          sent: BigInt.from(1),
+          size: BigInt.from(4000),
+        ),
+      );
+      await tester.pump();
+      expect(host.calls, isNot(contains('stop')));
+      expect(host.notices.last.title, 'Sending to Pixel');
     });
 
     testWidgets('a failed send stops the service', (tester) async {

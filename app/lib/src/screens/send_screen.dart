@@ -79,10 +79,11 @@ class SendScreen extends ConsumerWidget {
               OverallProgress(
                 done: t.sentBytes,
                 total: t.totalSize,
-                bytesPerSecond: t.status == SendStatus.sending
+                bytesPerSecond:
+                    t.status == SendStatus.sending && !t.isReconnecting
                     ? t.meter.bytesPerSecond
                     : null,
-                timeLeft: t.status == SendStatus.sending
+                timeLeft: t.status == SendStatus.sending && !t.isReconnecting
                     ? t.meter.timeLeft(t.totalSize)
                     : null,
               ),
@@ -149,6 +150,7 @@ class SendScreen extends ConsumerWidget {
     SendStatus.preparing => 'Getting files ready…',
     SendStatus.connecting => 'Connecting securely…',
     SendStatus.waiting => 'Waiting for ${t.device.name} to accept…',
+    SendStatus.sending when t.isReconnecting => 'Reconnecting…',
     SendStatus.sending => 'Sending…',
     SendStatus.done =>
       'Sent ${fileCount(t.files.length)} (${formatBytes(t.totalSize)})',

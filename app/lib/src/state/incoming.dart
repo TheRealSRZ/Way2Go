@@ -35,6 +35,7 @@ class IncomingTransfer {
     this.received = const {},
     this.saved = const {},
     this.failed = const {},
+    this.interrupted = const {},
     this.cancelledByPeer = false,
     RateMeter? meter,
   }) : meter = meter ?? RateMeter();
@@ -57,11 +58,18 @@ class IncomingTransfer {
   /// Error per file id.
   final Map<String, String> failed;
 
+  /// File ids whose connection dropped; their data is kept while the sender reconnects.
+  final Set<String> interrupted;
+
   /// For [IncomingStatus.cancelled]: whether the sender cancelled.
   final bool cancelledByPeer;
 
   /// Speed of the transfer.
   final RateMeter meter;
+
+  /// Whether the transfer is waiting for the sender to reconnect. It is still running.
+  bool get waitingForSender =>
+      status == IncomingStatus.receiving && interrupted.isNotEmpty;
 
   /// Bytes received across all files.
   int get receivedBytes => received.values.fold(0, (a, b) => a + b);
@@ -74,6 +82,7 @@ class IncomingTransfer {
     Map<String, int>? received,
     Map<String, String>? saved,
     Map<String, String>? failed,
+    Set<String>? interrupted,
     bool? cancelledByPeer,
   }) => IncomingTransfer(
     session: session,
@@ -87,6 +96,7 @@ class IncomingTransfer {
     received: received ?? this.received,
     saved: saved ?? this.saved,
     failed: failed ?? this.failed,
+    interrupted: interrupted ?? this.interrupted,
     cancelledByPeer: cancelledByPeer ?? this.cancelledByPeer,
     meter: meter,
   );
@@ -132,6 +142,7 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
         state = current.copyWith(
           status: IncomingStatus.receiving,
           received: received,
+          interrupted: current.interrupted.difference({fileId}),
         );
       case NodeEvent_FileReceived(:final session, :final fileId, :final path):
         if (current?.session != session) return;
@@ -145,18 +156,36 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
         state = current.copyWith(
           received: {...current.received, fileId: size},
           saved: {...current.saved, fileId: path},
+          interrupted: current.interrupted.difference({fileId}),
+        );
+      case NodeEvent_IncomingInterrupted(:final session, :final fileId):
+        if (current?.session != session) return;
+        state = current!.copyWith(
+          interrupted: {...current.interrupted, fileId},
+        );
+      case NodeEvent_IncomingResumed(:final session, :final fileId):
+        if (current?.session != session) return;
+        state = current!.copyWith(
+          interrupted: current.interrupted.difference({fileId}),
         );
       case NodeEvent_FileFailed(:final session, :final fileId, :final error):
         if (current?.session != session) return;
-        state = current!.copyWith(failed: {...current.failed, fileId: error});
+        state = current!.copyWith(
+          failed: {...current.failed, fileId: error},
+          interrupted: current.interrupted.difference({fileId}),
+        );
       case NodeEvent_IncomingFinished(:final session):
         if (current?.session != session) return;
-        state = current!.copyWith(status: IncomingStatus.finished);
+        state = current!.copyWith(
+          status: IncomingStatus.finished,
+          interrupted: const {},
+        );
       case NodeEvent_IncomingCancelled(:final session, :final byPeer):
         if (current?.session != session) return;
         state = current!.copyWith(
           status: IncomingStatus.cancelled,
           cancelledByPeer: byPeer,
+          interrupted: const {},
         );
       default:
         break;

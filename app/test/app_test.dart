@@ -92,6 +92,49 @@ void main() {
     expect(find.text('Send to'), findsOneWidget);
   });
 
+  testWidgets('a dropped connection shows reconnecting until bytes move', (
+    tester,
+  ) async {
+    final backend = await pumpApp(tester);
+    backend.emit(NodeEvent.deviceFound(device: phone()));
+    await settle(tester);
+    await tester.tap(find.text('Pixel'));
+    await settle(tester);
+    final id = backend.sendCalls.single.id;
+    backend
+      ..update(
+        id,
+        SendUpdate.prepared(
+          files: [file('1', 'photo.jpg', 2048)],
+          totalSize: BigInt.from(2048),
+        ),
+      )
+      ..update(id, const SendUpdate.accepted())
+      ..update(
+        id,
+        SendUpdate.progress(
+          fileId: '1',
+          sent: BigInt.from(512),
+          size: BigInt.from(2048),
+        ),
+      )
+      ..update(id, const SendUpdate.reconnecting(fileId: '1', attempt: 1));
+    await settle(tester);
+    expect(find.text('Reconnecting…'), findsOneWidget);
+    expect(find.text('Cancel transfer'), findsOneWidget);
+
+    backend.update(
+      id,
+      SendUpdate.progress(
+        fileId: '1',
+        sent: BigInt.from(1024),
+        size: BigInt.from(2048),
+      ),
+    );
+    await settle(tester);
+    expect(find.text('Sending…'), findsOneWidget);
+  });
+
   testWidgets('cancelling a send tells the core', (tester) async {
     final backend = await pumpApp(tester);
     backend.emit(NodeEvent.deviceFound(device: phone()));
@@ -225,6 +268,31 @@ void main() {
       await tester.tap(find.text('Done'));
       await settle(tester);
       expect(find.text('Send to'), findsOneWidget);
+    });
+
+    testWidgets('an interrupted transfer waits for the sender', (tester) async {
+      final backend = await pumpApp(tester);
+      backend.emit(offer());
+      await settle(tester);
+      await tester.tap(find.text('Accept'));
+      await settle(tester);
+      backend.emit(
+        const NodeEvent.incomingInterrupted(session: 's1', fileId: '1'),
+      );
+      await settle(tester);
+      expect(find.text('Waiting for the sender to reconnect…'), findsOneWidget);
+      expect(find.text('Cancel transfer'), findsOneWidget);
+
+      backend.emit(const NodeEvent.incomingResumed(session: 's1', fileId: '1'));
+      await settle(tester);
+      expect(find.text('Receiving 2 files (2 KB)'), findsOneWidget);
+
+      // Another session's events change nothing.
+      backend.emit(
+        const NodeEvent.incomingInterrupted(session: 'other', fileId: '1'),
+      );
+      await settle(tester);
+      expect(find.text('Receiving 2 files (2 KB)'), findsOneWidget);
     });
 
     testWidgets('declining answers no and closes', (tester) async {
