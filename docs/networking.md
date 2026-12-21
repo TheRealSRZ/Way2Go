@@ -1,0 +1,179 @@
+# Networking: discovery, hotspots and troubleshooting
+
+How Way2Go finds other devices, what it does on PCs and phones with several networks, why some
+networks keep devices apart, and what to try when a device does not show up. The wire format of
+hellos and transfers is in [protocol.md](protocol.md); the cryptography is in
+[crypto.md](crypto.md).
+
+## How discovery works
+
+1. **Hellos.** While the app is open, each device multicasts a small signed JSON hello to
+   `224.0.0.168`, UDP port `52020`, every 5 seconds, and answers hellos it hears with a unicast
+   reply. A device that is not heard from for 16 seconds leaves the list. Hellos are hints only:
+   nothing is trusted until the post-quantum secure channel proves the device's identity.
+2. **Every network at once.** One UDP socket listens on all interfaces. Discovery joins the
+   multicast group on each usable IPv4 interface and sends each announcement once per interface,
+   so a PC with both Ethernet and Wi-Fi, or a phone that is both on Wi-Fi and running a hotspot,
+   is found on each of them.
+3. **Networks that come and go.** Every 3 seconds discovery reads the interface list again. When
+   it changes (a hotspot turned on, the Wi-Fi switching networks, a cable plugged in), it leaves the
+   group on interfaces that went away, joins it on new ones and announces straight away. No
+   restart is needed.
+4. **Fallbacks.** If multicast is blocked, the app scans the local network over TCP (below), and a
+   device can always be reached by its QR code or typed IP address.
+
+### Which interfaces are used
+
+Used: Wi-Fi, Ethernet, USB tethering, and the address of a hotspot the device itself is running:
+`192.168.137.1` for Windows Mobile Hotspot, and the `ap0`, `wlan1`, `swlan0` or similar interface
+of an Android hotspot (the name depends on the phone maker; Way2Go goes by the address, not the
+name). On Android these come from `getifaddrs`, which still returns IPv4 addresses to apps
+targeting recent Android versions (only MAC addresses were hidden in Android 11).
+
+Skipped:
+
+- loopback and link-local (`169.254.x.x`) addresses, and interfaces that are down;
+- mobile data (`rmnet*`, `ccmni*`, `seth_*`, `wwan*`, `pdp*`, the `v4-*`/`clat*` translator and
+  Windows "Cellular" adapters), VPNs and other point-to-point tunnels (`tun*`, `wg*`, `ppp*`,
+  `ipsec*`): nearby devices are never behind them, and hellos there could cost mobile data;
+- for pairing codes and the scan, virtual machine and container adapters (VirtualBox, Hyper-V,
+  WSL, VMware, Parallels, Docker), unless they are all there is. Discovery still multicasts on
+  them, so an emulator on the same PC can be found.
+
+At most 16 interfaces are used, real networks first, so a PC with dozens of virtual adapters does
+a bounded amount of work.
+
+### Limits that keep discovery safe on a shared network
+
+Every datagram is treated as hostile. In order, before any expensive work:
+
+| Check | Limit |
+| --- | --- |
+| Size | 64 to 1,472 bytes (one unfragmented UDP payload); a real hello is 500 to 950 bytes |
+| Shape | must start with `{` |
+| Own hellos | dropped by comparing bytes, before parsing |
+| Per source IP | burst of 8 datagrams, then 4 per second; up to 1,024 addresses tracked |
+| Signature | Ed25519 over the canonical hello, as in v0.1.0 |
+| Replies | only to private, link-local, loopback or same-network addresses; at most one per second per IP and 16 per second in total, so replayed hellos with forged sources cannot turn a device into a reflector |
+| "Update Way2Go" notices | once a minute per IP |
+| Device list | at most 256 devices; a full list keeps the devices it has |
+
+The hello format is unchanged from v0.1.0, so v0.1.0 and v0.2 devices find each other.
+
+## The subnet scan
+
+When nobody answers hellos within a few seconds, the app connects to each address of its local
+networks over TCP with the full secure handshake. How much is scanned depends on the network:
+
+| Network | Scanned |
+| --- | --- |
+| /24 to /30 (home Wi-Fi, phone and PC hotspots) | every host address |
+| /31, /32 | the one other address, or nothing |
+| /16 to /23 | the device's own /24 (253 addresses) |
+| larger than /16 | nothing: these are carrier or corporate networks |
+
+A scan probes at most 1,024 addresses, 64 at a time, 3 seconds each, so a /24 takes at most about
+12 seconds, whatever answers.
+
+## Hotspots
+
+A phone hotspot is a small local network of its own, so Way2Go works over it with mobile data off:
+
+- between the phone running the hotspot and a device connected to it, in either direction;
+- between two devices connected to the same hotspot, unless the hotspot keeps them apart (see
+  client isolation below; most phone hotspots do not).
+
+Turning the hotspot on, or joining it, after Way2Go is already open is fine: discovery picks up the
+new network within about 3 seconds.
+
+Android drops incoming multicast to apps unless they hold a multicast lock; the app takes one while
+it is in the foreground. Android 17 adds a run-time "local network" permission
+(`ACCESS_LOCAL_NETWORK`) for apps that target it; until Way2Go targets Android 17 it is granted
+with the Internet permission, so nothing changes yet.
+
+## Windows: Public networks
+
+Windows treats every new network as **Public**, including phone hotspots. The firewall rule the
+installer adds allows Way2Go on **Private** networks only, so on a Public network other devices
+cannot connect to the PC: the PC can still send, but receiving fails, and other devices may not
+find it. (The portable build adds no rule: Windows asks the first time Way2Go starts listening, and
+the answer covers only the network types ticked then.)
+
+The app checks this itself on Windows through the Network List Manager, the same in-process
+Windows API the Settings app uses. It starts no PowerShell or `netsh` process. It looks only at
+networks that a real adapter is on: the Hyper-V "Default Switch" used by WSL is always an
+"Unidentified network" set to Public, and it is ignored. When the Wi-Fi or Ethernet network is
+Public, the home screen says:
+
+> Windows treats this network as Public, so other devices can't send to this PC. Set it to Private
+> in Settings > Network & internet.
+
+To fix it: **Settings > Network & internet > Wi-Fi** (or Ethernet) **> the network's properties >
+Network profile type > Private network**. The hint goes away within 15 seconds, or as soon as you
+switch back to Way2Go.
+
+## Client isolation
+
+Many guest networks, public hotspots, mesh systems and some routers keep wireless devices from
+reaching each other ("client isolation", "AP isolation", "guest mode"). Each device can reach the
+internet, but not the others. Some such networks also drop multicast; some let multicast through
+but block direct connections, so a device shows up in the list but sending to it fails.
+
+One device cannot detect this for certain, so the app only suggests it, with cheap heuristics:
+
+- the device list has stayed empty for 20 seconds, by which time hellos and the automatic scan
+  have both had their chance;
+- a send to a device in the list failed before the secure channel came up ("unreachable").
+
+It then says:
+
+> Your network may block devices from reaching each other (client isolation). Try a phone hotspot,
+> or pair with the QR code.
+
+Pairing with the QR code helps when only multicast is blocked. When direct connections are blocked
+too, only another network helps: a phone hotspot, or a home network without a guest mode.
+
+## Troubleshooting
+
+1. Open Way2Go on both devices, and keep it in the foreground on the phone.
+2. Check both devices are on the same Wi-Fi network or hotspot, not a guest network. One device
+   may run the hotspot and the other join it.
+3. On a Windows PC, set the network to Private (see above). This is the most common reason a PC
+   can send but not receive.
+4. Pull down on the device list (or press Refresh) to announce and scan again.
+5. Pair with the QR code, or type the other device's IP address (shown under Pair with a QR code).
+6. If it still fails, the network probably uses client isolation: turn on the hotspot on one of the
+   phones and connect the other device to it. Mobile data can stay off.
+7. VPN apps that capture all traffic can block local connections too; pause them or allow local
+   network access in their settings.
+
+## IPv6: investigated, not implemented
+
+Would link-local IPv6 (`fe80::/10`) discovery help on hotspots or isolated networks?
+
+**What it would bring.** Every IPv6-capable interface has a link-local address without DHCP, so
+devices could meet even where IPv4 addressing is broken. Android and Windows hotspots enable IPv6
+link-local on their hotspot interfaces.
+
+**Why it does not solve the real problems.**
+
+- **Client isolation is enforced by the access point on layer 2**, by refusing to forward frames
+  between wireless clients. It blocks IPv6 exactly like IPv4. (Where a router isolates only IPv4,
+  that is a gap in its isolation, and relying on it would be fragile.)
+- **Windows Public networks** block inbound IPv6 the same way, through the same firewall profile.
+- **Hotspots always hand out IPv4.** Android and Windows hotspots run their own DHCPv4 server even
+  when the phone's mobile network is IPv6-only, so IPv4 discovery already works there.
+
+**What it would cost.**
+
+- Link-local addresses need a zone (`fe80::1%wlan0`); every address in hellos, the device list,
+  pairing codes (RFC 6874 zone IDs in URIs are poorly supported) and the transfer client would have
+  to carry and validate one.
+- A second socket per interface, IPv6 multicast (`ff02::` group, MLD joins) and its own rate
+  limits; Android's multicast lock and Windows firewall rules would need IPv6 entries too.
+- No subnet scan is possible on a /64, so IPv6 would help only where multicast works, which is
+  where IPv4 multicast already works.
+- v0.1.0 devices listen on IPv4 only.
+
+**Conclusion.** No measurable gain for hotspots or isolation for a sizeable new attack surface and
+code size. Revisit only if a common network appears that gives devices IPv6 but no usable IPv4.

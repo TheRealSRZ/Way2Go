@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../brand.dart';
 import '../format.dart';
+import '../network_help.dart';
 import '../rust/api/types.dart';
 import '../send_flow.dart';
 import '../state/incoming.dart';
@@ -73,6 +74,7 @@ class HomeScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             children: [
               const _ActiveTransfers(),
+              const NetworkHints(),
               Row(
                 children: [
                   Expanded(
