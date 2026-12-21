@@ -86,8 +86,8 @@ impl Way2GoNode {
         self.inner.pairing_links()
     }
 
-    /// Probes this device's /24 networks for Way2Go devices, for networks that drop
-    /// multicast. Takes a few seconds.
+    /// Probes the addresses of this device's local networks for Way2Go devices, for networks
+    /// that drop multicast. Small hotspot networks take a moment, a /24 up to about 12 seconds.
     pub async fn scan(&self) -> Vec<NearbyDevice> {
         self.inner.scan(way2go_core::discovery::DEFAULT_PORT).await
     }

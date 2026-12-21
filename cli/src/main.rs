@@ -130,17 +130,25 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Command::Scan { port } => {
-            let mut targets = Vec::new();
             for iface in net::lan_ipv4_interfaces() {
-                println!("Scanning {}.0/24 on {}...", prefix24(iface.ip), iface.name);
-                targets.extend(
-                    net::subnet_24_hosts(iface.ip)
-                        .into_iter()
-                        .map(|ip| SocketAddr::from((ip, port))),
-                );
+                match net::scan_hosts(iface.ip, iface.prefix_len) {
+                    Ok(hosts) => println!(
+                        "Scanning {} addresses near {} on {}...",
+                        hosts.len(),
+                        iface.ip,
+                        iface.name
+                    ),
+                    Err(e) => println!("Skipping {}: {e}", iface.name),
+                }
             }
-            let hits =
-                way2go_core::scan::scan(&identity, targets, Duration::from_secs(3), 64).await;
+            let targets = way2go_core::scan::lan_scan_targets(port);
+            let hits = way2go_core::scan::scan(
+                &identity,
+                targets,
+                way2go_core::scan::DEFAULT_PER_HOST,
+                way2go_core::scan::MAX_CONCURRENCY,
+            )
+            .await;
             if hits.is_empty() {
                 println!("No devices found.");
             }
@@ -482,11 +490,6 @@ fn bytes(n: u64) -> String {
 fn short(fp: &Fingerprint) -> String {
     let hex = fp.to_hex();
     format!("{}…{}", &hex[..8], &hex[56..])
-}
-
-fn prefix24(ip: Ipv4Addr) -> String {
-    let [a, b, c, _] = ip.octets();
-    format!("{a}.{b}.{c}")
 }
 
 async fn ask(question: &str) -> bool {

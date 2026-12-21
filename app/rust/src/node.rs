@@ -30,9 +30,7 @@ use crate::api::types::{
 pub type Emit<T> = Arc<dyn Fn(T) + Send + Sync>;
 
 /// How long one address gets to answer a scan or a typed-IP lookup.
-const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
-/// Probes in flight during a subnet scan.
-const SCAN_CONCURRENCY: usize = 64;
+const PROBE_TIMEOUT: Duration = way2go_core::scan::DEFAULT_PER_HOST;
 
 /// This device's running service. Dropping it stops discovery and the receiver.
 pub struct Node {
@@ -251,24 +249,13 @@ impl Node {
             .collect()
     }
 
-    /// Probes every address in this device's /24 networks: the fallback when the network
-    /// drops multicast. Every device returned has proven its fingerprint.
+    /// Probes every address on this device's local networks (see
+    /// [`way2go_core::scan::lan_scan_targets`]): the fallback when the network drops multicast.
+    /// Every device returned has proven its fingerprint.
     pub async fn scan(&self, port: u16) -> Vec<NearbyDevice> {
-        let lan = net::lan_ipv4_interfaces();
-        let own: Vec<Ipv4Addr> = net::local_ipv4_interfaces()
-            .into_iter()
-            .map(|i| i.ip)
-            .collect();
-        let mut targets: Vec<SocketAddr> = lan
-            .iter()
-            .flat_map(|iface| net::subnet_24_hosts(iface.ip))
-            // Never probe this device through another of its own addresses.
-            .filter(|ip| !own.contains(ip))
-            .map(|ip| SocketAddr::from((ip, port)))
-            .collect();
-        targets.sort();
-        targets.dedup();
-        self.probe_all(targets, SCAN_CONCURRENCY).await
+        let targets = way2go_core::scan::lan_scan_targets(port);
+        self.probe_all(targets, way2go_core::scan::MAX_CONCURRENCY)
+            .await
     }
 
     /// Looks up one address the user typed, such as `192.168.1.20` or `192.168.1.20:52020`.
