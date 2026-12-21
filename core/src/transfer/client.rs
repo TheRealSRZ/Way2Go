@@ -55,6 +55,12 @@ const RESUME_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 /// resumes. The stall timeout of a resumed upload grows by that time, since no byte is taken
 /// while the receiver reads.
 const REHASH_RATE: u64 = 50 << 20;
+/// While hashing a large file between two requests, the sender asks the receiver for its info
+/// this often, so the receiver does not close the connection as idle (it allows
+/// [`super::server::IDLE_TIMEOUT`], Way2Go 0.1 allowed 30 seconds).
+const KEEPALIVE_PING: Duration = Duration::from_secs(5);
+/// Bytes hashed between two checks of the time since the last request.
+const KEEPALIVE_STEP: u64 = 16 << 20;
 /// Longest wait for the receiver to confirm a file's hash and save it.
 const COMPLETE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Default for [`SendOptions::retries`]. With the backoff below, retries span about two
@@ -208,7 +214,8 @@ impl Connection {
         }
         let mut file = tokio::fs::File::open(source).await?;
         let mut hash = digest::Context::new(&digest::SHA256);
-        hash_prefix(&mut file, offset, &mut hash).await?;
+        self.hash_keeping_alive(&mut file, offset, &mut hash)
+            .await?;
         let (hash_tx, hash_rx) = oneshot::channel();
         let sent = Arc::new(AtomicU64::new(offset));
         let body = file_body(file, offset, size, hash, hash_tx, progress, sent.clone());
@@ -226,6 +233,39 @@ impl Connection {
         hash_rx
             .await
             .map_err(|_| Error::Protocol("upload ended early".into()))
+    }
+
+    /// Hashes the first `len` bytes of `file` into `hash`, leaving it positioned after them.
+    /// Reading back gigabytes can take longer than the receiver keeps an idle connection open,
+    /// so a cheap request goes out every [`KEEPALIVE_PING`] meanwhile.
+    async fn hash_keeping_alive(
+        &mut self,
+        file: &mut tokio::fs::File,
+        len: u64,
+        hash: &mut digest::Context,
+    ) -> Result<()> {
+        let mut left = len;
+        let mut last_request = Instant::now();
+        while left > 0 {
+            let step = left.min(KEEPALIVE_STEP);
+            hash_prefix(file, step, hash).await?;
+            left -= step;
+            if left > 0 && last_request.elapsed() >= KEEPALIVE_PING {
+                self.info().await?;
+                last_request = Instant::now();
+            }
+        }
+        Ok(())
+    }
+
+    /// SHA-256 of the first `size` bytes of `source`, keeping this connection open meanwhile.
+    async fn hash_file(&mut self, source: &Path, size: u64) -> Result<[u8; 32]> {
+        let mut file = tokio::fs::File::open(source).await?;
+        let mut hash = digest::Context::new(&digest::SHA256);
+        self.hash_keeping_alive(&mut file, size, &mut hash).await?;
+        let mut out = [0u8; 32];
+        out.copy_from_slice(hash.finish().as_ref());
+        Ok(out)
     }
 
     /// Asks how many bytes of a file the receiver already holds (`HEAD`), to resume an
@@ -348,16 +388,6 @@ async fn hash_prefix(
         left -= n as u64;
     }
     Ok(())
-}
-
-/// SHA-256 of the first `size` bytes of `source`.
-async fn hash_file(source: &Path, size: u64) -> Result<[u8; 32]> {
-    let mut file = tokio::fs::File::open(source).await?;
-    let mut hash = digest::Context::new(&digest::SHA256);
-    hash_prefix(&mut file, size, &mut hash).await?;
-    let mut out = [0u8; 32];
-    out.copy_from_slice(hash.finish().as_ref());
-    Ok(out)
 }
 
 /// Resolves with [`Error::Timeout`] once `sent` has not moved for `limit`. A connection that
@@ -875,7 +905,7 @@ impl Upload {
             return Err(Error::Protocol("receiver holds more than the file".into()));
         }
         let sha = if status.is_some_and(|s| s.complete) {
-            hash_file(&file.source, file.size).await?
+            conn.hash_file(&file.source, file.size).await?
         } else {
             let events = self.events.clone();
             let id = file_id.to_owned();

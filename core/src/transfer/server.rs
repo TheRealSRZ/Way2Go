@@ -33,14 +33,23 @@ use super::protocol::{
     CompleteRequest, ErrorBody, FEATURE_RESUME, FileOffer, InfoResponse, MAX_FILE_ID_LEN,
     MAX_FILES_PER_OFFER, OfferRequest, OfferResponse, UPLOAD_COMPLETE, UPLOAD_OFFSET, has_feature,
 };
-use crate::channel::{Authenticated, SUITE, authenticate_server};
+use crate::channel::{AUTH_TIMEOUT, Authenticated, SUITE, authenticate_server_within};
 use crate::device::{DeviceInfo, clean_name};
 use crate::error::{Error, Result};
 use crate::identity::{Fingerprint, Identity};
 use crate::tls::{SessionCertificate, server_config};
 
-/// Time allowed for the TLS handshake and channel binding of a new connection.
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+/// Default for [`ReceiverConfig::handshake_timeout`]. A phone's post-quantum handshake over a
+/// busy hotspot takes well under a second; ten is generous and still frees a slot held by a
+/// client that connects and says nothing.
+pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Default for [`ReceiverConfig::idle_timeout`]. Senders send their next request at once, and
+/// keep a connection alive while they hash a large file (see the client).
+pub const IDLE_TIMEOUT: Duration = Duration::from_secs(20);
+/// Default for [`ReceiverConfig::max_connections_per_ip`]. One sender uses at most 3 upload
+/// connections, plus one for the offer or a cancel, plus up to 3 replacements for uploads
+/// whose old connections this side has not yet noticed are dead; a scan adds one more.
+pub const MAX_CONNECTIONS_PER_IP: usize = 8;
 /// An upload that sends nothing for this long is abandoned.
 const UPLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 /// An accepted session with no upload activity for this long is dropped, unless its sender can
@@ -68,8 +77,15 @@ const WRITE_BUFFER: usize = 1 << 20;
 const PROGRESS_STEP: u64 = 1 << 20;
 /// Wrong PINs from one address before offers from it are refused for a while.
 const MAX_PIN_FAILURES: u32 = 5;
+/// Wrong PINs from all addresses together, within one [`PIN_LOCKOUT`] window, before every
+/// PIN offer is refused until the window ends. Stops an attacker who rotates addresses from
+/// guessing faster than this, at the cost of locking out real senders for up to a minute
+/// while an attack goes on.
+const MAX_GLOBAL_PIN_FAILURES: u32 = 20;
 /// How long offers are refused after too many wrong PINs.
 const PIN_LOCKOUT: Duration = Duration::from_secs(60);
+/// Most addresses whose wrong PINs are remembered; the oldest is forgotten first.
+const MAX_PIN_ENTRIES: usize = 256;
 /// Most bytes of a refused upload read before answering, see [`discard_small_body`].
 const REFUSED_BODY_LIMIT: usize = 64 * 1024;
 /// Name suffix of files still being received.
@@ -97,6 +113,13 @@ pub struct ReceiverConfig {
     pub decision_timeout: Duration,
     /// Most connections served at once.
     pub max_connections: usize,
+    /// Most connections served at once for one IP address, so one device cannot take every
+    /// slot. Connections over the limit are closed straight away.
+    pub max_connections_per_ip: usize,
+    /// Time a new connection has for the TLS handshake, and then again for channel binding.
+    pub handshake_timeout: Duration,
+    /// A connection that sends no new request for this long after its last answer is closed.
+    pub idle_timeout: Duration,
     /// Offer resume to senders that support it: an interrupted upload is kept so the same
     /// sender can continue it. On by default.
     pub resume: bool,
@@ -115,6 +138,9 @@ impl ReceiverConfig {
             pin: None,
             decision_timeout: Duration::from_secs(120),
             max_connections: 32,
+            max_connections_per_ip: MAX_CONNECTIONS_PER_IP,
+            handshake_timeout: HANDSHAKE_TIMEOUT,
+            idle_timeout: IDLE_TIMEOUT,
             resume: true,
             resume_window: RESUME_WINDOW,
         }
@@ -266,7 +292,13 @@ impl Receiver {
         let local_addr = listener.local_addr()?;
         let acceptor = TlsAcceptor::from(server_config(&SessionCertificate::generate()?)?);
         let (events, event_rx) = mpsc::unbounded_channel();
-        let limit = Arc::new(Semaphore::new(config.max_connections.max(1)));
+        let limits = Limits {
+            total: Arc::new(Semaphore::new(config.max_connections.max(1))),
+            per_ip: Arc::default(),
+            max_per_ip: config.max_connections_per_ip.max(1),
+            handshake: config.handshake_timeout,
+            idle: config.idle_timeout,
+        };
         let state = Arc::new(State {
             runtime,
             identity,
@@ -279,7 +311,7 @@ impl Receiver {
             listener,
             acceptor,
             state.clone(),
-            limit,
+            limits,
             shutdown.clone(),
         ));
         Ok((
@@ -347,7 +379,7 @@ struct Inner {
     /// The last session that finished, so a sender whose final `complete` answer was lost can
     /// still learn that its file was saved.
     finished: Option<Finished>,
-    pin_failures: HashMap<IpAddr, (u32, Instant)>,
+    pins: PinGuard,
 }
 
 struct Session {
@@ -597,11 +629,54 @@ fn discard(session: Session) -> String {
     session.id
 }
 
+/// Connection limits and timeouts, fixed when the receiver starts.
+struct Limits {
+    total: Arc<Semaphore>,
+    per_ip: Arc<Mutex<HashMap<IpAddr, usize>>>,
+    max_per_ip: usize,
+    handshake: Duration,
+    idle: Duration,
+}
+
+/// One connection counted against its address; the count drops when this does.
+struct IpSlot {
+    per_ip: Arc<Mutex<HashMap<IpAddr, usize>>>,
+    ip: IpAddr,
+}
+
+impl Limits {
+    /// Takes a slot for a connection from `ip`, or `None` if that address has too many.
+    fn take(&self, ip: IpAddr) -> Option<IpSlot> {
+        let mut counts = self.per_ip.lock().unwrap_or_else(PoisonError::into_inner);
+        let count = counts.entry(ip).or_insert(0);
+        if *count >= self.max_per_ip {
+            return None;
+        }
+        *count += 1;
+        Some(IpSlot {
+            per_ip: self.per_ip.clone(),
+            ip,
+        })
+    }
+}
+
+impl Drop for IpSlot {
+    fn drop(&mut self) {
+        let mut counts = self.per_ip.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(count) = counts.get_mut(&self.ip) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                counts.remove(&self.ip);
+            }
+        }
+    }
+}
+
 async fn accept_loop(
     listener: TcpListener,
     acceptor: TlsAcceptor,
     state: Arc<State>,
-    limit: Arc<Semaphore>,
+    limits: Limits,
     shutdown: CancellationToken,
 ) {
     let mut sweep = tokio::time::interval(Duration::from_secs(5));
@@ -619,44 +694,55 @@ async fn accept_loop(
             tokio::time::sleep(Duration::from_millis(50)).await;
             continue;
         };
-        let Ok(permit) = limit.clone().try_acquire_owned() else {
-            continue; // At the connection limit: drop it.
+        // Over either limit: close it at once. The address limit comes first, so one device
+        // at its limit does not use up global slots.
+        let Some(slot) = limits.take(remote.ip()) else {
+            continue;
+        };
+        let Ok(permit) = limits.total.clone().try_acquire_owned() else {
+            continue;
         };
         let acceptor = acceptor.clone();
         let state = state.clone();
         let shutdown = shutdown.clone();
+        let timeouts = (limits.handshake, limits.idle);
         tokio::spawn(async move {
             tokio::select! {
                 () = shutdown.cancelled() => {}
-                _ = serve_connection(tcp, remote, acceptor, state) => {}
+                _ = serve_connection(tcp, remote, acceptor, state, timeouts) => {}
             }
             drop(permit);
+            drop(slot);
         });
     }
 }
 
+/// Serves one connection: TLS within `handshake`, channel binding within `handshake` again
+/// (and never longer than the channel's own limit), then requests until the client goes quiet
+/// for `idle`.
 async fn serve_connection(
     tcp: TcpStream,
     remote: SocketAddr,
     acceptor: TlsAcceptor,
     state: Arc<State>,
+    (handshake, idle): (Duration, Duration),
 ) -> Result<()> {
     tcp.set_nodelay(true)?;
-    let (tls, peer) = tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
-        let mut tls = acceptor.accept(tcp).await?;
-        let peer = authenticate_server(&mut tls, &state.identity, None).await?;
-        Ok::<_, Error>((tls, peer))
-    })
-    .await??;
+    let mut tls = tokio::time::timeout(handshake, acceptor.accept(tcp)).await??;
+    let peer =
+        authenticate_server_within(&mut tls, &state.identity, None, handshake.min(AUTH_TIMEOUT))
+            .await?;
     let peer = Arc::new(peer);
     let service = service_fn(move |req| {
         let state = state.clone();
         let peer = peer.clone();
         async move { Ok::<_, Infallible>(route(&state, &peer, remote, req).await) }
     });
+    // hyper starts this timer whenever it waits for a request head, so it bounds both a slow
+    // request head and the idle time between requests on a kept-alive connection.
     http1::Builder::new()
         .timer(TokioTimer::new())
-        .header_read_timeout(Duration::from_secs(30))
+        .header_read_timeout(idle)
         .serve_connection(TokioIo::new(tls), service)
         .await?;
     Ok(())
@@ -854,8 +940,12 @@ fn random_hex() -> String {
     crate::identity::hex_encode(&bytes)
 }
 
+/// Compares two secrets (a PIN, a token) in constant time. Both are hashed first, so neither
+/// the comparison's time nor its early exit on a length difference reveals the secret's length.
 fn equal_secret(a: &str, b: &str) -> bool {
-    aws_lc_rs::constant_time::verify_slices_are_equal(a.as_bytes(), b.as_bytes()).is_ok()
+    let a = digest::digest(&digest::SHA256, a.as_bytes());
+    let b = digest::digest(&digest::SHA256, b.as_bytes());
+    aws_lc_rs::constant_time::verify_slices_are_equal(a.as_ref(), b.as_ref()).is_ok()
 }
 
 /// Checks every file in an offer and pairs it with its safe path.
@@ -919,34 +1009,80 @@ async fn check_free_space(dir: PathBuf, files: &[FileOffer]) -> std::result::Res
     }
 }
 
-/// Returns an error reply if the PIN is missing or wrong, and counts failures per address.
+/// Returns an error reply if the PIN is missing or wrong, and counts failures.
 fn check_pin(state: &State, ip: IpAddr, given: Option<&str>) -> Option<Reply> {
     let expected = state.config().pin?;
-    let expected = expected.as_str();
     let mut inner = state.lock();
     let now = Instant::now();
-    inner
-        .pin_failures
-        .retain(|_, (_, last)| now.duration_since(*last) < PIN_LOCKOUT);
-    if inner
-        .pin_failures
-        .get(&ip)
-        .is_some_and(|(count, _)| *count >= MAX_PIN_FAILURES)
-    {
+    if inner.pins.locked(ip, now) {
         return Some(error(StatusCode::TOO_MANY_REQUESTS, "too many wrong PINs"));
     }
     match given {
-        Some(pin) if equal_secret(pin, expected) => {
-            inner.pin_failures.remove(&ip);
+        Some(pin) if equal_secret(pin, &expected) => {
+            inner.pins.succeeded(ip);
             None
         }
         Some(_) => {
-            let entry = inner.pin_failures.entry(ip).or_insert((0, now));
-            entry.0 += 1;
-            entry.1 = now;
+            inner.pins.failed(ip, now);
             Some(error(StatusCode::UNAUTHORIZED, "wrong PIN"))
         }
         None => Some(error(StatusCode::UNAUTHORIZED, "PIN required")),
+    }
+}
+
+/// Counts wrong PINs per address and overall, with bounded memory.
+#[derive(Default)]
+struct PinGuard {
+    /// Wrong PINs and the time of the last one, per address. At most [`MAX_PIN_ENTRIES`].
+    by_ip: HashMap<IpAddr, (u32, Instant)>,
+    /// Wrong PINs from every address since `window`, the time the first of them arrived.
+    global: Option<(u32, Instant)>,
+}
+
+impl PinGuard {
+    /// Whether PIN offers from `ip` are refused now. Also forgets expired failures.
+    fn locked(&mut self, ip: IpAddr, now: Instant) -> bool {
+        self.by_ip
+            .retain(|_, (_, last)| now.duration_since(*last) < PIN_LOCKOUT);
+        if self
+            .global
+            .is_some_and(|(_, since)| now.duration_since(since) >= PIN_LOCKOUT)
+        {
+            self.global = None;
+        }
+        self.global
+            .is_some_and(|(count, _)| count >= MAX_GLOBAL_PIN_FAILURES)
+            || self
+                .by_ip
+                .get(&ip)
+                .is_some_and(|(count, _)| *count >= MAX_PIN_FAILURES)
+    }
+
+    /// Counts a wrong PIN from `ip`.
+    fn failed(&mut self, ip: IpAddr, now: Instant) {
+        let global = self.global.get_or_insert((0, now));
+        global.0 = global.0.saturating_add(1);
+        if !self.by_ip.contains_key(&ip) && self.by_ip.len() >= MAX_PIN_ENTRIES {
+            // Forgetting the oldest address only helps an attacker who already spread out over
+            // hundreds of addresses, and the global count still holds them back.
+            let oldest = self
+                .by_ip
+                .iter()
+                .min_by_key(|(_, (_, last))| *last)
+                .map(|(ip, _)| *ip);
+            if let Some(oldest) = oldest {
+                self.by_ip.remove(&oldest);
+            }
+        }
+        let entry = self.by_ip.entry(ip).or_insert((0, now));
+        entry.0 = entry.0.saturating_add(1);
+        entry.1 = now;
+    }
+
+    /// Clears `ip`'s count after a right PIN. The global count stays: a right guess among many
+    /// wrong ones does not make the others less suspicious.
+    fn succeeded(&mut self, ip: IpAddr) {
+        self.by_ip.remove(&ip);
     }
 }
 
@@ -1807,4 +1943,69 @@ async fn discard_small_body(mut body: Incoming) {
 
 fn equal_secret_bytes(a: &[u8], b: &[u8]) -> bool {
     aws_lc_rs::constant_time::verify_slices_are_equal(a, b).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use super::*;
+
+    fn ip(n: u32) -> IpAddr {
+        IpAddr::V4(Ipv4Addr::from(0x0a00_0000 + n))
+    }
+
+    #[test]
+    fn one_address_is_locked_out_after_a_few_wrong_pins() {
+        let mut pins = PinGuard::default();
+        let now = Instant::now();
+        for _ in 0..MAX_PIN_FAILURES {
+            assert!(!pins.locked(ip(1), now));
+            pins.failed(ip(1), now);
+        }
+        assert!(pins.locked(ip(1), now));
+        assert!(!pins.locked(ip(2), now), "other addresses are not punished");
+        assert!(!pins.locked(ip(1), now + PIN_LOCKOUT), "the lockout ends");
+    }
+
+    #[test]
+    fn rotating_addresses_hits_the_global_limit() {
+        let mut pins = PinGuard::default();
+        let now = Instant::now();
+        // One wrong PIN from each of many addresses never trips the per-address limit...
+        for n in 0..MAX_GLOBAL_PIN_FAILURES {
+            assert!(!pins.locked(ip(n), now));
+            pins.failed(ip(n), now);
+        }
+        // ...but the total does, for every address, including new ones.
+        assert!(pins.locked(ip(10_000), now));
+        assert!(pins.locked(ip(10_000), now + PIN_LOCKOUT / 2));
+        assert!(!pins.locked(ip(10_000), now + PIN_LOCKOUT));
+        // A right PIN clears its own address but not the total.
+        pins.failed(ip(1), now + PIN_LOCKOUT);
+        pins.succeeded(ip(1));
+        assert!(pins.global.is_some());
+    }
+
+    #[test]
+    fn remembered_addresses_are_capped_oldest_first() {
+        let mut pins = PinGuard::default();
+        let start = Instant::now();
+        let total = u32::try_from(MAX_PIN_ENTRIES).unwrap() + 10;
+        for n in 0..total {
+            pins.failed(ip(n), start + Duration::from_millis(u64::from(n)));
+        }
+        assert_eq!(pins.by_ip.len(), MAX_PIN_ENTRIES);
+        assert!(!pins.by_ip.contains_key(&ip(0)), "the oldest was kept");
+        assert!(pins.by_ip.contains_key(&ip(total - 1)));
+    }
+
+    #[test]
+    fn secrets_compare_by_value_whatever_their_length() {
+        assert!(equal_secret("1234", "1234"));
+        assert!(!equal_secret("1234", "1235"));
+        assert!(!equal_secret("1234", "12345"));
+        assert!(!equal_secret("", "1234"));
+        assert!(equal_secret("", ""));
+    }
 }

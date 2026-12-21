@@ -28,7 +28,10 @@ pub use client::{
     connect, send_files,
 };
 pub use protocol::{FileOffer, InfoResponse, OfferRequest, OfferResponse};
-pub use server::{IncomingOffer, RESUME_WINDOW, Receiver, ReceiverConfig, ReceiverEvent};
+pub use server::{
+    HANDSHAKE_TIMEOUT, IDLE_TIMEOUT, IncomingOffer, MAX_CONNECTIONS_PER_IP, RESUME_WINDOW,
+    Receiver, ReceiverConfig, ReceiverEvent,
+};
 
 /// Up to this many files upload at the same time.
 pub const MAX_PARALLEL_UPLOADS: usize = 3;
