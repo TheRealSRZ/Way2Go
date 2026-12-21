@@ -6,9 +6,14 @@ protected with **post-quantum encryption**.
 
 Website: [way2go.fyi](https://way2go.fyi)
 
-> **Status:** version 0.1 is out. It is an early release, so please
-> [report problems](https://github.com/TheRealSRZ/Way2Go/issues). See the [roadmap](#roadmap) for
-> what comes next.
+> **Status:** Way2Go is an early release, so please
+> [report problems](https://github.com/TheRealSRZ/Way2Go/issues). Version 0.2 is about security and
+> reliability; see the [changelog](CHANGELOG.md) and the [roadmap](#roadmap).
+
+> **Upgrading from 0.1:** Way2Go 0.2 does not connect to 0.1, in either direction, because 0.1's
+> verification code was too weak ([threat model](docs/threat-model.md), finding W2G-01). A 0.1
+> device still shows up in the list, but transfers with it stop with a message to update. Update
+> both devices.
 
 ## Download
 
@@ -22,9 +27,11 @@ Get the latest build from [GitHub Releases](https://github.com/TheRealSRZ/Way2Go
 | `Way2Go-android-arm64.apk` | Smaller download for modern 64-bit phones |
 
 Each release lists SHA-256 checksums in `SHA256SUMS.txt` and carries GitHub build provenance, so
-you can check that a file was built from this repository. Windows files are not code signed yet:
-signing through the SignPath Foundation is prepared and switches on once the project is accepted
-(see the [code signing policy](https://way2go.fyi/code-signing-policy)).
+you can check that a file was built from this repository: see
+[docs/release-safety.md](docs/release-safety.md) for how, and why antivirus tools may still warn.
+Windows files are not code signed yet: signing through the SignPath Foundation is prepared and
+switches on once the project is accepted (see the
+[code signing policy](https://way2go.fyi/code-signing-policy)).
 
 ## How to use it
 
@@ -32,7 +39,8 @@ signing through the SignPath Foundation is prepared and switches on once the pro
 2. Open Way2Go on both. Nearby devices appear on their own.
 3. Pick files or folders and a device. The receiver sees who is sending and what, and taps
    **Accept** or **Decline**.
-4. Both screens show the same verification code: check that they match.
+4. Both screens show the same verification code: check that they match. Tap **Codes match,
+   trust this device** and Way2Go checks that device's identity for you from then on.
 
 If a device does not show up, scan its pairing QR code, enter its IP address, or let Way2Go scan
 the network. On Windows, allow Way2Go on **Private** networks (the installer offers to add that
@@ -44,18 +52,26 @@ firewall rule).
   an internet connection or a phone hotspot with mobile data turned off is enough. See
   [Offline and hotspots](#offline-and-hotspots) for the details.
 - **Fast:** files go straight from device to device at local network speed, several at once, with
-  no size limit.
+  no size limit. Interrupted transfers between 0.2 devices resume where they stopped, and Android
+  keeps transfers running in the background.
 - **Private:** nothing leaves your network, and nothing is saved until the receiver taps Accept.
-  Each file is checked with SHA-256 before it is saved, and existing files are never overwritten.
-- **Future-proof security:** TLS 1.3 with the hybrid X25519 + ML-KEM-768 key exchange, and device
-  identities signed with both Ed25519 and ML-DSA-65. Details in [docs/crypto.md](docs/crypto.md).
+  Each file is checked with SHA-256 before it is saved, existing files are never overwritten, and
+  disguised or unsafe file names and links are refused. What the app stores is listed in
+  [docs/app-storage.md](docs/app-storage.md).
+- **Future-proof security:** TLS 1.3 with the hybrid X25519 + ML-KEM-768 key exchange, device
+  identities signed with both Ed25519 and ML-DSA-65, and a verification code that is new for every
+  connection. Details in [docs/crypto.md](docs/crypto.md); risks and their status in
+  [docs/threat-model.md](docs/threat-model.md).
+- **Trusted devices:** verify a device once and Way2Go recognises it from then on, warns if its
+  identity changes, and can accept files only from trusted devices.
 - **Finds devices on its own:** signed discovery over multicast, with QR pairing codes, typed IP
-  addresses and a network scan for networks that block multicast. A device never lists itself, and
-  VirtualBox, Hyper-V, VMware, WSL and Docker adapters are skipped.
-- **Settings:** device name, where received files go, an optional receive PIN, light or dark theme,
-  and transfer history on or off.
-- **History:** a short summary of what was sent and received, kept only on the device, which you
-  can clear.
+  addresses and a network scan for networks that block multicast. It follows network changes,
+  such as turning on a hotspot, without a restart. A device never lists itself, and virtual
+  machine, mobile data and VPN adapters are skipped.
+- **Settings:** device name, where received files go, receiving on or off, an optional receive PIN
+  (kept in secure storage), light or dark theme, and transfer history on or off.
+- **History:** a short summary of what was sent and received, kept only on the device for as long
+  as you choose (forever, 30 or 7 days), which you can clear.
 
 ## Offline and hotspots
 
@@ -72,9 +88,12 @@ A few things to know:
   PC can send but cannot receive, and may not find the phone.
 - **Some hotspots and guest Wi-Fi networks keep devices apart** ("client isolation"). Two devices
   connected to such a network cannot reach each other; the phone running the hotspot can still
-  reach each of them.
+  reach each of them. QR pairing or a typed IP address helps only when a network blocks multicast
+  alone; it cannot get past client isolation, so use a phone hotspot instead.
 - **A phone may need mobile data to turn its hotspot on** if its carrier checks tethering first.
   Most phones do not.
+
+More on discovery, hotspots and troubleshooting in [docs/networking.md](docs/networking.md).
 
 ## Repository layout
 
@@ -84,7 +103,7 @@ A few things to know:
 | [`cli/`](cli) | `way2go-cli`, a command-line Way2Go for testing between PCs |
 | [`app/`](app) | Flutter app for Android and Windows; `app/rust` bridges to the core |
 | [`website/`](website) | Astro website for [way2go.fyi](https://way2go.fyi), deployed to Cloudflare Workers |
-| [`docs/`](docs) | Protocol, crypto and code signing docs, and the brand artwork |
+| [`docs/`](docs) | Protocol, crypto, networking, threat model, storage, release safety and code signing docs, and the brand artwork |
 | [`tool/`](tool) | Helper scripts, such as rendering the brand icons |
 
 ## Building from source
@@ -151,7 +170,8 @@ cd app && flutter_rust_bridge_codegen generate
 | 2. Apps | Device list, send and receive screens, QR pairing (done) |
 | 3. Release v0.1 | New look, settings, history, installer, portable .zip and APKs on GitHub Releases (done) |
 | 4. Go live | Website live on way2go.fyi (done); signed Windows builds, winget and F-Droid (next) |
-| 5. v0.2 | Android share menu and background transfers, Windows drag and drop |
+| 5. v0.2 | Security and reliability: per-session codes, trusted devices, resumable transfers, background transfers on Android (in progress) |
+| 6. Next | Android share menu, Windows drag and drop |
 
 ## Contributing
 

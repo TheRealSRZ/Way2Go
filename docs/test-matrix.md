@@ -1,0 +1,200 @@
+# v0.2 physical test matrix
+
+A checklist for testing a v0.2 release candidate on real devices before it is published. Fill in
+**Result** (pass, fail, n/a) and **Notes** (what you saw, times, error text) as you go. Automated
+tests in CI cover the protocol and file-system rules; this list covers what only real devices,
+networks and operating systems can show.
+
+**Devices**
+
+- **PC:** Windows 11, AMD Ryzen 5 5600G, Wi-Fi and Ethernet.
+- **Phone:** vivo V40, Android 16.
+- **Old phone or PC with Way2Go 0.1.0** for the compatibility rows (section 10). Keep one 0.1.0
+  copy, such as the 0.1.0 portable zip on a second PC or the 0.1.0 APK on another phone.
+
+**Legend**
+
+- **NV** in the ID: never verified on a real device. That is every v0.2 feature, and also the
+  phone hotspot with mobile data off, which v0.1 described but never tested.
+- PC→phone: the PC sends, the phone receives. Phone→PC: the other way round.
+- Sizes: **S** one small file (a photo, under 10 MB); **L** one file of 1 GB or more (a video);
+  **F** a folder with many files (at least 1,000 files in a few nested folders, such as a photo
+  library or a source code folder).
+- Rows without NV test v0.1 features, but run them on the v0.2 build too: the secure channel
+  changed under them.
+- Unless a row says otherwise: both devices on the home router's Wi-Fi (N1), Windows network
+  set to Private, first contact already done and the other device trusted, no PIN, receiving on.
+
+**Networks**
+
+| Id | Network |
+| --- | --- |
+| N1 | Home router Wi-Fi: PC and phone both on Wi-Fi |
+| N2 | Phone hotspot with **mobile data off**: the vivo runs the hotspot, the PC joins it |
+| N3 | PC on Ethernet, phone on the router's Wi-Fi (same router) |
+| N4 | N1 or N2 with the Windows network set to **Public** instead of Private |
+| N5 | Router guest network or client isolation turned on, if the router has it (both devices on it) |
+
+Before starting: note the release tag or commit, how the PC version was installed, and the free
+space on both devices.
+
+## 1. Installing
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| I1 NV | Download the portable zip in Edge, unzip, run `way2go.exe` | SmartScreen may warn ("More info", "Run anyway"). Defender raises no detection. On first receive, Windows asks to allow it through the firewall; tick **Private** only | | |
+| I2 NV | Run `Way2Go-Setup-x64.exe`, choose **Install for all users** (admin), keep the firewall box ticked | UAC prompt once. Licence page shown. Installs to Program Files. Way2Go starts after setup **not** elevated (Task Manager, Details, "Elevated" column = No) | | |
+| I3 NV | After I2: open `wf.msc`, Inbound Rules, rule "Way2Go" | One rule, program `...\way2go.exe`, inbound, allow, profile **Private** only. No `netsh` or PowerShell window appeared during setup | | |
+| I4 NV | Uninstall (Settings, Apps) after I2 | App removed, the "Way2Go" firewall rule is gone. `%APPDATA%\Way2Go\Way2Go` may remain (expected) | | |
+| I5 NV | Run the installer again, choose **Install for me only** | No UAC prompt. No firewall option offered. Installs under the user's profile. Receiving works after allowing the Windows firewall prompt | | |
+| I6 NV | `way2go.exe`, `way2go_bridge.dll` and the installer: right-click, Properties, Details | Product name Way2Go, same version on all three, company, description and copyright filled in | | |
+| I7 NV | Upload the installer, the zip and both APKs to VirusTotal (optional) | Note any detections and engine names, for a false-positive report | | |
+| I8 NV | Fresh install of `Way2Go-android-arm64.apk` on the vivo (uninstall any old copy first) | Android asks to allow the browser or file manager to install apps. Play Protect may offer to scan: the scan finds nothing. No warning about high-risk permissions | | |
+| I9 NV | App info for Way2Go on the vivo, Permissions | Only Camera (asked when the QR scanner opens), Notifications (asked at the first transfer) and Nearby/network access. No SMS, contacts, location, storage or accessibility | | |
+| I10 NV | Update the phone from 0.1.0 to 0.2 by installing the 0.2 APK over it | Installs as an update (same signing key), keeps settings, history and identity | | |
+| I11 NV | `gh attestation verify <file> --repo TheRealSRZ/Way2Go` and SHA-256 against `SHA256SUMS.txt` for each download | Both pass ([release-safety.md](release-safety.md)) | | |
+
+## 2. Discovery and basic transfer on each network
+
+For each row: open Way2Go on both, check each device appears in the other's list (note how many
+seconds), then send S in the given direction.
+
+| Id | Network and direction | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| D1 | N1, PC→phone | Both list each other within about 5 s. File arrives, SHA-256 checked, history entry on both | | |
+| D2 | N1, phone→PC | Same as D1 | | |
+| D3 NV | N2 (hotspot, mobile data off), PC→phone | Both list each other (multicast, or the automatic scan within about 15 s). File arrives. No mobile data used (data stays off) | | |
+| D4 NV | N2, phone→PC | Same as D3. If Windows marked the hotspot Public, see N4 rows first | | |
+| D5 NV | N3 (PC on Ethernet, phone on Wi-Fi), PC→phone | Both list each other. File arrives | | |
+| D6 NV | N3, phone→PC | Same as D5 | | |
+| D7 NV | N4 (Windows network Public), phone→PC | PC home screen shows "Windows treats this network as Public..." hint. Sending to the PC fails with a clear error, no hang | | |
+| D8 NV | N4, PC→phone | Sending from the PC still works | | |
+| D9 NV | N4, then set the network to Private in Windows Settings | Hint disappears within 15 s (or on switching back to Way2Go). Phone→PC now works | | |
+| D10 NV | N5 (client isolation), both directions | Devices likely do not appear. After about 20 s the client isolation hint shows. A send that fails says the device is unreachable. QR pairing does **not** help here (expected) | | |
+| D11 NV | N1: turn on the vivo's hotspot while Way2Go is open, connect the PC to it, without restarting either app | Devices find each other on the new network within a few seconds | | |
+| D12 NV | Phone with mobile data on and Wi-Fi off, PC elsewhere | Way2Go announces nothing over mobile data (the list stays empty, the "not on a network" hint shows) | | |
+| D13 | N1: QR pairing. On the PC choose Pair with a QR code; scan it with the phone | Phone connects to the PC, no code comparison needed (QR pins the identity) | | |
+| D14 | N1: type the PC's IP address on the phone | Phone finds the PC | | |
+
+## 3. Sizes and directions
+
+On N1 unless noted. Note the time and average speed.
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| T1 NV | S, PC→phone and phone→PC | Arrives, appears in the save folder with the same name | | |
+| T2 NV | L (1 GB+), PC→phone | Arrives intact (compare SHA-256 on both: `Get-FileHash` on the PC, a file manager or `sha256sum` on the phone). Phone screen may turn off during the transfer | | |
+| T3 NV | L, phone→PC | Same as T2 | | |
+| T4 NV | F (1,000+ files, nested), PC→phone | Folder structure kept, all files present, count matches | | |
+| T5 NV | F, phone→PC | Same as T4 | | |
+| T6 NV | L on N2 (hotspot, mobile data off), both directions | Arrives intact | | |
+| T7 NV | Send the same file twice to the same device | Second copy saved as `name (1).ext`; the first is untouched | | |
+| T8 NV | Send L to the phone when it has less free space than the file | Sender sees "not enough space" (or similar) **before** the phone asks to accept. Nothing is written | | |
+| T9 NV | PC→phone: a photo and a video | After arriving on the phone, they appear in the Gallery straight away (media scan) | | |
+
+## 4. Verification codes and trusted devices
+
+Start with no trust: on both devices remove each other in Settings, Trusted devices.
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| V1 NV | First contact, PC→phone, S | Both screens show the same 12-character code. Tap **Codes match, trust this device** on the phone | | |
+| V2 NV | Cancel, then send again without trusting (repeat V1 twice without trusting) | The code is **different** each time, and always the same on both screens | | |
+| V3 NV | After trusting: send again PC→phone | Trusted badge on the device. No code to compare ("Way2Go checks its identity for you") | | |
+| V4 NV | Same as V1–V3 phone→PC | Same | | |
+| V5 NV | Trusted devices page: rename (nickname), then remove a device | Nickname shown in the list. After removing, the next transfer asks to compare codes again | | |
+| V6 NV | Identity change: trust the phone on the PC, then on the phone Settings, Reset identity (or reinstall the app with data cleared) | PC shows "Identity changed" for that device and does not send to it until it is removed and verified again | | |
+| V7 NV | **Only accept from trusted devices** on, then send from an untrusted device | Offer declined without asking; the sender sees a clear refusal | | |
+| V8 NV | Same setting on, send from a trusted device | Accepted as usual | | |
+
+## 5. PIN
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| P1 NV | Set a PIN on the phone, send PC→phone with the right PIN | Accept prompt shown after the PIN; file arrives | | |
+| P2 NV | Wrong PIN | Clear "wrong PIN" error on the sender, no prompt on the phone | | |
+| P3 NV | 5 or more wrong PINs in a row | "Too many wrong PINs. Wait a minute, then try again." Right PIN refused until the lockout ends | | |
+| P4 NV | Restart the phone app (and reboot the phone) | PIN still required; the PIN is not shown anywhere in Settings | | |
+| P5 NV | Upgrade with a 0.1 PIN: set a PIN in 0.1.0, install 0.2 over it | PIN still works after the upgrade. On the PC: `%APPDATA%\Way2Go\Way2Go\settings.json` no longer contains the PIN | | |
+| P6 NV | PIN set on the PC, phone→PC | Same as P1–P3 | | |
+
+## 6. Receive switch
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| R1 NV | Turn **Receive files** off on the phone | Home screen says receiving is off. The phone disappears from the PC's list within about 16 s. A send by IP or QR fails clearly | | |
+| R2 NV | With receiving off, send phone→PC | Sending still works | | |
+| R3 NV | Turn receiving back on | Phone reappears on the PC; PC→phone works | | |
+| R4 NV | Same on the PC (R1–R3) | Same | | |
+
+## 7. Interruptions and resume
+
+Use L so there is time to interrupt. Each row in both directions where it says so.
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| X1 NV | PC→phone: turn the **phone's** Wi-Fi off mid-transfer for 30 s, then on | Sender shows a Reconnecting/Waiting state, then continues from where it stopped (not from 0). File arrives intact (SHA-256) | | |
+| X2 NV | Phone→PC: turn the phone's Wi-Fi off for 30 s | Same as X1 | | |
+| X3 NV | Turn the **PC's** Wi-Fi off for 30 s (N1), both directions | Same as X1 | | |
+| X4 NV | Keep Wi-Fi off for more than 2.5 minutes | Sender gives up with a clear error. Receiver drops the partial file within 10 minutes; no `.way2go-part` left in the save folder | | |
+| X5 NV | Phone→PC and PC→phone: lock the phone screen during the transfer, wait 2 minutes | Transfer keeps running. Progress notification visible on the lock screen | | |
+| X6 NV | Same with Way2Go sent to the background (home button, open another app) for 5 minutes | Transfer keeps running (foreground service notification). vivo battery manager does not kill it; if it does, note the battery setting | | |
+| X7 NV | Phone in the background, PC sends a new offer | Phone shows a notification; tapping it opens Way2Go with the accept prompt and code | | |
+| X8 NV | N2: turn the hotspot off for 30 s mid-transfer, then on again | PC reconnects and the transfer resumes, or fails clearly if the hotspot changes address | | |
+| X9 NV | Cancel mid-transfer from the sender, then from the receiver | Both sides show cancelled. No `.way2go-part` file left in the save folder | | |
+| X10 NV | Force-stop the receiving app mid-transfer, open it again an hour later | `.way2go-part` file left by the crash is deleted on start (after an hour) | | |
+| X11 NV | Unplug the PC's Ethernet mid-transfer (N3) for 30 s | Same as X1 | | |
+
+## 8. File system safety
+
+These are covered by automated tests; on devices, check the cases a user can actually set up.
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| F1 NV | On the PC, in the save folder, make a junction: `mklink /J Photos C:\Temp` (cmd, no admin needed). Send a folder named `Photos` phone→PC | Transfer refused with a clear error. Nothing is written to `C:\Temp` | | |
+| F2 NV | PC→phone: a file whose name hides its type with a right-to-left override. Make it in PowerShell: `New-Item ("invoice" + [char]0x202E + "gpj.exe")` | Offer refused with a clear error; nothing is written | | |
+| F3 NV | Delete the save folder while Way2Go is open, then receive | Folder is recreated and the file arrives | | |
+
+## 9. Android specifics
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| A1 NV | First transfer after a fresh install | Android 16 asks for notification permission. Declining still lets transfers run | | |
+| A2 NV | During a transfer | Ongoing progress notification; it goes away when the transfer ends | | |
+| A3 NV | Settings, Apps, Way2Go, Battery: default (not unrestricted) | X5 and X6 still pass; note if vivo needed "Allow background activity" | | |
+| A4 NV | Android Settings, Google, Backup, or a phone-to-phone copy | Way2Go's data is not included (identity stays on this phone) | | |
+| A5 NV | Received files location | `Downloads/Way2Go` (or the chosen folder), visible in the Files app | | |
+
+## 10. Compatibility with Way2Go 0.1.0
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| C1 NV | 0.1.0 device and 0.2 device on N1 | They still see each other in the device list | | |
+| C2 NV | 0.2 sends to 0.1.0 | Clear error asking to update both devices to 0.2. No hang, nothing sent | | |
+| C3 NV | 0.1.0 sends to 0.2 | 0.1.0 shows its "incompatible device" error. No hang. 0.2 shows no prompt | | |
+
+## 11. Storage and privacy
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| S1 NV | History: set "Keep entries for" to 7 days; check older entries | Entries older than 7 days disappear when the History page opens | | |
+| S2 NV | Clear history | Asks first, then the list is empty | | |
+| S3 NV | Unreadable identity on the PC: close Way2Go, copy `%APPDATA%\Way2Go\Way2Go\flutter_secure_storage.dat` aside, overwrite it with junk bytes, open Way2Go | A page says the identity cannot be used, with **Try again** and **Reset identity**. No new identity is made without asking. Restore the copy afterwards (or reset and re-trust) | | |
+| S4 NV | Look inside `settings.json`, `trusted.json`, `history.json` on the PC | No PIN, no secret keys, no file paths or IP addresses in history | | |
+| S5 NV | Uninstall on the phone | App data and identity gone; received files stay | | |
+
+## 12. Hardening checks (being added in v0.2)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| H1 NV | While a transfer runs, a second device sends to the same receiver | Second sender gets "busy" quickly; the first transfer is not disturbed | | |
+| H2 NV | Receiving while a port scanner or many connections hit the PC from one address (optional, for example `nmap -p 52020` from another PC) | Receiving from other devices keeps working | | |
+
+## Sign-off
+
+| Item | Result | Notes |
+| --- | --- | --- |
+| Release tag or commit | | |
+| Every NV row run at least once | | |
+| Rows that failed, with issue links | | |
+| Tested by and date | | |

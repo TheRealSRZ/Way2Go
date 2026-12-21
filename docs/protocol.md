@@ -10,7 +10,8 @@ authenticated TLS channel unless it says otherwise.
 | --- | --- |
 | Multicast group | `224.0.0.168` (inside 224.0.0.0/24, which Android devices reliably deliver) |
 | Port (UDP and TCP) | `52020`, configurable |
-| ALPN | `way2go/1` |
+| ALPN | `way2go/2` (v0.2; `way2go/1` is still offered, only to recognise and refuse Way2Go 0.1) |
+| Protocol version (`v`, `/api/v1`) | `1` |
 | Crypto suite | `w2g-pq1` |
 
 Way2Go deliberately uses its own port, group and paths, so it can run alongside other local
@@ -48,14 +49,19 @@ address finds a device when multicast is blocked. Implemented in
   Once a fingerprint is heard with one key, hellos claiming it with another key are ignored until
   it times out. Apps can also compare the key with a pinned device's stored identity.
 - A device not heard from for 16 seconds is reported lost.
-- A hello with another `v` or `suite` is reported as "update needed" rather than ignored.
+- A hello with another `v` or `suite` is reported as "update needed" rather than ignored (at most
+  once a minute per address).
 - Names are trimmed, stripped of control characters and cut to 64 characters.
+- Datagram size, per-address rate, reply and list-size limits are in
+  [networking.md](networking.md#limits-that-keep-discovery-safe-on-a-shared-network).
 
 ### Fallbacks when multicast is blocked
 
-1. **Subnet scan:** after about 3 seconds with no hellos, `GET /api/v1/info` on every address of
-   the local /24 on the Way2Go port. Each probe is a full secure connection, so every device
-   found has proven its fingerprint ([`core/src/scan.rs`](../core/src/scan.rs)).
+1. **Subnet scan:** after a few seconds with no hellos, `GET /api/v1/info` on the addresses of
+   each local network on the Way2Go port, sized to the network (every host of a /24 or smaller,
+   one /24 of a larger network up to /16, nothing beyond; at most 1,024 addresses, see
+   [networking.md](networking.md#the-subnet-scan)). Each probe is a full secure connection, so
+   every device found has proven its fingerprint ([`core/src/scan.rs`](../core/src/scan.rs)).
 2. **QR code:** the receiver shows `way2go://<ip>:<port>/<fingerprint>`
    ([`core/src/uri.rs`](../core/src/uri.rs)). Scanning it pins the fingerprint for the first
    connection.
@@ -63,10 +69,20 @@ address finds a device when multicast is blocked. Implemented in
 
 ## 2. Secure channel
 
-TCP connect, TLS 1.3 handshake, then channel binding as in [crypto.md](crypto.md). After that the
-connection carries HTTP/1.1. Every connection is authenticated separately; extra upload
-connections are pinned to the fingerprint the first one proved. The handshake and binding must
-finish within 15 seconds.
+TCP connect, TLS 1.3 handshake with ALPN `way2go/2`, then channel binding: three length-prefixed
+messages in which the client commits to a random nonce and signs the TLS exporter, the server
+answers with its signed identity and nonce, and the client reveals its nonce. Both sides then
+derive the per-session verification code. The messages, signatures and code are specified in
+[crypto.md](crypto.md#secure-channel). After that the connection carries HTTP/1.1. Every
+connection is authenticated separately; extra upload connections are pinned to the fingerprint
+the first one proved. The handshake and binding must finish within 15 seconds, and the binding
+exchange alone within 10 seconds.
+
+If the peer negotiates `way2go/1` (Way2Go 0.1), a 0.2 client stops before sending anything and
+reports that the other device must be updated; a 0.2 server answers the 0.1 hello with a suite of
+`way2go/2 required: update Way2Go to 0.2 or later` and closes, so 0.1 shows its "incompatible
+device" error instead of hanging. There is no fallback to the 0.1 exchange
+([why](crypto.md#compatibility-with-01)).
 
 ## 3. HTTP API
 
@@ -187,16 +203,16 @@ is deleted. When every file has been saved or has failed, the session ends.
 ### Cancel
 
 `DELETE /api/v1/transfers/{id}` from the device that made the offer stops running uploads and
-deletes partial files. The sender also sends it, as a best effort, when it gives up.
+deletes partial files. The sender also sends it, as a best effort, when it gives up. The
+receiver's user can cancel too; the sender's next request then gets `410`.
 
 ### Resume
 
 From v0.2, an upload interrupted by a dropped connection (Wi-Fi roaming, a restarted hotspot, the
 sending app paused in the background) continues where it stopped, within the same session. It
 needs both sides to support it: the sender lists `"resume"` in the offer's `features` and the
-receiver lists it in the answer's `features`. Otherwise both behave exactly as in v0.1, and the
-protocol version and ALPN stay `1` and `way2go/1`, since nothing changes for a peer that does not
-take part.
+receiver lists it in the answer's `features`. Otherwise both behave exactly as in v0.1. Resume
+is negotiated only through `features`: it changes neither the protocol version nor the ALPN.
 
 **Receiver.** In a resumable session, when an upload's body breaks off, ends short, sends nothing
 for 30 seconds, or is stopped by a resume check (below), the receiver flushes what it received to
@@ -271,10 +287,13 @@ before taking new ones.
 When the receiver starts, and when its save folder changes, it deletes `*.way2go-part` files in
 the save folder tree that were last written more than an hour ago (left by a crash). The sweep
 never follows or deletes links, goes at most 32 folders deep and looks at no more than 100,000
-entries. The receiver's user can cancel too; the sender's next request then gets
-`410`.
+entries.
 
 ## Versioning
 
 `v` in the hello and the `/api/v1` prefix change together. A device that sees a higher major
 version it does not speak shows "Update Way2Go to connect to this device" instead of trying.
+
+The secure channel is versioned separately, by ALPN: v0.2 changed channel binding (`way2go/2`)
+but not `v`, the hello or the HTTP API, so 0.1 and 0.2 devices still discover each other, and the
+secure channel tells them to update.

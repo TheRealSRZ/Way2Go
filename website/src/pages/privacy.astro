@@ -1,20 +1,135 @@
 ---
 import Base from '../layouts/Base.astro';
+
+const repo = 'https://github.com/TheRealSRZ/Way2Go';
 ---
 
-<Base title="Privacy · Way2Go">
-  <section>
+<Base
+  title="Privacy · Way2Go"
+  description="What the Way2Go app stores on your device, how it is protected, what other devices on your network see, and how to delete it."
+>
+  <section class="page-intro">
+    <p class="eyebrow">Privacy</p>
     <h1>Privacy</h1>
-    <p>Way2Go collects nothing. There are no accounts, analytics, crash reports or ads.</p>
-    <p>
-      Files travel only between your own devices, over the local network they share. They never
-      pass through a server run by Way2Go or anyone else.
+    <p class="lead">
+      Way2Go collects nothing. There are no accounts, servers, analytics, crash reports or ads, and
+      the app never contacts the internet.
     </p>
     <p>
-      While receiving is turned on, Way2Go announces your chosen device name, device type and a
-      public key fingerprint to other devices on the same network, so they can find you. You can
-      turn receiving off at any time.
+      Files travel only between your own devices, over the Wi-Fi network or phone hotspot they
+      share. They never pass through a server run by Way2Go or anyone else.
     </p>
+  </section>
+
+  <section>
+    <h2>What the app keeps on your device</h2>
+    <p>
+      Way2Go keeps a small amount of data on the device it runs on, in its own app folder: on
+      Android the app's private storage, which other apps cannot read, and on Windows
+      the <code>%APPDATA%\Way2Go\Way2Go</code> folder of the signed-in user.
+    </p>
+    <ul>
+      <li>
+        <strong>Identity keys.</strong> The secret keys that prove this device is who it says it
+        is. Kept only in the system's secure storage, never written anywhere else.
+      </li>
+      <li>
+        <strong>Receive PIN,</strong> if you set one. Kept in secure storage, never shown on screen
+        after it is set.
+      </li>
+      <li>
+        <strong>Settings:</strong> device name, where received files go, whether a PIN is set (not
+        the PIN), theme, history on or off and how long to keep it, receiving on or off, and
+        "Only accept from trusted devices".
+      </li>
+      <li>
+        <strong>Trusted devices:</strong> for each device you verified, its public fingerprint, the
+        name it last used, a nickname if you set one, its kind and when you verified it. At most
+        100. Verification codes are never stored.
+      </li>
+      <li>
+        <strong>History,</strong> if turned on: for each finished transfer, the time, sent or
+        received, the other device's name, the name of the first file or folder, the number of
+        files, the total size and how it ended. At most 200 entries, kept forever, for 30 days or
+        for 7 days, as you choose. Never file paths, IP addresses or fingerprints.
+      </li>
+      <li>
+        <strong>Received files,</strong> in the folder you choose (by default <code>Downloads/Way2Go</code>).
+        They are ordinary files, like any download.
+      </li>
+    </ul>
+    <p>
+      The list of nearby devices and their addresses, verification codes, and the paths of files
+      you send are held in memory only and never saved. Way2Go writes no log files.
+    </p>
+  </section>
+
+  <section>
+    <h2>How it is protected</h2>
+    <ul>
+      <li>
+        <strong>Android:</strong> secrets are encrypted with a key held in the Android Keystore,
+        which is hardware-backed on most phones and cannot be exported, so a copy of the app's
+        files is useless on another phone. App data is left out of backups and phone-to-phone
+        copies.
+      </li>
+      <li>
+        <strong>Windows:</strong> secrets are encrypted with DPAPI for the signed-in Windows user, so
+        other users of the PC, and copies of the file on another PC, cannot read them.
+      </li>
+      <li>
+        If secure storage cannot be read (for example after restoring a backup onto a new phone),
+        Way2Go tells you and lets you try again or reset the identity. It never quietly makes a new
+        one. If a PIN cannot be read back, receiving is turned off until you set a new PIN.
+      </li>
+      <li>
+        Way2Go 0.1 kept the PIN in its settings file in plain text. Version 0.2 moves it into
+        secure storage on first start. If you set a PIN in 0.1 and want to be sure the old copy is
+        gone from the disk, change your PIN after upgrading.
+      </li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>What other devices on your network see</h2>
+    <p>Only devices on the same local network, never the internet:</p>
+    <ul>
+      <li>
+        While receiving is on, Way2Go announces your chosen device name, the device type and the
+        device's public key fingerprint, so other devices can find you. With receiving off, it
+        still uses these when looking for other devices, but marks itself as not receiving and
+        accepts no connections.
+      </li>
+      <li>
+        When you send, the receiver sees the names, folders and sizes of the files on offer, then
+        the files, over post-quantum encrypted connections, and your PIN entry if it asked for one.
+        Nothing is saved until the receiver accepts.
+      </li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>How to delete it</h2>
+    <ul>
+      <li>History: <strong>Clear history</strong> in Settings or on the History page.</li>
+      <li>Trusted devices: remove any device in Settings, under Trusted devices.</li>
+      <li>
+        Android: uninstalling Way2Go removes all of its data. Received files stay until you delete
+        them.
+      </li>
+      <li>
+        Windows: uninstalling may leave the <code>%APPDATA%\Way2Go\Way2Go</code> folder. Delete it to
+        remove the identity, PIN, settings, trusted devices and history. Received files stay until
+        you delete them.
+      </li>
+    </ul>
+    <p>
+      The full technical list is in <a href={`${repo}/blob/main/docs/app-storage.md`}>docs/app-storage.md</a>.
+    </p>
+  </section>
+
+  <section>
+    <h2>This website</h2>
     <p>This website uses no cookies and no tracking scripts.</p>
   </section>
 </Base>

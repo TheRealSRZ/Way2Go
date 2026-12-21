@@ -188,7 +188,7 @@ fingerprint simply fails channel binding.
 
 ## File integrity
 
-Each file is hashed with SHA-256 while it is written to a `.part` file. The file is renamed into
+Each file is hashed with SHA-256 while it is written to a `.way2go-part` file. The file is renamed into
 place only if the hash matches the value the sender sends after the last byte.
 
 ## Crypto agility
