@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
 /// The kind of device, used to pick an icon.
 enum DeviceKind {
@@ -88,6 +88,10 @@ class NodeConfig {
   /// If set, senders must know this PIN.
   final String? pin;
 
+  /// Whether to start receiving: accept connections and announce this device. When `false`
+  /// the device can still find others and send; see `Way2GoNode::set_receiving`.
+  final bool receiving;
+
   const NodeConfig({
     required this.secret,
     required this.deviceName,
@@ -95,6 +99,7 @@ class NodeConfig {
     required this.saveDir,
     required this.port,
     this.pin,
+    required this.receiving,
   });
 
   @override
@@ -104,7 +109,8 @@ class NodeConfig {
       deviceKind.hashCode ^
       saveDir.hashCode ^
       port.hashCode ^
-      pin.hashCode;
+      pin.hashCode ^
+      receiving.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -116,7 +122,8 @@ class NodeConfig {
           deviceKind == other.deviceKind &&
           saveDir == other.saveDir &&
           port == other.port &&
-          pin == other.pin;
+          pin == other.pin &&
+          receiving == other.receiving;
 }
 
 @freezed

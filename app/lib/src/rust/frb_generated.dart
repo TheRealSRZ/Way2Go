@@ -71,7 +71,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1334588699;
+  int get rustContentHash => -1734091326;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -110,6 +110,8 @@ abstract class RustLibApi extends BaseApi {
 
   int crateApiNodeWay2GoNodePort({required Way2GoNode that});
 
+  bool crateApiNodeWay2GoNodeReceiving({required Way2GoNode that});
+
   void crateApiNodeWay2GoNodeRefresh({required Way2GoNode that});
 
   bool crateApiNodeWay2GoNodeRespondToOffer({
@@ -128,6 +130,11 @@ abstract class RustLibApi extends BaseApi {
     required SendTarget target,
     required List<String> paths,
     String? pin,
+  });
+
+  Future<void> crateApiNodeWay2GoNodeSetReceiving({
+    required Way2GoNode that,
+    required bool enabled,
   });
 
   Future<Way2GoNode> crateApiNodeWay2GoNodeStart({required NodeConfig config});
@@ -427,7 +434,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "Way2GoNode_port", argNames: ["that"]);
 
   @override
-  void crateApiNodeWay2GoNodeRefresh({required Way2GoNode that}) {
+  bool crateApiNodeWay2GoNodeReceiving({required Way2GoNode that}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -437,6 +444,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodeReceivingConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeReceivingConstMeta =>
+      const TaskConstMeta(
+        debugName: "Way2GoNode_receiving",
+        argNames: ["that"],
+      );
+
+  @override
+  void crateApiNodeWay2GoNodeRefresh({required Way2GoNode that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -468,7 +504,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(session, serializer);
           sse_encode_bool(accept, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -502,7 +538,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 12,
             port: port_,
           );
         },
@@ -546,7 +582,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 12,
+              funcId: 13,
               port: port_,
             );
           },
@@ -569,6 +605,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<void> crateApiNodeWay2GoNodeSetReceiving({
+    required Way2GoNode that,
+    required bool enabled,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+            that,
+            serializer,
+          );
+          sse_encode_bool(enabled, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiNodeWay2GoNodeSetReceivingConstMeta,
+        argValues: [that, enabled],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNodeWay2GoNodeSetReceivingConstMeta =>
+      const TaskConstMeta(
+        debugName: "Way2GoNode_set_receiving",
+        argNames: ["that", "enabled"],
+      );
+
+  @override
   Future<Way2GoNode> crateApiNodeWay2GoNodeStart({required NodeConfig config}) {
     return handler.executeNormal(
       NormalTask(
@@ -578,7 +652,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 15,
             port: port_,
           );
         },
@@ -618,7 +692,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 16,
             port: port_,
           );
         },
@@ -648,7 +722,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 17,
             port: port_,
           );
         },
@@ -672,7 +746,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -700,7 +774,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 19,
             port: port_,
           );
         },
@@ -730,7 +804,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 20,
             port: port_,
           );
         },
@@ -755,7 +829,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(link, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_send_target,
@@ -782,7 +856,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(mine, serializer);
           sse_encode_String(theirs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -965,8 +1039,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   NodeConfig dco_decode_node_config(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return NodeConfig(
       secret: dco_decode_list_prim_u_8_strict(arr[0]),
       deviceName: dco_decode_String(arr[1]),
@@ -974,6 +1048,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       saveDir: dco_decode_String(arr[3]),
       port: dco_decode_u_16(arr[4]),
       pin: dco_decode_opt_String(arr[5]),
+      receiving: dco_decode_bool(arr[6]),
     );
   }
 
@@ -1365,6 +1440,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_saveDir = sse_decode_String(deserializer);
     var var_port = sse_decode_u_16(deserializer);
     var var_pin = sse_decode_opt_String(deserializer);
+    var var_receiving = sse_decode_bool(deserializer);
     return NodeConfig(
       secret: var_secret,
       deviceName: var_deviceName,
@@ -1372,6 +1448,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       saveDir: var_saveDir,
       port: var_port,
       pin: var_pin,
+      receiving: var_receiving,
     );
   }
 
@@ -1820,6 +1897,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.saveDir, serializer);
     sse_encode_u_16(self.port, serializer);
     sse_encode_opt_String(self.pin, serializer);
+    sse_encode_bool(self.receiving, serializer);
   }
 
   @protected
@@ -2067,6 +2145,10 @@ class Way2GoNodeImpl extends RustOpaque implements Way2GoNode {
   /// The TCP port this device receives on.
   int get port => RustLib.instance.api.crateApiNodeWay2GoNodePort(that: this);
 
+  /// Whether this device is receiving: accepting connections and announcing itself.
+  bool get receiving =>
+      RustLib.instance.api.crateApiNodeWay2GoNodeReceiving(that: this);
+
   /// Announces this device now, so others see it straight away.
   void refresh() =>
       RustLib.instance.api.crateApiNodeWay2GoNodeRefresh(that: this);
@@ -2099,6 +2181,13 @@ class Way2GoNodeImpl extends RustOpaque implements Way2GoNode {
     paths: paths,
     pin: pin,
   );
+
+  /// Turns receiving on or off. Off stops the transfer server, declines offers waiting for
+  /// an answer and tells other devices this one is not receiving; finding devices and
+  /// sending still work. Cancel a running incoming transfer first, or its partial files
+  /// stay behind.
+  Future<void> setReceiving({required bool enabled}) => RustLib.instance.api
+      .crateApiNodeWay2GoNodeSetReceiving(that: this, enabled: enabled);
 
   /// Applies new settings: the name others see, the folder received files go in, and the
   /// PIN senders must know (empty for none). Takes effect for the next transfer.

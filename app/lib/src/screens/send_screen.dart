@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../format.dart';
 import '../rust/api/types.dart';
 import '../state/outgoing.dart';
+import '../state/trusted.dart';
 import '../widgets/common.dart';
+import '../widgets/trust.dart';
 
 /// Progress of the current outgoing transfer.
 class SendScreen extends ConsumerWidget {
@@ -18,7 +20,10 @@ class SendScreen extends ConsumerWidget {
     }
     final notifier = ref.read(outgoingProvider.notifier);
     final theme = Theme.of(context);
-    final name = t.device.name;
+    final trusted = ref.watch(trustedProvider)[t.device.fingerprint];
+    final name = trusted?.displayName ?? t.device.name;
+    final code = t.verificationCode;
+    final proven = t.peerFingerprint;
 
     void close() {
       notifier.dismiss();
@@ -40,6 +45,7 @@ class SendScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(name, style: theme.textTheme.titleMedium),
+                      if (trusted != null) const TrustedBadge(),
                       Text(
                         _statusText(t),
                         key: const Key('send-status'),
@@ -51,8 +57,17 @@ class SendScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 16),
-            if (t.status == SendStatus.waiting && t.verificationCode != null)
-              VerificationCodeCard(code: t.verificationCode!, otherName: name),
+            if (code != null &&
+                proven != null &&
+                (t.status == SendStatus.waiting ||
+                    t.status == SendStatus.sending ||
+                    t.status == SendStatus.done))
+              VerificationPanel(
+                code: code,
+                fingerprint: proven,
+                name: t.device.name,
+                kind: t.device.kind,
+              ),
             if (t.status == SendStatus.preparing ||
                 t.status == SendStatus.connecting ||
                 t.status == SendStatus.waiting)
@@ -71,7 +86,11 @@ class SendScreen extends ConsumerWidget {
                     ? t.meter.timeLeft(t.totalSize)
                     : null,
               ),
-            if (t.status == SendStatus.failed) _FailureCard(transfer: t),
+            if (t.status == SendStatus.failed)
+              if (trusted != null && t.failure == SendFailure.wrongDevice)
+                IdentityChangedCard(trusted: trusted)
+              else
+                _FailureCard(transfer: t),
             const SizedBox(height: 16),
             if (t.files.isNotEmpty) ...[
               Text(

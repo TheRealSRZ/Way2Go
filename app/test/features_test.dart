@@ -177,7 +177,9 @@ void main() {
       await tester.tap(find.text('Save PIN'));
       await settle(tester);
       expect(backend.settingsCalls.last.pin, '2468');
-      expect(find.textContaining('PIN 2468'), findsOneWidget);
+      // The PIN itself is not shown, only that one is set.
+      expect(find.textContaining('2468'), findsNothing);
+      expect(find.textContaining('must enter your PIN'), findsOneWidget);
 
       await tester.tap(find.text('Ask senders for a PIN'));
       await settle(tester);
@@ -187,7 +189,7 @@ void main() {
     testWidgets('the theme can be forced dark', (tester) async {
       final backend = await pumpApp(tester);
       await openSettings(tester);
-      await tester.tap(find.text('Dark'));
+      await tapVisible(tester, find.text('Dark'));
       await settle(tester);
       final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
       expect(app.themeMode, ThemeMode.dark);
@@ -375,7 +377,13 @@ void main() {
         themeMode: ThemeMode.light,
         keepHistory: false,
       );
-      expect(AppSettings.fromJson(custom.toJson(), testSettings), custom);
+      // The PIN never goes in settings.json; only whether one is set.
+      expect(custom.toJson().containsKey('pin'), isFalse);
+      expect(custom.toJson()['pinSet'], isTrue);
+      expect(
+        AppSettings.fromJson(custom.toJson(), testSettings),
+        custom.copyWith(pin: ''),
+      );
       expect(AppSettings.fromJson('garbage', testSettings), testSettings);
       expect(
         AppSettings.fromJson({'deviceName': '', 'theme': 'neon'}, testSettings),

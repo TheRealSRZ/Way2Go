@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../rust/api/types.dart';
 import 'progress.dart';
 import 'providers.dart';
+import 'trusted.dart';
 
 /// Where an outgoing transfer stands.
 enum SendStatus {
@@ -41,6 +42,7 @@ class OutgoingTransfer {
     this.files = const [],
     this.totalSize = 0,
     this.verificationCode,
+    this.peerFingerprint,
     this.sent = const {},
     this.confirmed = const {},
     this.failure,
@@ -63,8 +65,11 @@ class OutgoingTransfer {
   final List<TransferFile> files;
   final int totalSize;
 
-  /// The code both screens show once connected.
+  /// The code both screens show once connected. Belongs to this connection only.
   final String? verificationCode;
+
+  /// The receiver's fingerprint, proven over the connection the code belongs to.
+  final String? peerFingerprint;
 
   /// Bytes sent per file id.
   final Map<String, int> sent;
@@ -90,6 +95,7 @@ class OutgoingTransfer {
     List<TransferFile>? files,
     int? totalSize,
     String? verificationCode,
+    String? peerFingerprint,
     Map<String, int>? sent,
     Set<String>? confirmed,
     SendFailure? failure,
@@ -103,6 +109,7 @@ class OutgoingTransfer {
     files: files ?? this.files,
     totalSize: totalSize ?? this.totalSize,
     verificationCode: verificationCode ?? this.verificationCode,
+    peerFingerprint: peerFingerprint ?? this.peerFingerprint,
     sent: sent ?? this.sent,
     confirmed: confirmed ?? this.confirmed,
     failure: failure ?? this.failure,
@@ -123,6 +130,9 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
   }
 
   /// Sends `paths` to `device`, replacing any finished transfer.
+  ///
+  /// The core is always told which fingerprint must answer, so a different device at the
+  /// same address is refused. For a trusted device that is the fingerprint the user verified.
   void start(NearbyDevice device, List<String> paths, {String? pin}) {
     final current = state;
     if (current != null && !current.isOver) {
@@ -131,10 +141,13 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
     _sub?.cancel();
     final id = _nextId++;
     state = OutgoingTransfer(id: id, device: device, paths: paths, pin: pin);
+    final trusted = ref
+        .read(trustedProvider.notifier)
+        .lookup(device.fingerprint);
     final target = SendTarget(
       ip: device.ip,
       port: device.port,
-      fingerprint: device.fingerprint,
+      fingerprint: trusted?.fingerprint ?? device.fingerprint,
     );
     _sub = ref
         .read(backendProvider)
@@ -164,10 +177,8 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
         files: files,
         totalSize: totalSize.toInt(),
       ),
-      SendUpdate_Connected(:final verificationCode) => current.copyWith(
-        status: SendStatus.waiting,
-        verificationCode: verificationCode,
-      ),
+      SendUpdate_Connected(:final fingerprint, :final verificationCode) =>
+        _connected(current, fingerprint, verificationCode),
       SendUpdate_Accepted() => current.copyWith(status: SendStatus.sending),
       SendUpdate_Progress(:final fileId, :final sent) => _progress(
         current,
@@ -188,6 +199,19 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
         failureMessage: message,
       ),
     };
+  }
+
+  OutgoingTransfer _connected(
+    OutgoingTransfer t,
+    String fingerprint,
+    String code,
+  ) {
+    ref.read(trustedProvider.notifier).sawName(fingerprint, t.device.name);
+    return t.copyWith(
+      status: SendStatus.waiting,
+      verificationCode: code,
+      peerFingerprint: fingerprint,
+    );
   }
 
   OutgoingTransfer _progress(OutgoingTransfer t, String fileId, int bytes) {

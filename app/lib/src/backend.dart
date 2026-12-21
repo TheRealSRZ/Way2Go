@@ -46,6 +46,13 @@ abstract interface class Way2GoBackend {
   /// Reads a `way2go://` link. Throws if it is not one.
   SendTarget parsePairingLink(String link);
 
+  /// Whether this device is receiving: accepting connections and announcing itself.
+  bool get receiving;
+
+  /// Turns receiving on or off. Off stops accepting connections and announcing this device;
+  /// finding other devices and sending keep working.
+  Future<void> setReceiving({required bool on});
+
   /// Applies the settings screen: this device's name, where received files go, and the
   /// PIN senders must know (empty for none). Throws if the folder cannot be used.
   Future<void> updateSettings({
@@ -102,6 +109,13 @@ class RustBackend implements Way2GoBackend {
 
   @override
   SendTarget parsePairingLink(String link) => rust.parsePairingLink(link: link);
+
+  @override
+  bool get receiving => _node.receiving;
+
+  @override
+  Future<void> setReceiving({required bool on}) =>
+      _node.setReceiving(enabled: on);
 
   @override
   Future<void> updateSettings({

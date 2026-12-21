@@ -10,7 +10,9 @@ import '../platform.dart';
 import '../state/history.dart';
 import '../state/providers.dart';
 import '../state/settings.dart';
+import '../state/trusted.dart';
 import '../widgets/common.dart';
+import '../widgets/trust.dart';
 
 /// The app's version, shown under About. Keep in step with `pubspec.yaml`.
 const appVersion = '0.1.0';
@@ -75,6 +77,26 @@ class SettingsScreen extends ConsumerWidget {
               onTap: () => _rename(context, ref),
             ),
             const _Heading('Receiving'),
+            SwitchListTile(
+              key: const Key('receive-switch'),
+              secondary: const Icon(Icons.download_outlined),
+              title: const Text('Receive files'),
+              subtitle: Text(
+                settings.receiving
+                    ? 'Other devices can find this one and offer you files'
+                    : 'Off. Other devices cannot find this one or send to it. '
+                          'You can still send.',
+              ),
+              value: settings.receiving,
+              onChanged: (on) => _apply(
+                context,
+                ref,
+                settings.copyWith(receiving: on),
+                error:
+                    'Way2Go could not start receiving. Close other copies of '
+                    'Way2Go and try again.',
+              ),
+            ),
             ListTile(
               leading: const Icon(Icons.folder_outlined),
               title: const Text('Save received files to'),
@@ -88,7 +110,8 @@ class SettingsScreen extends ConsumerWidget {
               subtitle: Text(
                 settings.pin.isEmpty
                     ? 'Anyone on your network can offer you files'
-                    : 'PIN ${settings.pin}. Senders must enter it first.',
+                    : 'Senders must enter your PIN first. It is kept in this '
+                          "device's secure storage.",
               ),
               value: settings.pin.isNotEmpty,
               onChanged: (on) => on
@@ -106,6 +129,24 @@ class SettingsScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+            SwitchListTile(
+              key: const Key('only-trusted-switch'),
+              secondary: const Icon(Icons.verified_user_outlined),
+              title: const Text('Only accept from trusted devices'),
+              subtitle: const Text(
+                'Offers from other devices are declined without asking',
+              ),
+              value: settings.onlyTrusted,
+              onChanged: (on) =>
+                  _apply(context, ref, settings.copyWith(onlyTrusted: on)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.devices_outlined),
+              title: const Text('Trusted devices'),
+              subtitle: Text(_trustedCount(ref.watch(trustedProvider).length)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openTrustedDevices(context),
+            ),
             const _Heading('Appearance'),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -147,6 +188,43 @@ class SettingsScreen extends ConsumerWidget {
               onChanged: (on) =>
                   _apply(context, ref, settings.copyWith(keepHistory: on)),
             ),
+            if (settings.keepHistory)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Keep entries for',
+                      style: theme.textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    SegmentedButton<HistoryRetention>(
+                      key: const Key('history-retention'),
+                      segments: const [
+                        ButtonSegment(
+                          value: HistoryRetention.forever,
+                          label: Text('Forever'),
+                        ),
+                        ButtonSegment(
+                          value: HistoryRetention.month,
+                          label: Text('30 days'),
+                        ),
+                        ButtonSegment(
+                          value: HistoryRetention.week,
+                          label: Text('7 days'),
+                        ),
+                      ],
+                      selected: {settings.historyRetention},
+                      onSelectionChanged: (choice) => _apply(
+                        context,
+                        ref,
+                        settings.copyWith(historyRetention: choice.single),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ListTile(
               leading: const Icon(Icons.delete_outline),
               title: const Text('Clear history'),
@@ -218,9 +296,9 @@ class SettingsScreen extends ConsumerWidget {
     final pin = await showDialog<String>(
       context: context,
       builder: (_) => _TextDialog(
-        title: 'Set a PIN',
+        title: current.pin.isEmpty ? 'Set a PIN' : 'Change PIN',
         label: 'PIN',
-        initial: current.pin,
+        initial: '',
         helper: '4 to 8 digits. Tell it to people who send you files.',
         maxLength: 8,
         digitsOnly: true,
@@ -230,7 +308,12 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     if (pin != null && context.mounted) {
-      await _apply(context, ref, current.copyWith(pin: pin));
+      await _apply(
+        context,
+        ref,
+        current.copyWith(pin: pin),
+        error: 'Way2Go could not save the PIN in secure storage. Try again.',
+      );
     }
   }
 
@@ -260,16 +343,18 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _apply(
     BuildContext context,
     WidgetRef ref,
-    AppSettings next,
-  ) async {
+    AppSettings next, {
+    String? error,
+  }) async {
     try {
       await ref.read(settingsProvider.notifier).apply(next);
     } on Object {
       if (context.mounted) {
         _tell(
           context,
-          'Way2Go could not use that setting. Check the folder exists and '
-          'that you can create files in it.',
+          error ??
+              'Way2Go could not use that setting. Check the folder exists and '
+                  'that you can create files in it.',
         );
       }
     }
@@ -281,6 +366,12 @@ class SettingsScreen extends ConsumerWidget {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 }
+
+String _trustedCount(int n) => switch (n) {
+  0 => 'None yet',
+  1 => '1 device',
+  _ => '$n devices',
+};
 
 /// Asks before clearing the history, and clears it if the user agrees.
 Future<void> confirmClearHistory(BuildContext context, WidgetRef ref) async {
