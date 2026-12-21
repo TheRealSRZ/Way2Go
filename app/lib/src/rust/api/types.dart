@@ -283,6 +283,13 @@ enum SendFailure {
   /// The device speaks another protocol or did not use post-quantum TLS.
   incompatible,
 
+  /// The device runs Way2Go 0.1, whose first-contact check is too weak to trust. Both
+  /// devices need 0.2 or later.
+  outdated,
+
+  /// The receiver does not have enough free space for the files.
+  noSpace,
+
   /// Could not reach the device, or the connection dropped.
   unreachable,
 

@@ -1461,10 +1461,12 @@ impl SseDecode for crate::api::types::SendFailure {
             3 => crate::api::types::SendFailure::RateLimited,
             4 => crate::api::types::SendFailure::WrongDevice,
             5 => crate::api::types::SendFailure::Incompatible,
-            6 => crate::api::types::SendFailure::Unreachable,
-            7 => crate::api::types::SendFailure::FileError,
-            8 => crate::api::types::SendFailure::OwnDevice,
-            9 => crate::api::types::SendFailure::Other,
+            6 => crate::api::types::SendFailure::Outdated,
+            7 => crate::api::types::SendFailure::NoSpace,
+            8 => crate::api::types::SendFailure::Unreachable,
+            9 => crate::api::types::SendFailure::FileError,
+            10 => crate::api::types::SendFailure::OwnDevice,
+            11 => crate::api::types::SendFailure::Other,
             _ => unreachable!("Invalid variant for SendFailure: {}", inner),
         };
     }
@@ -1934,10 +1936,12 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::SendFailure {
             Self::RateLimited => 3.into_dart(),
             Self::WrongDevice => 4.into_dart(),
             Self::Incompatible => 5.into_dart(),
-            Self::Unreachable => 6.into_dart(),
-            Self::FileError => 7.into_dart(),
-            Self::OwnDevice => 8.into_dart(),
-            Self::Other => 9.into_dart(),
+            Self::Outdated => 6.into_dart(),
+            Self::NoSpace => 7.into_dart(),
+            Self::Unreachable => 8.into_dart(),
+            Self::FileError => 9.into_dart(),
+            Self::OwnDevice => 10.into_dart(),
+            Self::Other => 11.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -2367,10 +2371,12 @@ impl SseEncode for crate::api::types::SendFailure {
                 crate::api::types::SendFailure::RateLimited => 3,
                 crate::api::types::SendFailure::WrongDevice => 4,
                 crate::api::types::SendFailure::Incompatible => 5,
-                crate::api::types::SendFailure::Unreachable => 6,
-                crate::api::types::SendFailure::FileError => 7,
-                crate::api::types::SendFailure::OwnDevice => 8,
-                crate::api::types::SendFailure::Other => 9,
+                crate::api::types::SendFailure::Outdated => 6,
+                crate::api::types::SendFailure::NoSpace => 7,
+                crate::api::types::SendFailure::Unreachable => 8,
+                crate::api::types::SendFailure::FileError => 9,
+                crate::api::types::SendFailure::OwnDevice => 10,
+                crate::api::types::SendFailure::Other => 11,
                 _ => {
                     unimplemented!("");
                 }
