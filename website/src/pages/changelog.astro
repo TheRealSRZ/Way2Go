@@ -1,0 +1,186 @@
+---
+import Base from '../layouts/Base.astro';
+
+const repo = 'https://github.com/TheRealSRZ/Way2Go';
+const docs = `${repo}/blob/main/docs`;
+---
+
+<Base
+  title="Changelog · Way2Go"
+  description="What changed in each version of Way2Go, the free post-quantum file transfer app for Windows and Android."
+>
+  <section class="page-intro">
+    <p class="eyebrow">Changelog</p>
+    <h1>What's new in Way2Go</h1>
+    <p class="lead">
+      Every version and what it changed, newest first. The developer version of this list is
+      the <a href={`${repo}/blob/main/CHANGELOG.md`}>CHANGELOG on GitHub</a>.
+    </p>
+  </section>
+
+  <article class="release" id="v0.2.0">
+    <div class="release-head">
+      <h2>Version 0.2.0</h2>
+      <span class="release-tag">Latest</span>
+      <span class="release-date">December 2026</span>
+    </div>
+    <p class="lead">Version 0.2 is about security and reliability.</p>
+
+    <div class="callout">
+      <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" /></svg>
+      <div>
+        <p class="callout-title">Update both devices.</p>
+        <p>
+          Way2Go 0.2 doesn't connect to 0.1, in either direction, because 0.1's verification code
+          was too weak. A 0.1 device still shows up in the device list, but sending to it or
+          receiving from it stops with a message to update, instead of hanging.
+        </p>
+      </div>
+    </div>
+
+    <h3>Security</h3>
+    <ul>
+      <li>
+        The verification code is new for every connection. In 0.1 it depended only on the two
+        devices' public identities, so an attacker on the same network could prepare fake
+        identities in advance whose codes would match. Now both devices add a fresh random value,
+        so matching codes really mean nobody is in between.
+        Details: <a href={`${docs}/crypto.md`}>crypto</a> and <a href={`${docs}/threat-model.md`}>threat model</a>.
+      </li>
+      <li>
+        <strong>Trusted devices.</strong> Compare the code once and tap <strong>Codes match, trust
+        this device</strong>. After that Way2Go checks that device's identity for you, shows a
+        trusted badge, and never sends to another device at the same address. Rename or remove
+        trusted devices in Settings.
+      </li>
+      <li>
+        If a device uses a trusted device's name with a different identity, Way2Go warns you and
+        doesn't send to it.
+      </li>
+      <li>
+        New setting <strong>Only accept from trusted devices</strong>: offers from anyone else are
+        declined without asking.
+      </li>
+      <li>
+        Received files are checked more strictly. Names that disguise their type, look-alike
+        slashes and dots, Windows device names, and folders that differ only in upper and lower
+        case are refused. Way2Go never writes through a link in the save folder and still never
+        replaces an existing file.
+      </li>
+      <li>
+        The receiver limits how many connections one address can hold and locks out PIN guessing
+        more strongly. Discovery is rate limited, so floods of fake devices can't fill the list.
+      </li>
+      <li>
+        Release builds are harder to tamper with: every build step is pinned to an exact version
+        and each release job gets only the permissions it needs.
+        How to check a download: <a href={`${docs}/release-safety.md`}>release safety</a>.
+      </li>
+    </ul>
+
+    <h3>Reliability</h3>
+    <ul>
+      <li>
+        Interrupted transfers between two 0.2 devices pick up where they stopped. The sender keeps
+        trying for about two minutes and shows that it's reconnecting; the receiver keeps the
+        partial file for 10 minutes. Every file is still checked with SHA-256 before it's saved.
+      </li>
+      <li>
+        The receiver checks for free space before asking you, so the sender sees "not enough
+        space" instead of a transfer that fails halfway.
+      </li>
+      <li>Partial files are deleted when a transfer is cancelled, and leftovers from a crash are cleaned up on the next start.</li>
+      <li>A transfer whose connection silently dies now fails after a minute instead of hanging.</li>
+      <li>
+        Way2Go follows network changes on its own: turn on a hotspot, switch Wi-Fi or plug in a
+        cable, and devices appear within a few seconds.
+      </li>
+      <li>
+        Hotspots are found more reliably, and mobile data and VPN connections are no longer used
+        for discovery, so searching for devices never costs mobile data.
+      </li>
+      <li>
+        The home screen explains when devices may not reach each other: a Windows network set to
+        Public, no Wi-Fi or hotspot, or a network that keeps devices apart.
+        See <a href={`${docs}/networking.md`}>networking</a>.
+      </li>
+      <li>
+        New <strong>Receive files</strong> switch: turn receiving off and other devices can
+        neither find this one nor send to it. You can still send.
+      </li>
+      <li>
+        If this device's identity can't be read, Way2Go says so and offers <strong>Try
+        again</strong> or <strong>Reset identity</strong>, instead of quietly making a new one.
+      </li>
+    </ul>
+
+    <h3>Android</h3>
+    <ul>
+      <li>
+        Transfers keep running with the screen off or the app in the background, with a progress
+        notification. An offer that arrives in the background shows a notification that opens
+        Way2Go.
+      </li>
+      <li>Received photos, videos and music show up in the gallery and other apps straight away.</li>
+      <li>
+        App data, including the device's identity, is no longer included in backups or copied to
+        a new phone. APKs are signed with APK Signature Scheme v2 and v3.
+      </li>
+    </ul>
+
+    <h3>Windows</h3>
+    <ul>
+      <li>
+        The installer offers <strong>Install for me only</strong>, which needs no administrator
+        rights, and asks before it adds the firewall rule for private networks.
+      </li>
+      <li>
+        The firewall rule is added through the Windows Firewall API instead of a hidden command,
+        which antivirus tools could mistake for malware.
+      </li>
+      <li>The home screen says when Windows treats the network as Public, and how to set it to Private.</li>
+      <li>
+        Windows releases are ready to be signed through the SignPath Foundation once the project is
+        accepted. See the <a href="/code-signing-policy">code signing policy</a>.
+      </li>
+    </ul>
+
+    <h3>Privacy</h3>
+    <ul>
+      <li>
+        The receive PIN is kept in the system's secure storage (Android Keystore, Windows DPAPI).
+        A PIN saved in plain text by 0.1 is moved there on first start.
+      </li>
+      <li>History can keep entries forever, for 30 days or for 7 days.</li>
+      <li>What the app stores and how to delete it: <a href="/privacy">privacy</a>.</li>
+    </ul>
+  </article>
+
+  <article class="release" id="v0.1.0">
+    <div class="release-head">
+      <h2>Version 0.1.0</h2>
+      <span class="release-date">20 December 2026</span>
+    </div>
+    <p class="lead">First public release.</p>
+    <ul>
+      <li>
+        Encrypted transfers between Windows and Android over the post-quantum channel: TLS 1.3
+        with X25519 + ML-KEM-768 only, and device identities signed with both Ed25519 and
+        ML-DSA-65.
+      </li>
+      <li>
+        Devices find each other on the same Wi-Fi or hotspot, by typed IP address, by a network
+        scan, or by scanning a QR code.
+      </li>
+      <li>
+        Accept or decline every transfer, parallel uploads, a SHA-256 check before saving, cancel
+        from either side, an optional receive PIN, and existing files are never overwritten.
+      </li>
+      <li>
+        Settings for device name, where received files go, receive PIN, light or dark theme, and
+        transfer history.
+      </li>
+      <li>The W-path logo and deep teal and mint look in the app, its icons and this website.</li>
+    </ul>
+  </article>
+</Base>
