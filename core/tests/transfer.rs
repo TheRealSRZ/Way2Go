@@ -1368,3 +1368,124 @@ async fn info_advertises_resume() {
         .unwrap();
     assert_eq!(info.features, ["resume"]);
 }
+
+/// Waits until nothing is left in `dir`: partial files are deleted by the upload handler once it
+/// notices the cancel.
+async fn wait_empty(dir: &Path) {
+    timeout(WAIT, async {
+        while !tree(dir).is_empty() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("left behind: {:?}", tree(dir)));
+}
+
+/// Starts a large upload, accepts it and returns once bytes have landed on disk.
+async fn upload_under_way(
+    rx: &mut TestReceiver,
+) -> (
+    String,
+    tokio::task::JoinHandle<way2go_core::Result<way2go_core::Authenticated>>,
+    tempfile::TempDir,
+) {
+    let src = tempfile::tempdir().unwrap();
+    let big = src.path().join("big.bin");
+    write(&big, &pattern(64 * 1024 * 1024, 3));
+    let files = collect_files(std::slice::from_ref(&big)).unwrap();
+    let (identity, options) = sender();
+    let (tx, _send_events) = mpsc::unbounded_channel();
+    let sending = tokio::spawn(send_files(
+        identity,
+        rx.addr(),
+        None,
+        files,
+        options,
+        tx,
+        CancellationToken::new(),
+    ));
+    let session = timeout(WAIT, async {
+        loop {
+            match rx.events.recv().await.unwrap() {
+                ReceiverEvent::Offer(offer) => offer.accept(),
+                ReceiverEvent::Progress { session, .. } => return session,
+                _ => {}
+            }
+        }
+    })
+    .await
+    .expect("no bytes arrived");
+    assert!(!tree(rx.dir.path()).is_empty(), "no partial file");
+    (session, sending, src)
+}
+
+#[tokio::test]
+async fn receiver_cancel_deletes_partial_files() {
+    let mut rx = TestReceiver::start(None).await;
+    let (session, sending, _src) = upload_under_way(&mut rx).await;
+    assert!(rx.receiver.cancel(&session));
+    let result = timeout(WAIT, sending).await.unwrap().unwrap();
+    assert!(result.is_err(), "{result:?}");
+    wait_empty(rx.dir.path()).await;
+}
+
+#[tokio::test]
+async fn stopping_the_receiver_deletes_partial_files_and_says_so() {
+    let mut rx = TestReceiver::start(None).await;
+    let (session, sending, _src) = upload_under_way(&mut rx).await;
+    let TestReceiver {
+        receiver,
+        mut events,
+        dir,
+        ..
+    } = rx;
+    drop(receiver);
+    // The app hears that the transfer ended, so it does not show it as running forever.
+    timeout(WAIT, async {
+        loop {
+            match events.recv().await {
+                Some(ReceiverEvent::Cancelled {
+                    session: s,
+                    by_peer: false,
+                }) if s == session => return,
+                Some(_) => {}
+                None => panic!("no cancel event"),
+            }
+        }
+    })
+    .await
+    .unwrap();
+    wait_empty(dir.path()).await;
+    // The sender keeps trying to resume for a while; that is its business.
+    sending.abort();
+}
+
+#[tokio::test]
+async fn cancelling_an_interrupted_session_deletes_what_resume_kept() {
+    // By the sender, which tells the receiver while it waits to resume...
+    let mut t = Interrupted::new(2 << 20, 1 << 20, |_| {}).await;
+    t.wait_interrupted().await;
+    assert!(t.part().exists(), "resume should keep the partial file");
+    t.conn().await.cancel(&t.session).await.unwrap();
+    assert!(!t.part().exists());
+    assert!(matches!(
+        timeout(WAIT, t.rx.events.recv()).await.unwrap(),
+        Some(ReceiverEvent::Cancelled { by_peer: true, .. })
+    ));
+
+    // ...by the receiver...
+    let mut t = Interrupted::new(2 << 20, 1 << 20, |_| {}).await;
+    t.wait_interrupted().await;
+    assert!(t.rx.receiver.cancel(&t.session));
+    assert!(!t.part().exists());
+
+    // ...or by stopping the receiver.
+    let mut t = Interrupted::new(2 << 20, 1 << 20, |_| {}).await;
+    t.wait_interrupted().await;
+    let part = t.part();
+    let Interrupted { rx, .. } = t;
+    let TestReceiver { receiver, dir, .. } = rx;
+    drop(receiver);
+    assert!(!part.exists());
+    assert_eq!(tree(dir.path()), Vec::<String>::new());
+}

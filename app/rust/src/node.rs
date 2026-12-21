@@ -1255,6 +1255,42 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn turning_receiving_off_mid_transfer_ends_it_and_deletes_partial_files() {
+        let out = tempfile::tempdir().unwrap();
+        let inbox = tempfile::tempdir().unwrap();
+        std::fs::write(out.path().join("big.bin"), vec![1u8; 64 << 20]).unwrap();
+        let (sender, _) = node("Sender", out.path()).await;
+        let (receiver, mut events) = node("Receiver", inbox.path()).await;
+        let (id, _updates) = send(
+            &sender,
+            target(&receiver, Some(receiver.fingerprint())),
+            vec![out.path().join("big.bin").display().to_string()],
+        );
+        let offer = next_offer(&mut events).await;
+        let session = session_of(&offer);
+        assert!(receiver.respond_to_offer(&session, true));
+        wait_for(&mut events, |e| {
+            matches!(e, NodeEvent::IncomingProgress { .. })
+        })
+        .await;
+
+        receiver.set_receiving(false).await.unwrap();
+        wait_for(&mut events, |e| {
+            matches!(e, NodeEvent::IncomingCancelled { session: s, by_peer: false } if *s == session)
+        })
+        .await;
+        timeout(WAIT, async {
+            while std::fs::read_dir(inbox.path()).unwrap().next().is_some() {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("partial files were left behind");
+        // The sender would keep trying to resume for a while.
+        sender.cancel_send(id);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn a_node_can_start_with_receiving_off() {
         let dir = tempfile::tempdir().unwrap();
         let identity = Identity::generate().unwrap();

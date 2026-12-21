@@ -269,10 +269,16 @@ impl Drop for Receiver {
     fn drop(&mut self) {
         self.shutdown.cancel();
         self.task.abort();
-        // Partial files of an interrupted session cannot be resumed once the server is gone.
+        // A session cannot go on, or be resumed, once the server is gone: delete its partial
+        // files (an upload still running deletes its own when it sees the cancel) and tell the
+        // app, which would otherwise show the transfer as running.
         let session = self.state.lock().session.take();
         if let Some(session) = session {
-            discard(session);
+            let id = discard(session);
+            self.state.emit(ReceiverEvent::Cancelled {
+                session: id,
+                by_peer: false,
+            });
         }
     }
 }
