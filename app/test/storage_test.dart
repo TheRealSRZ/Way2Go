@@ -416,6 +416,22 @@ void main() {
       expect((await loadHistory(store)).single.label, 'recent.jpg');
     });
 
+    testWidgets('entries age out while the app stays open', (tester) async {
+      var clock = now;
+      await pumpApp(
+        tester,
+        clock: () => clock,
+        settings: testSettings.copyWith(
+          historyRetention: HistoryRetention.week,
+        ),
+        history: [entry(now.subtract(const Duration(days: 6)))],
+      );
+      clock = now.add(const Duration(days: 2));
+      await tester.tap(find.byTooltip('History'));
+      await settle(tester);
+      expect(find.text('No transfers yet'), findsOneWidget);
+    });
+
     testWidgets('entries hold no paths, addresses or fingerprints', (
       tester,
     ) async {

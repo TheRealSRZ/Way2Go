@@ -8,11 +8,23 @@ import '../widgets/common.dart';
 import 'settings_screen.dart';
 
 /// Past transfers on this device, newest first.
-class HistoryScreen extends ConsumerWidget {
+class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends ConsumerState<HistoryScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Entries may have aged out since the app opened.
+    Future.microtask(() => ref.read(historyProvider.notifier).prune());
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final entries = ref.watch(historyProvider);
     final keep = ref.watch(settingsProvider.select((s) => s.keepHistory));
     return Scaffold(

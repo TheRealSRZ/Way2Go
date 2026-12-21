@@ -155,10 +155,10 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
 
   @override
   List<HistoryEntry> build() {
-    ref.listen(settingsProvider.select((s) => s.historyRetention), (_, _) {
-      final pruned = _pruned(state);
-      if (pruned.length != state.length) _replace(pruned);
-    });
+    ref.listen(
+      settingsProvider.select((s) => s.historyRetention),
+      (_, _) => prune(),
+    );
     ref.listen(outgoingProvider, (_, next) {
       if (next != null && next.isOver && next.id != _lastSend) {
         _lastSend = next.id;
@@ -193,6 +193,12 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
 
   /// Forgets every entry.
   void clear() => _replace(const []);
+
+  /// Drops entries that have aged past the retention period, for an app left open for days.
+  void prune() {
+    final pruned = _pruned(state);
+    if (pruned.length != state.length) _replace(pruned);
+  }
 
   /// Entries within the retention period and the size limit.
   List<HistoryEntry> _pruned(List<HistoryEntry> entries) {
