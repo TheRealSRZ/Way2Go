@@ -82,6 +82,16 @@ jobs:
             echo "::error::CHANGELOG.md has no '## $version' section."
             exit 1
           fi
+          # F-Droid shows these "what's new" texts, one file for each version code (docs/distribution.md).
+          # Only tags need them, so pull requests can change the version first.
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            for locale in en-US ms-MY; do
+              for slot in 1 2 3; do
+                notes="fastlane/metadata/android/$locale/changelogs/$((3000 + 10 * ${build:-0} + slot)).txt"
+                if [ ! -s "$notes" ]; then echo "::error::$notes is missing."; exit 1; fi
+              done
+            done
+          fi
       - name: Require the Android signing key for tagged releases
         if: github.ref_type == 'tag'
         env:
@@ -141,7 +151,7 @@ jobs:
   # tools runs next to the signing key: no checkout, no dependencies.
   android-sign:
     name: Sign and check the APKs
-    needs: android
+    needs: [version, android]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -172,6 +182,23 @@ jobs:
               --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
               --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
               --v4-signing-enabled false "$apk"
+          done
+      - name: Check the version codes
+        # Android refuses an update with a lower code, and F-Droid's recipe expects exactly these.
+        # The scheme is explained in app/android/app/build.gradle.kts.
+        env:
+          FULL_VERSION: ${{ needs.version.outputs.full_version }}
+        run: |
+          tools=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          for pair in arm64:2 universal:4; do
+            apk="Way2Go-android-${pair%:*}.apk"
+            want=$((3000 + 10 * ${FULL_VERSION##*+} + ${pair#*:}))
+            got=$("$tools/aapt2" dump badging "$apk" | sed -n "s/^package:.* versionCode='\([0-9]*\)'.*/\1/p")
+            echo "$apk: version code $got"
+            if [ "$got" != "$want" ]; then
+              echo "::error::$apk has version code $got instead of $want."
+              exit 1
+            fi
           done
       - name: Check the signatures and permissions
         # Tagged release APKs must use APK Signature Scheme v2 and v3 with Way2Go's own key (never
@@ -465,6 +492,18 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: sha256sum Way2Go-* > SHA256SUMS.txt && cat SHA256SUMS.txt
+      # Ready to submit to WinGet once the release is public; nothing is sent from here. Download
+      # them from this run's page: docs/distribution.md says what to do with them.
+      - name: WinGet manifests
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: packaging/winget/fill.sh "$VERSION" dist/SHA256SUMS.txt winget
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget-manifests
+          path: winget
+          if-no-files-found: error
+          retention-days: 90
       # Signed provenance: anyone can check that a file was built by this workflow from this
       # repository with `gh attestation verify <file> --repo TheRealSRZ/Way2Go`.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
