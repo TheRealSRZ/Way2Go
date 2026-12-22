@@ -18,10 +18,86 @@ const docs = `${repo}/blob/main/docs`;
     </p>
   </section>
 
+  <article class="release" id="v0.2.1">
+    <div class="release-head">
+      <h2>Version 0.2.1</h2>
+      <span class="release-tag">Latest</span>
+      <span class="release-date">December 2026</span>
+    </div>
+    <p class="lead">
+      Version 0.2.1 fixes the problems found in a security review of 0.2.0, and explains when
+      Windows Firewall blocks receiving.
+    </p>
+
+    <div class="callout">
+      <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" /></svg>
+      <div>
+        <p class="callout-title">Update both devices.</p>
+        <p>
+          The first time 0.2.1 sends to a device, that device needs 0.2.1 too, or its QR code
+          scanned. Devices you already trust keep working with 0.2.0.
+        </p>
+      </div>
+    </div>
+
+    <h3>Security</h3>
+    <ul>
+      <li>
+        <strong>You confirm the code before any files are sent.</strong> The first time you send to a
+        device, both screens show the verification code and Way2Go waits for you to
+        tap <strong>Codes match, send</strong>. File names, your PIN and the files leave your
+        device only after that. Before, only the receiving side was asked. Trusted devices and QR
+        codes skip this step.
+      </li>
+      <li>
+        The accept screen always belongs to one offer, and its buttons ignore taps in the first
+        half second, so an offer that appears under your finger isn't accepted by accident.
+      </li>
+      <li>Devices can't keep asking: after several offers you didn't accept, more are refused for a minute.</li>
+      <li>
+        <strong>Only accept from trusted devices</strong> now turns other devices away before
+        their offer is read.
+      </li>
+      <li>
+        The warning about a device using a trusted device's name also recognises look-alike
+        letters, invisible characters and nicknames.
+      </li>
+      <li>
+        The receiver limits how long a request may take and uses much less memory to check large
+        offers. Only an offer you accept can replace an interrupted transfer.
+      </li>
+      <li>Android releases are signed in a separate step that no build code can reach.</li>
+    </ul>
+
+    <h3>Windows</h3>
+    <ul>
+      <li>
+        Way2Go tells you when Windows Firewall is what keeps other devices from sending to the PC,
+        and shows the steps to allow it. This happened most often with the portable version or on a
+        phone hotspot.
+      </li>
+      <li>
+        The "set this network to Private" message no longer shows when Way2Go is already allowed on
+        Public networks.
+      </li>
+    </ul>
+
+    <h3>Other changes</h3>
+    <ul>
+      <li>
+        If the files don't fit, the receiver sees the offer with a note that there isn't enough
+        space, and the sender is told after the receiver has answered.
+      </li>
+      <li>
+        The <a href="/privacy">privacy page</a> now says that the Google library which reads QR
+        codes on Android has its own usage reporting.
+      </li>
+    </ul>
+  </article>
+
   <article class="release" id="v0.2.0">
     <div class="release-head">
       <h2>Version 0.2.0</h2>
-      <span class="release-tag">Latest</span>
       <span class="release-date">December 2026</span>
     </div>
     <p class="lead">Version 0.2 is about security and reliability.</p>
