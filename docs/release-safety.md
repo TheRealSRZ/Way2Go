@@ -43,6 +43,9 @@ publishing.
   through the Windows Firewall API from its own script, not by running `netsh` or PowerShell in
   the background: hidden command-line firewall changes are a pattern malware uses, and
   behaviour-based antivirus watches for them.
+- Way2Go itself never changes the firewall. It reads the rules that apply to it, through the same
+  API, to explain on its home screen why other devices cannot send to the PC, and its button only
+  opens Windows' own settings.
 - After setup, Way2Go starts as the signed-in user, never with administrator rights.
 
 **Android (APKs)**

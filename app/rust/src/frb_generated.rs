@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 640646991;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2064204030;
 
 // Section: executor
 
@@ -1140,6 +1140,41 @@ fn wire__crate__api__network__network_diagnostics_impl(
         },
     )
 }
+fn wire__crate__api__network__open_windows_settings_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "open_windows_settings",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_page =
+                <crate::api::network::WindowsSettingsPage>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Ok::<_, ()>(crate::api::network::open_windows_settings(api_page))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__node__parse_pairing_link_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -1373,10 +1408,11 @@ impl SseDecode for crate::api::network::NetworkDiagnostics {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_interfaces =
             <Vec<crate::api::network::NetworkInterfaceInfo>>::sse_decode(deserializer);
-        let mut var_windowsPublicNetwork = <Option<bool>>::sse_decode(deserializer);
+        let mut var_windowsFirewall =
+            <Option<crate::api::network::WindowsFirewall>>::sse_decode(deserializer);
         return crate::api::network::NetworkDiagnostics {
             interfaces: var_interfaces,
-            windows_public_network: var_windowsPublicNetwork,
+            windows_firewall: var_windowsFirewall,
         };
     }
 }
@@ -1561,11 +1597,13 @@ impl SseDecode for Option<String> {
     }
 }
 
-impl SseDecode for Option<bool> {
+impl SseDecode for Option<crate::api::network::WindowsFirewall> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
-            return Some(<bool>::sse_decode(deserializer));
+            return Some(<crate::api::network::WindowsFirewall>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -1770,6 +1808,34 @@ impl SseDecode for usize {
     }
 }
 
+impl SseDecode for crate::api::network::WindowsFirewall {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::network::WindowsFirewall::Allows,
+            1 => crate::api::network::WindowsFirewall::PublicNetwork,
+            2 => crate::api::network::WindowsFirewall::BlocksOnPublic,
+            3 => crate::api::network::WindowsFirewall::BlocksOnPrivate,
+            4 => crate::api::network::WindowsFirewall::BlocksOnDomain,
+            5 => crate::api::network::WindowsFirewall::BlocksEverything,
+            _ => unreachable!("Invalid variant for WindowsFirewall: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::network::WindowsSettingsPage {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::network::WindowsSettingsPage::WindowsSecurity,
+            1 => crate::api::network::WindowsSettingsPage::Network,
+            _ => unreachable!("Invalid variant for WindowsSettingsPage: {}", inner),
+        };
+    }
+}
+
 fn pde_ffi_dispatcher_primary_impl(
     func_id: i32,
     port: flutter_rust_bridge::for_generated::MessagePort,
@@ -1801,6 +1867,9 @@ fn pde_ffi_dispatcher_primary_impl(
         23 => {
             wire__crate__api__network__network_diagnostics_impl(port, ptr, rust_vec_len, data_len)
         }
+        24 => {
+            wire__crate__api__network__open_windows_settings_impl(port, ptr, rust_vec_len, data_len)
+        }
         _ => unreachable!(),
     }
 }
@@ -1827,7 +1896,7 @@ fn pde_ffi_dispatcher_sync_impl(
             wire__crate__api__node__Way2GoNode_set_allowed_senders_impl(ptr, rust_vec_len, data_len)
         }
         20 => wire__crate__api__device__crypto_suite_summary_impl(ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__node__parse_pairing_link_impl(ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__node__parse_pairing_link_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1918,7 +1987,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::network::NetworkDiagnostics {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.interfaces.into_into_dart().into_dart(),
-            self.windows_public_network.into_into_dart().into_dart(),
+            self.windows_firewall.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2272,6 +2341,52 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::TransferFile>
         self
     }
 }
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::network::WindowsFirewall {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Allows => 0.into_dart(),
+            Self::PublicNetwork => 1.into_dart(),
+            Self::BlocksOnPublic => 2.into_dart(),
+            Self::BlocksOnPrivate => 3.into_dart(),
+            Self::BlocksOnDomain => 4.into_dart(),
+            Self::BlocksEverything => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::network::WindowsFirewall
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::network::WindowsFirewall>
+    for crate::api::network::WindowsFirewall
+{
+    fn into_into_dart(self) -> crate::api::network::WindowsFirewall {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::network::WindowsSettingsPage {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::WindowsSecurity => 0.into_dart(),
+            Self::Network => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::network::WindowsSettingsPage
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::network::WindowsSettingsPage>
+    for crate::api::network::WindowsSettingsPage
+{
+    fn into_into_dart(self) -> crate::api::network::WindowsSettingsPage {
+        self
+    }
+}
 
 impl SseEncode for flutter_rust_bridge::for_generated::anyhow::Error {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -2437,7 +2552,10 @@ impl SseEncode for crate::api::network::NetworkDiagnostics {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::api::network::NetworkInterfaceInfo>>::sse_encode(self.interfaces, serializer);
-        <Option<bool>>::sse_encode(self.windows_public_network, serializer);
+        <Option<crate::api::network::WindowsFirewall>>::sse_encode(
+            self.windows_firewall,
+            serializer,
+        );
     }
 }
 
@@ -2585,12 +2703,12 @@ impl SseEncode for Option<String> {
     }
 }
 
-impl SseEncode for Option<bool> {
+impl SseEncode for Option<crate::api::network::WindowsFirewall> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
-            <bool>::sse_encode(value, serializer);
+            <crate::api::network::WindowsFirewall>::sse_encode(value, serializer);
         }
     }
 }
@@ -2766,6 +2884,42 @@ impl SseEncode for usize {
             .cursor
             .write_u64::<NativeEndian>(self as _)
             .unwrap();
+    }
+}
+
+impl SseEncode for crate::api::network::WindowsFirewall {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::network::WindowsFirewall::Allows => 0,
+                crate::api::network::WindowsFirewall::PublicNetwork => 1,
+                crate::api::network::WindowsFirewall::BlocksOnPublic => 2,
+                crate::api::network::WindowsFirewall::BlocksOnPrivate => 3,
+                crate::api::network::WindowsFirewall::BlocksOnDomain => 4,
+                crate::api::network::WindowsFirewall::BlocksEverything => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::network::WindowsSettingsPage {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::network::WindowsSettingsPage::WindowsSecurity => 0,
+                crate::api::network::WindowsSettingsPage::Network => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

@@ -7,13 +7,18 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `windows_public_network`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `windows_firewall`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
-/// Looks at the device's networks now. Takes a few milliseconds; call it when the home screen
-/// opens and again after networks change, not in a loop.
+/// Looks at the device's networks now. Call it when the home screen opens and every so often
+/// after that, not in a tight loop: on Windows it reads every firewall rule.
 Future<NetworkDiagnostics> networkDiagnostics() =>
     RustLib.instance.api.crateApiNetworkNetworkDiagnostics();
+
+/// Opens a page of Windows Settings, where the user can change what a hint is about. Returns
+/// whether Windows opened it; always false on other systems.
+Future<bool> openWindowsSettings({required WindowsSettingsPage page}) =>
+    RustLib.instance.api.crateApiNetworkOpenWindowsSettings(page: page);
 
 /// What the app needs to explain why devices cannot reach each other.
 class NetworkDiagnostics {
@@ -21,18 +26,14 @@ class NetworkDiagnostics {
   /// the device is on no Wi-Fi, Ethernet or hotspot at all.
   final List<NetworkInterfaceInfo> interfaces;
 
-  /// `Some(true)` when Windows treats the PC's Wi-Fi or Ethernet network as Public, so the
-  /// firewall rule (Private networks only) blocks incoming transfers; `Some(false)` when it
-  /// is Private or a domain network. `None` on Android, or when Windows could not tell.
-  final bool? windowsPublicNetwork;
+  /// Whether Windows Firewall lets other devices send to this PC. `None` on Android, or when
+  /// Windows could not tell.
+  final WindowsFirewall? windowsFirewall;
 
-  const NetworkDiagnostics({
-    required this.interfaces,
-    this.windowsPublicNetwork,
-  });
+  const NetworkDiagnostics({required this.interfaces, this.windowsFirewall});
 
   @override
-  int get hashCode => interfaces.hashCode ^ windowsPublicNetwork.hashCode;
+  int get hashCode => interfaces.hashCode ^ windowsFirewall.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -40,7 +41,7 @@ class NetworkDiagnostics {
       other is NetworkDiagnostics &&
           runtimeType == other.runtimeType &&
           interfaces == other.interfaces &&
-          windowsPublicNetwork == other.windowsPublicNetwork;
+          windowsFirewall == other.windowsFirewall;
 }
 
 /// One network interface Way2Go can use.
@@ -80,4 +81,35 @@ class NetworkInterfaceInfo {
           ip == other.ip &&
           prefixLen == other.prefixLen &&
           virtualAdapter == other.virtualAdapter;
+}
+
+/// Whether Windows Firewall lets other devices send to this PC, and otherwise what fixes it.
+enum WindowsFirewall {
+  /// It does.
+  allows,
+
+  /// The network is set to Public, and Way2Go is allowed on Private networks only. Setting
+  /// the network to Private fixes it.
+  publicNetwork,
+
+  /// Way2Go has to be allowed through the firewall for Public networks.
+  blocksOnPublic,
+
+  /// Way2Go has to be allowed through the firewall for Private networks.
+  blocksOnPrivate,
+
+  /// Way2Go has to be allowed through the firewall for a workplace (domain) network.
+  blocksOnDomain,
+
+  /// The firewall is set to block every incoming connection, even for allowed apps.
+  blocksEverything,
+}
+
+/// A page of Windows Settings that a hint sends the user to.
+enum WindowsSettingsPage {
+  /// Windows Security, which leads to the firewall's list of allowed apps.
+  windowsSecurity,
+
+  /// Network & internet, which leads to the network's Public or Private setting.
+  network,
 }

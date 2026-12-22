@@ -1,13 +1,15 @@
 //! Network diagnostics for the app's hints: the interfaces Way2Go uses, and on Windows whether
-//! the PC's network is Public, in which case the firewall blocks devices from sending to it.
+//! the firewall lets other devices send to this PC.
 //!
-//! The Windows check uses the Network List Manager through COM, in-process. It starts no
-//! process (no PowerShell or netsh), which antivirus tools rightly find suspicious in an app
-//! like this one. COM calls need `unsafe`, which `way2go_core` forbids; they live in the small
-//! [`windows_nlm`] module below, and everything that decides anything is safe code in
-//! [`way2go_core::net::public_lan_network`], tested on every platform.
+//! The Windows checks use the Network List Manager and the Windows Firewall API through COM,
+//! in-process and read-only: Way2Go never changes the firewall. They start no process (no
+//! PowerShell or netsh), which antivirus tools rightly find suspicious in an app like this
+//! one. COM calls need `unsafe`, which `way2go_core` forbids; they live in the small
+//! [`crate::windows_net`] module, and everything that decides anything is safe code in
+//! [`way2go_core::net`] and [`way2go_core::firewall`], tested on every platform.
 
-use way2go_core::net;
+use way2go_core::firewall::FirewallStatus;
+use way2go_core::net::{self, NetworkCategory};
 
 /// One network interface Way2Go can use.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,19 +30,45 @@ pub struct NetworkDiagnostics {
     /// Every interface discovery uses: real networks first, then virtual adapters. Empty when
     /// the device is on no Wi-Fi, Ethernet or hotspot at all.
     pub interfaces: Vec<NetworkInterfaceInfo>,
-    /// `Some(true)` when Windows treats the PC's Wi-Fi or Ethernet network as Public, so the
-    /// firewall rule (Private networks only) blocks incoming transfers; `Some(false)` when it
-    /// is Private or a domain network. `None` on Android, or when Windows could not tell.
-    pub windows_public_network: Option<bool>,
+    /// Whether Windows Firewall lets other devices send to this PC. `None` on Android, or when
+    /// Windows could not tell.
+    pub windows_firewall: Option<WindowsFirewall>,
 }
 
-/// Looks at the device's networks now. Takes a few milliseconds; call it when the home screen
-/// opens and again after networks change, not in a loop.
+/// Whether Windows Firewall lets other devices send to this PC, and otherwise what fixes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowsFirewall {
+    /// It does.
+    Allows,
+    /// The network is set to Public, and Way2Go is allowed on Private networks only. Setting
+    /// the network to Private fixes it.
+    PublicNetwork,
+    /// Way2Go has to be allowed through the firewall for Public networks.
+    BlocksOnPublic,
+    /// Way2Go has to be allowed through the firewall for Private networks.
+    BlocksOnPrivate,
+    /// Way2Go has to be allowed through the firewall for a workplace (domain) network.
+    BlocksOnDomain,
+    /// The firewall is set to block every incoming connection, even for allowed apps.
+    BlocksEverything,
+}
+
+/// A page of Windows Settings that a hint sends the user to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowsSettingsPage {
+    /// Windows Security, which leads to the firewall's list of allowed apps.
+    WindowsSecurity,
+    /// Network & internet, which leads to the network's Public or Private setting.
+    Network,
+}
+
+/// Looks at the device's networks now. Call it when the home screen opens and every so often
+/// after that, not in a tight loop: on Windows it reads every firewall rule.
 #[must_use]
 pub fn network_diagnostics() -> NetworkDiagnostics {
     let local = net::local_ipv4_interfaces();
     NetworkDiagnostics {
-        windows_public_network: windows_public_network(&local),
+        windows_firewall: windows_firewall(&local),
         interfaces: local
             .into_iter()
             .map(|i| NetworkInterfaceInfo {
@@ -53,142 +81,53 @@ pub fn network_diagnostics() -> NetworkDiagnostics {
     }
 }
 
+/// Opens a page of Windows Settings, where the user can change what a hint is about. Returns
+/// whether Windows opened it; always false on other systems.
+#[must_use]
+pub fn open_windows_settings(page: WindowsSettingsPage) -> bool {
+    #[cfg(windows)]
+    {
+        crate::windows_net::open_settings(match page {
+            WindowsSettingsPage::WindowsSecurity => {
+                windows::core::w!("ms-settings:windowsdefender")
+            }
+            WindowsSettingsPage::Network => windows::core::w!("ms-settings:network-status"),
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = page;
+        false
+    }
+}
+
 #[cfg(windows)]
-fn windows_public_network(local: &[net::LocalInterface]) -> Option<bool> {
-    let networks = windows_nlm::connected_networks()?;
-    net::public_lan_network(&networks, local)
+fn windows_firewall(local: &[net::LocalInterface]) -> Option<WindowsFirewall> {
+    let exe = std::env::current_exe().ok()?;
+    let (networks, policy) = crate::windows_net::read(&exe)?;
+    way2go_core::firewall::firewall_status(
+        &net::lan_categories(&networks, local),
+        &policy.profiles,
+        &policy.rules,
+        way2go_core::discovery::DEFAULT_PORT,
+    )
+    .map(Into::into)
 }
 
 #[cfg(not(windows))]
-fn windows_public_network(_: &[net::LocalInterface]) -> Option<bool> {
+fn windows_firewall(_: &[net::LocalInterface]) -> Option<WindowsFirewall> {
     None
 }
 
-/// The Network List Manager calls. Every function here is private to this file, so
-/// flutter_rust_bridge does not expose them.
-#[cfg(windows)]
-mod windows_nlm {
-    use way2go_core::net::{ConnectedNetwork, NetworkCategory};
-    use windows::Win32::Networking::NetworkListManager::{
-        INetwork, INetworkConnection, INetworkListManager, NLM_ENUM_NETWORK_CONNECTED,
-        NLM_NETWORK_CATEGORY_DOMAIN_AUTHENTICATED, NLM_NETWORK_CATEGORY_PRIVATE,
-        NLM_NETWORK_CATEGORY_PUBLIC, NetworkListManager,
-    };
-    use windows::Win32::System::Com::{
-        CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER, COINIT_MULTITHREADED, CoCreateInstance,
-        CoInitializeEx, CoUninitialize,
-    };
-    use windows::core::GUID;
-
-    /// Most connected networks read. A PC has a few; the cap bounds the work regardless.
-    const MAX_NETWORKS: usize = 32;
-    /// Most adapters read per network.
-    const MAX_CONNECTIONS: usize = 16;
-
-    /// The networks Windows says the PC is connected to, or `None` if it could not say.
-    ///
-    /// Runs on a short-lived thread of its own, so COM is initialised and torn down there and
-    /// never disturbs the threads Flutter or Tokio own (Flutter's UI thread is a COM
-    /// single-threaded apartment).
-    pub(super) fn connected_networks() -> Option<Vec<ConnectedNetwork>> {
-        std::thread::Builder::new()
-            .name("way2go-nlm".into())
-            .spawn(read_in_new_apartment)
-            .ok()?
-            .join()
-            .ok()
-            .flatten()
-    }
-
-    fn read_in_new_apartment() -> Option<Vec<ConnectedNetwork>> {
-        // SAFETY: called once on a fresh thread that has no COM state yet. A successful
-        // CoInitializeEx is paired with the CoUninitialize below, after every COM object from
-        // `read_networks` has been released (they do not outlive that call).
-        let init = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        if init.is_err() {
-            return None;
-        }
-        let networks = read_networks().ok();
-        // SAFETY: balances the successful CoInitializeEx above, on the same thread.
-        unsafe { CoUninitialize() };
-        networks
-    }
-
-    fn read_networks() -> windows::core::Result<Vec<ConnectedNetwork>> {
-        // SAFETY: plain COM calls on an initialised apartment. Every pointer is owned by a
-        // `windows` crate smart pointer that releases it on drop; out-parameters are local.
-        unsafe {
-            let manager: INetworkListManager = CoCreateInstance(
-                &NetworkListManager,
-                None,
-                CLSCTX_INPROC_SERVER | CLSCTX_LOCAL_SERVER,
-            )?;
-            let networks = manager.GetNetworks(NLM_ENUM_NETWORK_CONNECTED)?;
-            let mut out = Vec::new();
-            for _ in 0..MAX_NETWORKS {
-                let mut slot: [Option<INetwork>; 1] = [None];
-                let mut fetched = 0u32;
-                networks.Next(&mut slot, Some(&raw mut fetched))?;
-                let Some(network) = slot[0].take().filter(|_| fetched == 1) else {
-                    break;
-                };
-                let category = match network.GetCategory()? {
-                    NLM_NETWORK_CATEGORY_PUBLIC => NetworkCategory::Public,
-                    NLM_NETWORK_CATEGORY_PRIVATE => NetworkCategory::Private,
-                    NLM_NETWORK_CATEGORY_DOMAIN_AUTHENTICATED => NetworkCategory::Domain,
-                    _ => continue,
-                };
-                out.push(ConnectedNetwork {
-                    category,
-                    adapter_ids: adapter_ids(&network)?,
-                });
-            }
-            Ok(out)
-        }
-    }
-
-    /// GUIDs of the adapters connected to `network`, in the `{XXXXXXXX-...}` form that
-    /// `GetAdaptersAddresses` uses for adapter names.
-    fn adapter_ids(network: &INetwork) -> windows::core::Result<Vec<String>> {
-        // SAFETY: as in `read_networks`.
-        unsafe {
-            let connections = network.GetNetworkConnections()?;
-            let mut ids = Vec::new();
-            for _ in 0..MAX_CONNECTIONS {
-                let mut slot: [Option<INetworkConnection>; 1] = [None];
-                let mut fetched = 0u32;
-                connections.Next(&mut slot, Some(&raw mut fetched))?;
-                let Some(connection) = slot[0].take().filter(|_| fetched == 1) else {
-                    break;
-                };
-                ids.push(guid_string(&connection.GetAdapterId()?));
-            }
-            Ok(ids)
-        }
-    }
-
-    fn guid_string(g: &GUID) -> String {
-        let d = g.data4;
-        format!(
-            "{{{:08X}-{:04X}-{:04X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}}}",
-            g.data1, g.data2, g.data3, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]
-        )
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        fn guids_are_formatted_like_adapter_names() {
-            let g = GUID::from_u128(0x4d36e972_e325_11ce_bfc1_08002be10318);
-            assert_eq!(guid_string(&g), "{4D36E972-E325-11CE-BFC1-08002BE10318}");
-        }
-
-        #[test]
-        fn reading_networks_does_not_fail_or_hang() {
-            // CI runs on Windows: the call must come back, whatever the runner's networks.
-            let _ = connected_networks();
+impl From<FirewallStatus> for WindowsFirewall {
+    fn from(status: FirewallStatus) -> Self {
+        match status {
+            FirewallStatus::Allowed => Self::Allows,
+            FirewallStatus::PublicNetwork => Self::PublicNetwork,
+            FirewallStatus::AppBlocked(NetworkCategory::Public) => Self::BlocksOnPublic,
+            FirewallStatus::AppBlocked(NetworkCategory::Private) => Self::BlocksOnPrivate,
+            FirewallStatus::AppBlocked(NetworkCategory::Domain) => Self::BlocksOnDomain,
+            FirewallStatus::EverythingBlocked => Self::BlocksEverything,
         }
     }
 }
@@ -202,7 +141,8 @@ mod tests {
         let d = network_diagnostics();
         assert!(d.interfaces.iter().all(|i| i.ip != "127.0.0.1"));
         if !cfg!(windows) {
-            assert_eq!(d.windows_public_network, None);
+            assert_eq!(d.windows_firewall, None);
+            assert!(!open_windows_settings(WindowsSettingsPage::Network));
         }
     }
 }

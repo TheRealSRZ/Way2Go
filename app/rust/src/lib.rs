@@ -4,3 +4,5 @@ pub mod api;
 #[rustfmt::skip]
 mod frb_generated;
 mod node;
+#[cfg(windows)]
+mod windows_net;

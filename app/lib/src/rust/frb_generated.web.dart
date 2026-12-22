@@ -64,9 +64,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
-  bool dco_decode_box_autoadd_bool(dynamic raw);
-
-  @protected
   NearbyDevice dco_decode_box_autoadd_nearby_device(dynamic raw);
 
   @protected
@@ -74,6 +71,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SendTarget dco_decode_box_autoadd_send_target(dynamic raw);
+
+  @protected
+  WindowsFirewall dco_decode_box_autoadd_windows_firewall(dynamic raw);
 
   @protected
   DeviceIdentity dco_decode_device_identity(dynamic raw);
@@ -126,7 +126,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
-  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+  WindowsFirewall? dco_decode_opt_box_autoadd_windows_firewall(dynamic raw);
 
   @protected
   List<String>? dco_decode_opt_list_String(dynamic raw);
@@ -163,6 +163,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  WindowsFirewall dco_decode_windows_firewall(dynamic raw);
+
+  @protected
+  WindowsSettingsPage dco_decode_windows_settings_page(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -202,9 +208,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
-  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
-
-  @protected
   NearbyDevice sse_decode_box_autoadd_nearby_device(
     SseDeserializer deserializer,
   );
@@ -214,6 +217,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SendTarget sse_decode_box_autoadd_send_target(SseDeserializer deserializer);
+
+  @protected
+  WindowsFirewall sse_decode_box_autoadd_windows_firewall(
+    SseDeserializer deserializer,
+  );
 
   @protected
   DeviceIdentity sse_decode_device_identity(SseDeserializer deserializer);
@@ -274,7 +282,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
-  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+  WindowsFirewall? sse_decode_opt_box_autoadd_windows_firewall(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
@@ -311,6 +321,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  WindowsFirewall sse_decode_windows_firewall(SseDeserializer deserializer);
+
+  @protected
+  WindowsSettingsPage sse_decode_windows_settings_page(
+    SseDeserializer deserializer,
+  );
 
   @protected
   void sse_encode_AnyhowException(
@@ -358,9 +376,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
-  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
-
-  @protected
   void sse_encode_box_autoadd_nearby_device(
     NearbyDevice self,
     SseSerializer serializer,
@@ -375,6 +390,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_send_target(
     SendTarget self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_windows_firewall(
+    WindowsFirewall self,
     SseSerializer serializer,
   );
 
@@ -451,7 +472,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
-  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+  void sse_encode_opt_box_autoadd_windows_firewall(
+    WindowsFirewall? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
@@ -488,6 +512,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_windows_firewall(
+    WindowsFirewall self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_windows_settings_page(
+    WindowsSettingsPage self,
+    SseSerializer serializer,
+  );
 }
 
 // Section: wire_class

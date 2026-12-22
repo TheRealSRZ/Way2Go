@@ -90,6 +90,9 @@ A few things to know:
   networks, so the first time a PC joins a phone hotspot, set that network to Private in
   **Settings > Network & internet > Wi-Fi > (the hotspot) > Network profile type**. Otherwise the
   PC can send but cannot receive, and may not find the phone.
+- **The portable version adds no firewall rule.** Windows asks the first time it runs; if you
+  cancelled that, Way2Go's home screen shows how to allow it. Keep `way2go.exe` in the same folder,
+  because Windows ties the permission to its location.
 - **Some hotspots and guest Wi-Fi networks keep devices apart** ("client isolation"). Two devices
   connected to such a network cannot reach each other; the phone running the hotspot can still
   reach each of them. QR pairing or a typed IP address helps only when a network blocks multicast

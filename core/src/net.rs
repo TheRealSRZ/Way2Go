@@ -33,7 +33,7 @@ pub struct LocalInterface {
     pub virtual_adapter: bool,
     /// Windows' identifier for the adapter, a GUID such as
     /// `{4D36E972-E325-11CE-BFC1-08002BE10318}`. Empty on other systems. Used to match an
-    /// interface to the network Windows says it is on (see [`public_lan_network`]).
+    /// interface to the network Windows says it is on (see [`lan_categories`]).
     pub adapter_id: String,
 }
 
@@ -243,37 +243,40 @@ pub struct ConnectedNetwork {
     pub adapter_ids: Vec<String>,
 }
 
-/// Whether any network that a real (non-virtual) interface in `interfaces` is on is Public.
+/// The categories of the networks that the real (non-virtual) interfaces in `interfaces` are on,
+/// each once, Public first.
 ///
-/// `Some(true)` means at least one is Public, so Way2Go's firewall rule (Private networks
-/// only) blocks devices from sending to this PC. `Some(false)` means every such network is
-/// Private or Domain. `None` means none of `networks` could be matched to a real interface,
-/// so nothing can be said; the hint stays hidden rather than risk a false alarm.
+/// Empty when none of `networks` could be matched to a real interface: nothing can be said
+/// then, so the app shows no hint rather than risk a false alarm.
 ///
 /// Virtual adapters are ignored on purpose: the Hyper-V "Default Switch" that WSL uses is
 /// always an unidentified Public network, and it has nothing to do with the Wi-Fi.
 #[must_use]
-pub fn public_lan_network(
+pub fn lan_categories(
     networks: &[ConnectedNetwork],
     interfaces: &[LocalInterface],
-) -> Option<bool> {
+) -> Vec<NetworkCategory> {
     let real: Vec<String> = interfaces
         .iter()
         .filter(|i| !i.virtual_adapter && !i.adapter_id.is_empty())
         .map(|i| normalize_guid(&i.adapter_id))
         .collect();
-    let mut verdict = None;
-    for network in networks {
-        let on_real = network
-            .adapter_ids
-            .iter()
-            .any(|id| real.contains(&normalize_guid(id)));
-        if on_real {
-            let public = network.category == NetworkCategory::Public;
-            verdict = Some(verdict.unwrap_or(false) || public);
-        }
-    }
-    verdict
+    [
+        NetworkCategory::Public,
+        NetworkCategory::Private,
+        NetworkCategory::Domain,
+    ]
+    .into_iter()
+    .filter(|&category| {
+        networks.iter().any(|network| {
+            network.category == category
+                && network
+                    .adapter_ids
+                    .iter()
+                    .any(|id| real.contains(&normalize_guid(id)))
+        })
+    })
+    .collect()
 }
 
 /// Upper case without braces, so `{abc-...}` and `ABC-...` compare equal.
@@ -455,32 +458,36 @@ mod tests {
     }
 
     #[test]
-    fn public_network_on_the_wifi_is_reported() {
+    fn categories_of_real_networks_are_reported() {
+        use NetworkCategory::{Domain, Private, Public};
         let wifi = "{AAAAAAAA-0000-0000-0000-000000000001}";
         let hyperv = "{BBBBBBBB-0000-0000-0000-000000000002}";
-        let ifaces = [windows_iface(wifi, false), windows_iface(hyperv, true)];
+        let ethernet = "{DDDDDDDD-0000-0000-0000-000000000003}";
+        let ifaces = [
+            windows_iface(wifi, false),
+            windows_iface(hyperv, true),
+            windows_iface(ethernet, false),
+        ];
         // GUIDs match whatever their case and braces.
-        let public_wifi = [network(
-            NetworkCategory::Public,
-            &["aaaaaaaa-0000-0000-0000-000000000001"],
-        )];
-        assert_eq!(public_lan_network(&public_wifi, &ifaces), Some(true));
+        let public_wifi = [network(Public, &["aaaaaaaa-0000-0000-0000-000000000001"])];
+        assert_eq!(lan_categories(&public_wifi, &ifaces), [Public]);
 
         // The Hyper-V Default Switch is always Public; that alone is no reason for a hint.
-        let private_wifi = [
-            network(NetworkCategory::Private, &[wifi]),
-            network(NetworkCategory::Public, &[hyperv]),
+        let private_wifi = [network(Private, &[wifi]), network(Public, &[hyperv])];
+        assert_eq!(lan_categories(&private_wifi, &ifaces), [Private]);
+
+        // Public comes first, and each category is listed once.
+        let both = [
+            network(Domain, &[ethernet]),
+            network(Public, &[wifi]),
+            network(Public, &[wifi]),
         ];
-        assert_eq!(public_lan_network(&private_wifi, &ifaces), Some(false));
-        assert_eq!(
-            public_lan_network(&[network(NetworkCategory::Domain, &[wifi])], &ifaces),
-            Some(false)
-        );
+        assert_eq!(lan_categories(&both, &ifaces), [Public, Domain]);
 
         // Nothing matched: unknown, not "Public".
-        let unknown = [network(NetworkCategory::Public, &["{CCCC}"])];
-        assert_eq!(public_lan_network(&unknown, &ifaces), None);
-        assert_eq!(public_lan_network(&[], &ifaces), None);
+        let unknown = [network(Public, &["{CCCC}"])];
+        assert_eq!(lan_categories(&unknown, &ifaces), []);
+        assert_eq!(lan_categories(&[], &ifaces), []);
     }
 
     #[test]
