@@ -50,6 +50,7 @@ class AppSettings {
     this.whenClosed = WhenClosed.ask,
     this.notifications = true,
     this.guideSeen = true,
+    this.checkUpdates = false,
   });
 
   /// The name other devices see.
@@ -87,6 +88,10 @@ class AppSettings {
   /// before the guide existed have no such entry, and count as seen.
   final bool guideSeen;
 
+  /// Whether Way2Go may ask GitHub about once a day if there is a newer version. Off until the
+  /// user turns it on: without it, Way2Go contacts nothing outside the local network.
+  final bool checkUpdates;
+
   /// Longest device name, in characters. The core shortens longer names anyway.
   static const maxNameLength = 40;
 
@@ -102,6 +107,7 @@ class AppSettings {
     WhenClosed? whenClosed,
     bool? notifications,
     bool? guideSeen,
+    bool? checkUpdates,
   }) => AppSettings(
     deviceName: deviceName ?? this.deviceName,
     saveDir: saveDir ?? this.saveDir,
@@ -114,6 +120,7 @@ class AppSettings {
     whenClosed: whenClosed ?? this.whenClosed,
     notifications: notifications ?? this.notifications,
     guideSeen: guideSeen ?? this.guideSeen,
+    checkUpdates: checkUpdates ?? this.checkUpdates,
   );
 
   /// What goes in `settings.json`. Not the PIN: only whether one is set, so a PIN that
@@ -131,6 +138,7 @@ class AppSettings {
     'whenClosed': whenClosed.name,
     'notifications': notifications,
     'guideSeen': guideSeen,
+    'checkUpdates': checkUpdates,
   };
 
   /// Reads saved settings. Anything missing or unreadable falls back to `defaults`. The PIN
@@ -172,6 +180,7 @@ class AppSettings {
       ),
       notifications: flag('notifications', defaults.notifications),
       guideSeen: flag('guideSeen', true),
+      checkUpdates: flag('checkUpdates', defaults.checkUpdates),
     );
   }
 
@@ -188,7 +197,8 @@ class AppSettings {
       other.onlyTrusted == onlyTrusted &&
       other.whenClosed == whenClosed &&
       other.notifications == notifications &&
-      other.guideSeen == guideSeen;
+      other.guideSeen == guideSeen &&
+      other.checkUpdates == checkUpdates;
 
   @override
   int get hashCode => Object.hash(
@@ -203,6 +213,7 @@ class AppSettings {
     whenClosed,
     notifications,
     guideSeen,
+    checkUpdates,
   );
 }
 

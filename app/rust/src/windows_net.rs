@@ -1,6 +1,7 @@
-//! The Windows calls behind [`crate::api::network`]: the Network List Manager, the Windows
-//! Firewall API and opening Settings. This is the only module of the app with `unsafe` code of
-//! its own, because COM needs it. It only reads; it never changes the network or the firewall.
+//! The Windows calls behind [`crate::api::network`] and [`crate::api::app`]: the Network List
+//! Manager, the Windows Firewall API, and opening Settings or Way2Go's website. This is the only
+//! module of the app with `unsafe` code of its own, because COM needs it. It only reads; it never
+//! changes the network or the firewall.
 
 use std::path::Path;
 
@@ -52,8 +53,10 @@ pub(crate) fn read(exe: &Path) -> Option<(Vec<ConnectedNetwork>, FirewallPolicy)
     })
 }
 
-/// Opens a settings page by its `ms-settings:` address, as clicking a link to it would.
-pub(crate) fn open_settings(address: PCWSTR) -> bool {
+/// Opens a fixed address, as clicking a link to it would: a page of Windows Settings
+/// (`ms-settings:`) or of Way2Go's website. Only for `w!` literals, never for text that came
+/// from somewhere else.
+pub(crate) fn open_address(address: PCWSTR) -> bool {
     // PCWSTR is a raw pointer and cannot move to the thread below; a copy of the text can.
     // SAFETY: the only callers pass `w!` literals, which are valid and NUL-terminated.
     let address = windows::core::HSTRING::from_wide(unsafe { address.as_wide() });

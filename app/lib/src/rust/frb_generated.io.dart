@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/app.dart';
 import 'api/device.dart';
 import 'api/network.dart';
 import 'api/node.dart';
@@ -163,6 +164,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_usize(dynamic raw);
 
   @protected
+  WebPage dco_decode_web_page(dynamic raw);
+
+  @protected
   WindowsFirewall dco_decode_windows_firewall(dynamic raw);
 
   @protected
@@ -319,6 +323,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  WebPage sse_decode_web_page(SseDeserializer deserializer);
 
   @protected
   WindowsFirewall sse_decode_windows_firewall(SseDeserializer deserializer);
@@ -510,6 +517,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_web_page(WebPage self, SseSerializer serializer);
 
   @protected
   void sse_encode_windows_firewall(

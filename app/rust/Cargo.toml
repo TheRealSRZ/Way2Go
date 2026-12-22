@@ -22,7 +22,8 @@ zeroize = "1"
 
 # Windows only: reads the network's category (Network List Manager) and Way2Go's firewall rules
 # (Windows Firewall API) through COM, so the app can explain why nothing can send to the PC. It
-# never changes the firewall. ShellExecuteW opens the matching page of Windows Settings.
+# never changes the firewall. ShellExecuteW opens the matching page of Windows Settings, and
+# Way2Go's changelog in the browser.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.101.0", default-features = false, features = [
     "Win32_NetworkManagement_WindowsFirewall",

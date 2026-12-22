@@ -13,12 +13,11 @@ import '../state/history.dart';
 import '../state/providers.dart';
 import '../state/settings.dart';
 import '../state/trusted.dart';
+import '../state/updates.dart';
 import '../widgets/common.dart';
 import '../widgets/trust.dart';
+import '../widgets/updates.dart';
 import 'guide_screen.dart';
-
-/// The app's version, shown under About. Keep in step with `pubspec.yaml`.
-const appVersion = '0.1.0';
 
 /// Asks the user for a folder to save into. Returns its path, or null if they cancelled.
 /// Throws [FolderNotUsable] when the folder cannot be written to.
@@ -238,6 +237,13 @@ class SettingsScreen extends ConsumerWidget {
               enabled: ref.watch(historyProvider).isNotEmpty,
               onTap: () => confirmClearHistory(context, ref),
             ),
+            if (ref.watch(updateCheckAvailableProvider)) ...[
+              const _Heading('Updates'),
+              UpdateSettings(
+                onChanged: (on) =>
+                    _apply(context, ref, settings.copyWith(checkUpdates: on)),
+              ),
+            ],
             const _Heading('About'),
             ListTile(
               leading: const Icon(Icons.help_outline),
@@ -248,7 +254,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
             ListTile(
               leading: const Way2GoLogo(size: 24),
-              title: const Text('Way2Go $appVersion'),
+              title: Text('Way2Go ${ref.watch(appVersionProvider)}'),
               subtitle: Text(
                 [
                   'Free software under the GNU GPL v3',
@@ -263,7 +269,7 @@ class SettingsScreen extends ConsumerWidget {
               onTap: () => showLicensePage(
                 context: context,
                 applicationName: 'Way2Go',
-                applicationVersion: appVersion,
+                applicationVersion: '${ref.read(appVersionProvider)}',
                 applicationIcon: const Padding(
                   padding: EdgeInsets.all(8),
                   child: Way2GoLogo(size: 48),

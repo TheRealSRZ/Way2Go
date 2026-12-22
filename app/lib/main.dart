@@ -19,6 +19,7 @@ import 'src/network_help.dart';
 import 'src/screens/identity_problem_screen.dart';
 import 'src/secure_store.dart';
 import 'src/platform.dart';
+import 'src/rust/api/app.dart' as rust_app;
 import 'src/rust/api/device.dart' as rust;
 import 'src/rust/api/node.dart';
 import 'src/rust/api/types.dart';
@@ -31,7 +32,10 @@ import 'src/state/incoming.dart';
 import 'src/state/providers.dart';
 import 'src/state/settings.dart';
 import 'src/state/trusted.dart';
+import 'src/state/updates.dart';
+import 'src/update_check.dart';
 import 'src/widgets/handoff.dart';
+import 'src/widgets/updates.dart';
 
 /// Discovery and transfer port, the same for UDP and TCP.
 const way2goPort = 52020;
@@ -130,6 +134,15 @@ Future<void> _start({bool resetIdentity = false}) async {
           ),
           initialHistoryProvider.overrideWithValue(history),
           cryptoSummaryProvider.overrideWithValue(rust.cryptoSuiteSummary()),
+          appVersionProvider.overrideWithValue(
+            AppVersion.tryParse(rust_app.appVersion()) ??
+                const AppVersion(0, 0, 0),
+          ),
+          updatesStoreProvider.overrideWithValue(
+            FileJsonStore(file('updates.json')),
+          ),
+          updateFetcherProvider.overrideWithValue(fetchLatestRelease),
+          changelogOpenerProvider.overrideWithValue(openChangelog),
         ],
         child: const Way2GoApp(),
       ),
@@ -184,7 +197,11 @@ class Way2GoApp extends ConsumerWidget {
       child: IncomingWatcher(
         child: HandoffWatcher(
           child: BackgroundTransfers(
-            child: DesktopWindow(child: GuideOnFirstStart(child: HomeScreen())),
+            child: DesktopWindow(
+              child: UpdateWatcher(
+                child: GuideOnFirstStart(child: HomeScreen()),
+              ),
+            ),
           ),
         ),
       ),

@@ -15,6 +15,7 @@ import '../state/trusted.dart';
 import '../widgets/common.dart';
 import '../widgets/handoff.dart';
 import '../widgets/trust.dart';
+import '../widgets/updates.dart';
 import 'guide_screen.dart';
 import 'history_screen.dart';
 import 'pairing_screen.dart';
@@ -83,6 +84,7 @@ class HomeScreen extends ConsumerWidget {
               const _ActiveTransfers(),
               const NetworkHints(),
               const ReadyFilesCard(),
+              const UpdateCard(),
               Row(
                 children: [
                   Expanded(
