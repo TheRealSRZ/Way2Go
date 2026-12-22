@@ -236,6 +236,15 @@ These are covered by automated tests; on devices, check the cases a user can act
 | B9 NV | PC: uninstall while it is hidden | Asks you to quit Way2Go first; **Retry** then works | | |
 | B10 NV | Phone: a transfer ends with the screen off | "Finished transfers" notification. The lock screen does not show the device name. Gone after opening Way2Go | | |
 
+## 16. First-time guide (v0.3)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| G1 NV | New install, first start, phone and PC | The guide opens. After **Skip** or the last page it does not come back | | |
+| G2 NV | Update from 0.2.1 | No guide. It opens from Settings, **How Way2Go works** | | |
+| G3 NV | An offer arrives, or files are shared, during the guide | The offer opens on top. Shared files close the guide and wait on the home screen | | |
+| G4 NV | PC with Windows Firewall blocking Way2Go: the permissions page | Shows the steps and a button to the right settings page | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

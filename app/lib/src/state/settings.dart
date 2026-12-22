@@ -49,6 +49,7 @@ class AppSettings {
     this.onlyTrusted = false,
     this.whenClosed = WhenClosed.ask,
     this.notifications = true,
+    this.guideSeen = true,
   });
 
   /// The name other devices see.
@@ -82,6 +83,10 @@ class AppSettings {
   /// Whether Way2Go shows notifications. Only used on Windows: Android has its own switches.
   final bool notifications;
 
+  /// Whether the first-time guide is done with. Only false on a new install: settings saved
+  /// before the guide existed have no such entry, and count as seen.
+  final bool guideSeen;
+
   /// Longest device name, in characters. The core shortens longer names anyway.
   static const maxNameLength = 40;
 
@@ -96,6 +101,7 @@ class AppSettings {
     bool? onlyTrusted,
     WhenClosed? whenClosed,
     bool? notifications,
+    bool? guideSeen,
   }) => AppSettings(
     deviceName: deviceName ?? this.deviceName,
     saveDir: saveDir ?? this.saveDir,
@@ -107,6 +113,7 @@ class AppSettings {
     onlyTrusted: onlyTrusted ?? this.onlyTrusted,
     whenClosed: whenClosed ?? this.whenClosed,
     notifications: notifications ?? this.notifications,
+    guideSeen: guideSeen ?? this.guideSeen,
   );
 
   /// What goes in `settings.json`. Not the PIN: only whether one is set, so a PIN that
@@ -123,6 +130,7 @@ class AppSettings {
     'onlyTrusted': onlyTrusted,
     'whenClosed': whenClosed.name,
     'notifications': notifications,
+    'guideSeen': guideSeen,
   };
 
   /// Reads saved settings. Anything missing or unreadable falls back to `defaults`. The PIN
@@ -163,6 +171,7 @@ class AppSettings {
         orElse: () => defaults.whenClosed,
       ),
       notifications: flag('notifications', defaults.notifications),
+      guideSeen: flag('guideSeen', true),
     );
   }
 
@@ -178,7 +187,8 @@ class AppSettings {
       other.receiving == receiving &&
       other.onlyTrusted == onlyTrusted &&
       other.whenClosed == whenClosed &&
-      other.notifications == notifications;
+      other.notifications == notifications &&
+      other.guideSeen == guideSeen;
 
   @override
   int get hashCode => Object.hash(
@@ -192,6 +202,7 @@ class AppSettings {
     onlyTrusted,
     whenClosed,
     notifications,
+    guideSeen,
   );
 }
 
@@ -206,6 +217,9 @@ enum StartupNotice {
 /// Moves a PIN that an older version saved in plain text into secure storage, and removes it
 /// from `settings.json`. If a PIN was set but cannot be read back, receiving is turned off
 /// rather than left open without the PIN, and [StartupNotice.pinLost] is returned.
+///
+/// On a new install (`defaults` say the guide was not seen) that is noted straight away: from
+/// the next start on, nothing else tells it from an older install that never saved settings.
 Future<(AppSettings, StartupNotice?)> loadSettings(
   JsonStore store,
   ReceivePinStore pins,
@@ -213,6 +227,9 @@ Future<(AppSettings, StartupNotice?)> loadSettings(
 ) async {
   final json = await store.read();
   var settings = AppSettings.fromJson(json, defaults);
+  if (json == null && !defaults.guideSeen) {
+    await _tryWrite(store, const {'v': 2, 'guideSeen': false});
+  }
   final legacy = json is Map ? json['pin'] : null;
   if (legacy is String) {
     // Saved by Way2Go 0.1 in plain text.
@@ -226,7 +243,7 @@ Future<(AppSettings, StartupNotice?)> loadSettings(
       }
     }
     settings = settings.copyWith(pin: legacy);
-    await _tryWrite(store, settings);
+    await _tryWrite(store, settings.toJson());
     return (settings, null);
   }
 
@@ -239,16 +256,16 @@ Future<(AppSettings, StartupNotice?)> loadSettings(
   final pinSet = json is Map && json['pinSet'] == true;
   if (pin.isEmpty && pinSet) {
     settings = settings.copyWith(receiving: false);
-    await _tryWrite(store, settings);
+    await _tryWrite(store, settings.toJson());
     return (settings, StartupNotice.pinLost);
   }
   return (settings.copyWith(pin: pin), null);
 }
 
 /// Saves settings during startup, where a failed write must not stop the app opening.
-Future<void> _tryWrite(JsonStore store, AppSettings settings) async {
+Future<void> _tryWrite(JsonStore store, Map<String, Object?> json) async {
   try {
-    await store.write(settings.toJson());
+    await store.write(json);
   } on Object {
     // Tried again the next time a setting changes or the app starts.
   }
@@ -325,6 +342,25 @@ class SettingsNotifier extends Notifier<AppSettings> {
     }
     state = next;
     await ref.read(settingsStoreProvider).write(next.toJson());
+  }
+
+  /// Notes that the guide is done with. If that cannot be saved, it stays closed in this run.
+  ///
+  /// Adds only this to the saved file: the device name and folder keep following the
+  /// system's until the user picks their own.
+  Future<void> markGuideSeen() async {
+    if (state.guideSeen) return;
+    state = state.copyWith(guideSeen: true);
+    final store = ref.read(settingsStoreProvider);
+    try {
+      final saved = await store.read();
+      await store.write({
+        if (saved is Map<String, Object?>) ...saved else 'v': 2,
+        'guideSeen': true,
+      });
+    } on Object {
+      // The guide is in Settings anyway; nothing the user needs to hear about.
+    }
   }
 }
 

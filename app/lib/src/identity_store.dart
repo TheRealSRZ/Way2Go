@@ -18,13 +18,20 @@ class DeviceInfo {
 
 /// This device's stored identity.
 class StoredIdentity {
-  const StoredIdentity({required this.secret, required this.fingerprint});
+  const StoredIdentity({
+    required this.secret,
+    required this.fingerprint,
+    this.isNew = false,
+  });
 
   /// The opaque secret-key blob, handed straight back to the Rust core.
   final Uint8List secret;
 
   /// Its fingerprint as hex.
   final String fingerprint;
+
+  /// Whether it was made just now, because there was none.
+  final bool isNew;
 }
 
 /// Why this device's identity cannot be used.
@@ -136,7 +143,11 @@ class IdentityStore {
     final created = await _create();
     await _secrets.write(_key, base64Encode(created.secret));
     await _writeRecord(created.fingerprint);
-    return created;
+    return StoredIdentity(
+      secret: created.secret,
+      fingerprint: created.fingerprint,
+      isNew: true,
+    );
   }
 
   Future<String?> _recordedFingerprint() async {
