@@ -39,8 +39,7 @@ switches on once the project is accepted (see the
 2. Open Way2Go on both. Nearby devices appear on their own.
 3. Pick files or folders and a device. The first time, both screens show a verification code:
    check that they match, then tap **Codes match, send** on the sending device. Nothing about your
-   files is sent before that. (Version 0.2.0 does not have this step yet: there, compare the codes
-   while the receiver is being asked.)
+   files is sent before that. (New in 0.2.1.)
 4. The receiver sees who is sending and what, and taps **Accept** or **Decline**. Tap **Codes
    match, trust this device** and Way2Go checks that device's identity for you from then on.
 
@@ -180,7 +179,7 @@ cd app && flutter_rust_bridge_codegen generate
 | 2. Apps | Device list, send and receive screens, QR pairing (done) |
 | 3. Release v0.1 | New look, settings, history, installer, portable .zip and APKs on GitHub Releases (done) |
 | 4. Go live | Website live on way2go.fyi (done); signed Windows builds, winget and F-Droid (next) |
-| 5. v0.2 | Security and reliability: per-session codes, trusted devices, resumable transfers, background transfers on Android (in progress) |
+| 5. v0.2 | Security and reliability: per-session codes, trusted devices, resumable transfers, background transfers on Android (done) |
 | 6. Next | Android share menu, Windows drag and drop |
 
 ## Contributing
