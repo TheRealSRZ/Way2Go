@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../rust/api/types.dart';
@@ -11,6 +10,7 @@ import '../state/nearby.dart';
 import '../state/providers.dart';
 import '../state/settings.dart';
 import '../widgets/common.dart';
+import '../widgets/qr_scanner.dart';
 
 /// Whether this device can scan QR codes with a camera.
 final canScanProvider = Provider<bool>((ref) => Platform.isAndroid);
@@ -226,18 +226,11 @@ class _ScanCodeState extends ConsumerState<_ScanCode> {
               borderRadius: BorderRadius.circular(12),
               child: AspectRatio(
                 aspectRatio: 1,
-                child: MobileScanner(
-                  onDetect: (capture) {
-                    for (final code in capture.barcodes) {
-                      final value = code.rawValue;
-                      if (value != null &&
-                          value.startsWith('way2go://') &&
-                          value != _lastScanned) {
-                        _lastScanned = value;
-                        _use(value);
-                        return;
-                      }
-                    }
+                child: QrScanner(
+                  onCode: (link) {
+                    if (link == _lastScanned) return;
+                    _lastScanned = link;
+                    _use(link);
                   },
                 ),
               ),

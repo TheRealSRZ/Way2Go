@@ -382,9 +382,11 @@ found after that release. Check the [changelog](../CHANGELOG.md) for what shippe
   Malware running as the user (A4) can read received files and, on Windows, ask DPAPI to decrypt
   the identity; Way2Go does not try to defend against that.
 - Both users actually compare the verification code, or scan the QR code, on first contact.
-- On Android, Google's ML Kit barcode library reads the QR codes. That library contains Google's
-  usage reporting, which the app does not control. Way2Go's own code contacts the internet only for
-  the update check in section 2, if the user turned it on or pressed **Check now**.
+- On Android, QR codes are read on the phone by open-source libraries (CameraX and ZXing) that do not
+  contact the internet. The text of a scanned code is untrusted: only `way2go://` links of at most
+  512 characters are passed on, and the core checks them like a pasted link.
+- Way2Go contacts the internet only for the update check in section 2, if the user turned it on or
+  pressed **Check now**.
 - AWS-LC, rustls and the platform random number generators are correct.
 - Out of scope: the safety of received file *contents* (Way2Go does not scan files), metadata
   visible on the network (that two devices run Way2Go, when, and roughly how much data), and

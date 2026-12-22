@@ -60,3 +60,14 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// The QR scanner (QrScanner.kt): CameraX for the camera and ZXing to read the codes, both
+// Apache-2.0. Keep it free of Google Play services and ML Kit, which are not open source and
+// report usage to Google.
+dependencies {
+    val cameraX = "1.6.2"
+    implementation("androidx.camera:camera-camera2:$cameraX")
+    implementation("androidx.camera:camera-lifecycle:$cameraX")
+    implementation("androidx.camera:camera-view:$cameraX")
+    implementation("com.google.zxing:core:3.5.4")
+}

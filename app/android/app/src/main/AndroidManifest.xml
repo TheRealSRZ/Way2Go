@@ -1,8 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Transfers and discovery on the local network. Way2Go itself contacts the internet only
          to ask GitHub for the newest version number, and only if the user turned on "Check for new
-         versions" or pressed "Check now" (lib/src/update_check.dart). The bundled ML Kit QR scanner
-         has usage reporting of its own. -->
+         versions" or pressed "Check now" (lib/src/update_check.dart). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
