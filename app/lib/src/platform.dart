@@ -68,6 +68,18 @@ class AndroidPlatform {
   /// Removes the incoming-offer notification, once the offer is answered or gone.
   Future<void> cancelIncomingOffer() => _call('cancelIncomingOffer');
 
+  /// Tells the user that a transfer ended, but only while Way2Go is not on screen. Never asks
+  /// for the notification permission. Returns whether the notification was posted.
+  Future<bool> showFinishedTransfer({
+    required String title,
+    required String text,
+  }) async =>
+      await _call<bool>('showFinishedTransfer', {
+        'title': title,
+        'text': text,
+      }) ??
+      false;
+
   /// On Android 13 and newer, asks once per run for permission to post notifications, if
   /// not granted yet. Returns whether notifications are allowed now.
   Future<bool> requestNotificationPermission() async =>

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../notices.dart';
 import '../platform.dart';
 import '../state/incoming.dart';
 import '../state/outgoing.dart';
@@ -22,6 +23,7 @@ final backgroundHostProvider = Provider<AndroidPlatform?>(
 ///   active, and stops it as soon as none is;
 /// - shows a notification for an incoming offer while the app is not on screen, which only
 ///   opens the app: accepting needs the verification code, which only the app shows;
+/// - shows a notification when a transfer ends while the app is not on screen;
 /// - asks Android to index each received file, so galleries and file managers list it.
 ///
 /// Does nothing where [backgroundHostProvider] is null.
@@ -45,11 +47,17 @@ class _BackgroundTransfersState extends ConsumerState<BackgroundTransfers> {
     if (host == null) return;
     final controller = BackgroundTransferController(host);
     _controller = controller;
+    final feed = NoticeFeed();
     void update() {
       final incoming = ref.read(incomingProvider);
       final queue = ref.read(sendQueueProvider);
       final outgoing = queue.where((t) => t.isActive).firstOrNull;
       final waiting = queue.where((t) => t.isQueued).length;
+      // Before the service stops, which is what lets Android put the app to sleep.
+      for (final notice in feed.next(incoming, queue)) {
+        // The offer and the running transfer have notifications of their own.
+        if (notice.kind == NoticeKind.ended) controller.onEnded(notice);
+      }
       controller
         ..onOffer(describeOffer(incoming))
         ..onTransfers(describeTransfers(incoming, outgoing, waiting: waiting));
@@ -98,21 +106,6 @@ class TransferNotice {
 
   @override
   String toString() => 'TransferNotice($title, $text, $percent)';
-}
-
-/// What the incoming-offer notification shows.
-@immutable
-class OfferNotice {
-  const OfferNotice({
-    required this.session,
-    required this.title,
-    required this.text,
-  });
-
-  /// Which offer it is about, so each offer is announced once.
-  final String session;
-  final String title;
-  final String text;
 }
 
 /// The notification for whatever is running, or null when no transfer is active (so the
@@ -189,42 +182,9 @@ TransferNotice? describeTransfers(
   return null;
 }
 
-/// The notification for a sender waiting for an answer, or null.
-OfferNotice? describeOffer(IncomingTransfer? incoming) {
-  if (incoming == null || !incoming.isPrompt) return null;
-  return OfferNotice(
-    session: incoming.session,
-    title: '${noticeName(incoming.senderName)} wants to send you files',
-    text: incoming.status == IncomingStatus.verifying
-        ? 'Open Way2Go to compare the code.'
-        : '${fileCount(incoming.files.length)}, '
-              '${formatBytes(incoming.totalSize)}. '
-              'Open Way2Go to check the code and accept.',
-  );
-}
-
 int _percent(int done, int total) {
   if (total <= 0) return 0;
   return (done * 100 ~/ total).clamp(0, 100);
-}
-
-/// Invisible and control characters, which could hide or reorder text (for example a
-/// right-to-left override in a device name).
-final _hidden = RegExp(
-  r'[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}]',
-  unicode: true,
-);
-final _spaces = RegExp(r'\s+');
-
-/// A device name, which another device chose, made safe for a notification: no control or
-/// invisible formatting characters, no line breaks, at most [max] characters.
-String noticeName(String name, {int max = 40}) {
-  // Line breaks and tabs become spaces first; then anything invisible goes.
-  final cleaned = name.replaceAll(_spaces, ' ').replaceAll(_hidden, '').trim();
-  if (cleaned.isEmpty) return 'A nearby device';
-  final chars = cleaned.runes.toList();
-  if (chars.length <= max) return cleaned;
-  return '${String.fromCharCodes(chars.take(max - 1)).trimRight()}\u2026';
 }
 
 /// Turns transfer state into calls to the Android side, without flooding it: notification
@@ -303,6 +263,11 @@ class BackgroundTransferController {
       unawaited(_host.showIncomingOffer(title: offer.title, text: offer.text));
     }
   }
+
+  /// Called once for each transfer that ended with something to tell.
+  void onEnded(Notice notice) => unawaited(
+    _host.showFinishedTransfer(title: notice.title, text: notice.text),
+  );
 
   /// Called with the saved paths of the current incoming transfer; each new one is indexed.
   void onSaved(String session, Iterable<String> paths) {

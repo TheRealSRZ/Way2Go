@@ -19,7 +19,7 @@ Flutter app (Windows and Android) stores, where, and how it is protected.
 | Identity keys | Secure storage, `way2go.identity.v1` | The device's Ed25519 and ML-DSA-65 secret keys, as one opaque blob. | Secure storage. Never written anywhere else, never logged. |
 | Receive PIN | Secure storage, `way2go.receive-pin.v1` | The PIN senders must enter, if one is set. | Secure storage. Never in `settings.json`, never shown on screen after it is set, never logged. |
 | Identity record | `<app>/identity.json` | This device's fingerprint (public). | App folder. Lets Way2Go notice that an identity existed but can no longer be read. |
-| Settings | `<app>/settings.json` | Device name, folder for received files, whether a PIN is set (not the PIN), theme, history on/off and how long to keep it, receiving on/off, "Only accept from trusted devices". | App folder. |
+| Settings | `<app>/settings.json` | Device name, folder for received files, whether a PIN is set (not the PIN), theme, history on/off and how long to keep it, receiving on/off, "Only accept from trusted devices". Used on Windows only: what closing the window does (ask, keep running, quit) and notifications on/off. | App folder. |
 | Trusted devices | `<app>/trusted.json` | For each device the user verified: its fingerprint (public), the name it last gave, a nickname if the user set one, its kind (phone, tablet, PC) and when it was verified. At most 100. | App folder. Verification codes are never stored. |
 | History | `<app>/history.json` | For each finished transfer: time, sent or received, the other device's name and kind, the name of the first file or folder ("Trip and 3 more"), number of files, total size and how it ended. At most 200 entries, kept forever, 30 days or 7 days as the user chooses. | App folder. Never file paths, IP addresses or fingerprints. Can be turned off and cleared. |
 | Shared files (Android) | The app's private cache, `cache/shared` | Copies of files another app shared to Way2Go, needed because Android gives only short-lived access to the originals. | Other apps cannot read it. Deleted when the transfer is over or turned down; anything left is deleted the next time Way2Go starts. |
@@ -27,6 +27,13 @@ Flutter app (Windows and Android) stores, where, and how it is protected.
 
 Held in memory only, never saved: the list of nearby devices and their IP addresses, verification
 codes, the queue of transfers with the paths of files being sent, and where each received file was saved.
+
+## Notifications
+
+Notifications are handed to Android or Windows, which can keep them in their own list until they are
+cleared. They hold the other device's name, the number of files and, for an offer, the total size.
+Never file names, folders, addresses or verification codes. On Android the lock screen shows no
+device name or numbers. On Windows, whether the lock screen shows notifications is a Windows setting.
 
 ## How secure storage is protected
 

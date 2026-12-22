@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../brand.dart';
+import '../desktop/desktop_settings.dart';
+import '../desktop/desktop_shell.dart';
 import '../platform.dart';
 import '../state/history.dart';
 import '../state/providers.dart';
@@ -147,6 +149,10 @@ class SettingsScreen extends ConsumerWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => openTrustedDevices(context),
             ),
+            if (ref.watch(desktopShellProvider) != null) ...[
+              const _Heading('In the background'),
+              DesktopSettings(onChanged: (next) => _apply(context, ref, next)),
+            ],
             const _Heading('Appearance'),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),

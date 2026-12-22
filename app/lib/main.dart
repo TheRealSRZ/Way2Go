@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'src/android/background_transfers.dart';
 import 'src/backend.dart';
 import 'src/brand.dart';
+import 'src/desktop/desktop_window.dart';
 import 'src/identity_store.dart';
 import 'src/json_store.dart';
 import 'src/network_help.dart';
@@ -174,7 +175,9 @@ class Way2GoApp extends ConsumerWidget {
         DropOverlay(child: child ?? const SizedBox.shrink()),
     home: const _Lifecycle(
       child: IncomingWatcher(
-        child: HandoffWatcher(child: BackgroundTransfers(child: HomeScreen())),
+        child: HandoffWatcher(
+          child: BackgroundTransfers(child: DesktopWindow(child: HomeScreen())),
+        ),
       ),
     ),
   );

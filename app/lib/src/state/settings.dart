@@ -23,6 +23,18 @@ enum HistoryRetention {
   final Duration? keep;
 }
 
+/// What closing the window does on Windows.
+enum WhenClosed {
+  /// Ask, until the user has answered once.
+  ask,
+
+  /// Keep running in the notification area.
+  keep,
+
+  /// Quit.
+  quit,
+}
+
 /// What the user can change on the settings screen.
 @immutable
 class AppSettings {
@@ -35,6 +47,8 @@ class AppSettings {
     this.historyRetention = HistoryRetention.forever,
     this.receiving = true,
     this.onlyTrusted = false,
+    this.whenClosed = WhenClosed.ask,
+    this.notifications = true,
   });
 
   /// The name other devices see.
@@ -62,6 +76,12 @@ class AppSettings {
   /// Whether devices that are not trusted are turned away without asking.
   final bool onlyTrusted;
 
+  /// What closing the window does. Only used on Windows.
+  final WhenClosed whenClosed;
+
+  /// Whether Way2Go shows notifications. Only used on Windows: Android has its own switches.
+  final bool notifications;
+
   /// Longest device name, in characters. The core shortens longer names anyway.
   static const maxNameLength = 40;
 
@@ -74,6 +94,8 @@ class AppSettings {
     HistoryRetention? historyRetention,
     bool? receiving,
     bool? onlyTrusted,
+    WhenClosed? whenClosed,
+    bool? notifications,
   }) => AppSettings(
     deviceName: deviceName ?? this.deviceName,
     saveDir: saveDir ?? this.saveDir,
@@ -83,6 +105,8 @@ class AppSettings {
     historyRetention: historyRetention ?? this.historyRetention,
     receiving: receiving ?? this.receiving,
     onlyTrusted: onlyTrusted ?? this.onlyTrusted,
+    whenClosed: whenClosed ?? this.whenClosed,
+    notifications: notifications ?? this.notifications,
   );
 
   /// What goes in `settings.json`. Not the PIN: only whether one is set, so a PIN that
@@ -97,6 +121,8 @@ class AppSettings {
     'historyRetention': historyRetention.name,
     'receiving': receiving,
     'onlyTrusted': onlyTrusted,
+    'whenClosed': whenClosed.name,
+    'notifications': notifications,
   };
 
   /// Reads saved settings. Anything missing or unreadable falls back to `defaults`. The PIN
@@ -116,6 +142,7 @@ class AppSettings {
     final name = text('deviceName', '').trim();
     final theme = text('theme', defaults.themeMode.name);
     final retention = text('historyRetention', defaults.historyRetention.name);
+    final whenClosed = text('whenClosed', defaults.whenClosed.name);
     return AppSettings(
       deviceName: name.isEmpty ? defaults.deviceName : name,
       saveDir: text('saveDir', defaults.saveDir),
@@ -131,6 +158,11 @@ class AppSettings {
       ),
       receiving: flag('receiving', defaults.receiving),
       onlyTrusted: flag('onlyTrusted', defaults.onlyTrusted),
+      whenClosed: WhenClosed.values.firstWhere(
+        (w) => w.name == whenClosed,
+        orElse: () => defaults.whenClosed,
+      ),
+      notifications: flag('notifications', defaults.notifications),
     );
   }
 
@@ -144,7 +176,9 @@ class AppSettings {
       other.keepHistory == keepHistory &&
       other.historyRetention == historyRetention &&
       other.receiving == receiving &&
-      other.onlyTrusted == onlyTrusted;
+      other.onlyTrusted == onlyTrusted &&
+      other.whenClosed == whenClosed &&
+      other.notifications == notifications;
 
   @override
   int get hashCode => Object.hash(
@@ -156,6 +190,8 @@ class AppSettings {
     historyRetention,
     receiving,
     onlyTrusted,
+    whenClosed,
+    notifications,
   );
 }
 

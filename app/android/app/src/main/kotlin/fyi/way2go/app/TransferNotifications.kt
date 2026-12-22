@@ -9,9 +9,9 @@ import android.content.Intent
 import android.os.Build
 
 /**
- * Way2Go's two notifications: the ongoing one while a transfer runs (it belongs to
- * [TransferService]) and the one that tells the user about an incoming offer while the app is
- * in the background.
+ * Way2Go's notifications: the ongoing one while a transfer runs (it belongs to
+ * [TransferService]), and those that tell the user about an incoming offer or a finished
+ * transfer while the app is in the background.
  *
  * Built with the framework's own [Notification.Builder] so the app needs no extra library.
  * Titles and texts come from the Dart side and may contain a device name another device chose,
@@ -20,8 +20,14 @@ import android.os.Build
 internal object TransferNotifications {
     const val TRANSFER_CHANNEL = "transfers"
     const val OFFER_CHANNEL = "offers"
+    const val FINISHED_CHANNEL = "finished"
     const val TRANSFER_ID = 1
     const val OFFER_ID = 2
+
+    /** Several transfers can finish while the app is away; the oldest notice makes way. */
+    private const val FIRST_FINISHED_ID = 10
+    private const val MAX_FINISHED = 5
+    private var finishedCount = 0
 
     private const val MAX_TITLE = 80
     private const val MAX_TEXT = 160
@@ -50,7 +56,15 @@ internal object TransferNotifications {
             description = context.getString(R.string.channel_offers_description)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
-        manager.createNotificationChannels(listOf(transfers, offers))
+        val finished = NotificationChannel(
+            FINISHED_CHANNEL,
+            context.getString(R.string.channel_finished_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = context.getString(R.string.channel_finished_description)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+        manager.createNotificationChannels(listOf(transfers, offers, finished))
     }
 
     /**
@@ -111,6 +125,27 @@ internal object TransferNotifications {
                 .setDefaults(Notification.DEFAULT_ALL)
         }
         return builder.build()
+    }
+
+    /** Tells the user how a transfer ended. Tapping it opens the app. */
+    fun showFinished(context: Context, title: String, text: String) {
+        val notification = builder(context, FINISHED_CHANNEL)
+            .setContentTitle(clean(title, MAX_TITLE))
+            .setContentText(clean(text, MAX_TEXT))
+            .setAutoCancel(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                publicVersion(context, FINISHED_CHANNEL, R.string.finished_public_title, null),
+            )
+            .setContentIntent(openApp(context))
+            .build()
+        notify(context, FIRST_FINISHED_ID + finishedCount % MAX_FINISHED, notification)
+        finishedCount++
+    }
+
+    /** Removes what [showFinished] posted. */
+    fun cancelFinished(context: Context) {
+        for (i in 0 until MAX_FINISHED) cancel(context, FIRST_FINISHED_ID + i)
     }
 
     /** Posts or replaces a notification. Does nothing if the user turned notifications off. */

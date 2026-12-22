@@ -282,7 +282,27 @@ to the table in section 5.
 - **Residual risk:** any app can bring Way2Go to the front with files of its choice; the user must
   notice that they did not share them.
 
-### 4.11 Logging
+### 4.11 Notifications and running in the background (`notices.dart`, `tray_icon.cpp`, `single_instance.cpp`)
+
+- **Threats:** S/T (a device name that imitates another message or hides text), I (someone looking
+  at the screen learns what is sent), T (a click meant for something else accepts an offer), D
+  (another program on this PC keeps Way2Go from starting or closes it).
+- **Controls (v0.3):** notifications hold no file names, paths, addresses or verification codes.
+  Device names lose control, invisible and bidirectional characters and are cut to a fixed length.
+  A notification can only open the app: accepting still needs the code on screen, and the Accept
+  button stays off for half a second each time Way2Go comes to the front. Android notifications
+  are private on the lock screen. On Windows, starting Way2Go again only sends the running copy a
+  message that says "show your window"; it carries no data, so a second copy cannot pass on
+  files, options or commands. There is no autostart: Way2Go runs in the background only after the
+  user started it and chose to keep it running, and its icon shows that it does.
+- **Residual risk:** any program of the same Windows user can send that message, close Way2Go or
+  hold its mutex so that it starts slowly (5 seconds) or, by also imitating its window, not at all.
+  Such a program (A4) can do far worse directly. On Windows, the lock screen may show device names
+  in notifications, as the user set it in Windows. While Way2Go runs in the notification area it
+  keeps announcing this device and accepts offers, as it does with its window open.
+- **Status:** good.
+
+### 4.12 Logging
 
 - **Controls:** the core does not log; history is minimal; `Debug` output of identities shows
   only the fingerprint and never secret keys; errors carry no tokens, PINs or keys.
@@ -292,7 +312,7 @@ to the table in section 5.
 - **Status:** good; drop the rustls `logging` feature in release builds when convenient.
 - **Status after v0.2:** unchanged; the rustls `logging` feature is still on.
 
-### 4.12 Supply chain and release integrity
+### 4.13 Supply chain and release integrity
 
 - **Threats:** T/E (malicious dependency, action or toolchain; tampered download, A5).
 - **Controls:** `Cargo.lock` with crates.io checksums; few, mainstream dependencies; draft

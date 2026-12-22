@@ -55,7 +55,8 @@ firewall rule).
   [Offline and hotspots](#offline-and-hotspots) for the details.
 - **Fast:** files go straight from device to device at local network speed, several at once, with
   no size limit. Pick more while something is sending and it waits in the queue. Interrupted transfers between 0.2 devices resume where they stopped, and Android
-  keeps transfers running in the background.
+  keeps transfers running in the background. On Windows, Way2Go can stay in the notification
+  area when you close its window, and tells you when files arrive.
 - **Private:** your files never leave your network, and nothing is saved until the receiver taps Accept.
   Each file is checked with SHA-256 before it is saved, existing files are never overwritten, and
   disguised or unsafe file names and links are refused. What the app stores is listed in
