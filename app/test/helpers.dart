@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Scrollable;
 import 'package:way2go/main.dart';
@@ -63,6 +64,7 @@ Future<FakeBackend> pumpApp(
   DateTime Function()? clock,
   FileHandoff? handoff,
   DesktopShell? shell,
+  List<Override> overrides = const [],
 }) async {
   final backend = FakeBackend(fingerprint: myFingerprint)
     ..receiving = settings.receiving;
@@ -98,6 +100,7 @@ Future<FakeBackend> pumpApp(
         desktopShellProvider.overrideWithValue(shell),
         if (folderPicker != null)
           folderPickerProvider.overrideWithValue(folderPicker),
+        ...overrides,
       ],
       child: const Way2GoApp(),
     ),

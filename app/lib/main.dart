@@ -23,6 +23,7 @@ import 'src/rust/api/device.dart' as rust;
 import 'src/rust/api/node.dart';
 import 'src/rust/api/types.dart';
 import 'src/rust/frb_generated.dart';
+import 'src/screens/guide_screen.dart';
 import 'src/screens/home_screen.dart';
 import 'src/screens/receive_screen.dart';
 import 'src/state/history.dart';
@@ -84,7 +85,11 @@ Future<void> _start({bool resetIdentity = false}) async {
     final historyStore = FileJsonStore(file('history.json'));
     final trustedStore = FileJsonStore(file('trusted.json'));
     final pins = ReceivePinStore(secrets);
-    final (settings, notice) = await _loadSettings(settingsStore, pins);
+    final (settings, notice) = await _loadSettings(
+      settingsStore,
+      pins,
+      newInstall: identity.isNew && !resetIdentity,
+    );
     final history = await loadHistory(historyStore);
     final trusted = await loadTrusted(trustedStore);
     final node = await Way2GoNode.start(
@@ -138,12 +143,14 @@ Future<void> _start({bool resetIdentity = false}) async {
 /// folder if the saved one can no longer be written to (for example a removed USB drive).
 Future<(AppSettings, StartupNotice?)> _loadSettings(
   JsonStore store,
-  ReceivePinStore pins,
-) async {
+  ReceivePinStore pins, {
+  required bool newInstall,
+}) async {
   final defaultDir = await defaultSaveDir();
   final defaults = AppSettings(
     deviceName: await defaultDeviceName(),
     saveDir: defaultDir,
+    guideSeen: !newInstall,
   );
   final (saved, notice) = await loadSettings(store, pins, defaults);
   if (saved.saveDir != defaultDir &&
@@ -176,7 +183,9 @@ class Way2GoApp extends ConsumerWidget {
     home: const _Lifecycle(
       child: IncomingWatcher(
         child: HandoffWatcher(
-          child: BackgroundTransfers(child: DesktopWindow(child: HomeScreen())),
+          child: BackgroundTransfers(
+            child: DesktopWindow(child: GuideOnFirstStart(child: HomeScreen())),
+          ),
         ),
       ),
     ),

@@ -17,6 +17,8 @@ All notable changes are documented here. This file is updated from Conventional 
 - Windows: notifications for incoming files, codes to compare and finished transfers while another
   window is in front. Settings has a switch for them.
 - Android: a notification tells you when a transfer has ended while Way2Go is in the background.
+- A short guide on first start explains connecting, checking the code, permissions and Windows
+  Firewall. Skip it if you like, and find it later in Settings under **How Way2Go works**.
 
 ### Changed
 

@@ -15,6 +15,7 @@ import '../state/trusted.dart';
 import '../widgets/common.dart';
 import '../widgets/handoff.dart';
 import '../widgets/trust.dart';
+import 'guide_screen.dart';
 import 'history_screen.dart';
 import 'pairing_screen.dart';
 import 'receive_screen.dart';
@@ -333,6 +334,11 @@ class _NoDevices extends ConsumerWidget {
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const PairingScreen()),
               ),
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: () => openGuide(context),
+              child: const Text('How Way2Go works'),
             ),
           ],
         ),

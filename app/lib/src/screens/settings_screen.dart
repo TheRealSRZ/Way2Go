@@ -15,6 +15,7 @@ import '../state/settings.dart';
 import '../state/trusted.dart';
 import '../widgets/common.dart';
 import '../widgets/trust.dart';
+import 'guide_screen.dart';
 
 /// The app's version, shown under About. Keep in step with `pubspec.yaml`.
 const appVersion = '0.1.0';
@@ -238,6 +239,13 @@ class SettingsScreen extends ConsumerWidget {
               onTap: () => confirmClearHistory(context, ref),
             ),
             const _Heading('About'),
+            ListTile(
+              leading: const Icon(Icons.help_outline),
+              title: const Text('How Way2Go works'),
+              subtitle: const Text('A short guide to connecting and sending'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openGuide(context),
+            ),
             ListTile(
               leading: const Way2GoLogo(size: 24),
               title: const Text('Way2Go $appVersion'),
