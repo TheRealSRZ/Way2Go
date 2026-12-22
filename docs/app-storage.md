@@ -2,10 +2,8 @@
 
 Way2Go keeps a small amount of data on the device it runs on. It has no accounts, servers,
 analytics, crash reports or ads, and it contacts nothing on the internet unless you turn on
-**Check for new versions** or press **Check now**; see [Update checks](#update-checks). (On Android,
-the Google library that reads QR codes has its own usage reporting, see the
-[README](../README.md#offline-and-hotspots).) This page lists everything the Flutter app (Windows
-and Android) stores, where, and how it is protected.
+**Check for new versions** or press **Check now**; see [Update checks](#update-checks). This page
+lists everything the Flutter app (Windows and Android) stores, where, and how it is protected.
 
 ## Where
 

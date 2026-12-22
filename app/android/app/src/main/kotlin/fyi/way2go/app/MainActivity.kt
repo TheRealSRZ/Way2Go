@@ -42,6 +42,7 @@ class MainActivity : FlutterActivity() {
         TransferNotifications.createChannels(applicationContext)
         shares = ShareReceiver(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         WebPages.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        flutterEngine.plugins.add(QrScannerPlugin())
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

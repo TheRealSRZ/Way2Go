@@ -46,6 +46,12 @@ Future<void> main() async {
     yield LicenseEntryWithLineBreaks(const [
       'Montserrat',
     ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+    if (Platform.isAndroid) {
+      yield LicenseEntryWithLineBreaks(const [
+        'CameraX',
+        'ZXing',
+      ], await rootBundle.loadString('assets/licenses/Apache-2.0.txt'));
+    }
   });
   await _start();
 }

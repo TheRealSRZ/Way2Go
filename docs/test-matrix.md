@@ -255,6 +255,14 @@ These are covered by automated tests; on devices, check the cases a user can act
 | N4 NV | **Check now** on a hotspot without mobile data | Says it could not reach GitHub, within about 10 seconds | | |
 | N5 NV | **See what's new** on the phone and the PC, once a newer version is out | The browser opens way2go.fyi/changelog. **Dismiss** hides the card until the next version | | |
 
+## 18. QR scanner on Android (v0.3)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| K1 NV | Allow the camera and scan the code on the PC | The preview is upright and the file picker opens after the scan | | |
+| K2 NV | Deny the camera, then **Allow camera**; block it, then **Open settings** | Clear text each time. Pasting the link always works | | |
+| K3 NV | Rotate the phone, switch apps, and open the scanner while another app uses the camera | The preview recovers. The camera indicator goes off after leaving the page | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

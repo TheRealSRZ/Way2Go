@@ -28,6 +28,8 @@ All notable changes are documented here. This file is updated from Conventional 
 
 - Starting a second transfer no longer cancels the one that is running.
 - Windows: opening Way2Go while it is already running shows the running window.
+- Android: QR codes are read by open-source libraries (CameraX and ZXing) instead of Google's ML
+  Kit, so the app no longer contains Google's usage reporting.
 
 ### Security
 

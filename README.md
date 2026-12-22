@@ -79,13 +79,12 @@ firewall rule).
 
 ## Offline and hotspots
 
-Discovery, pairing and transfers all stay on the local network, with no server or relay. Way2Go
-itself contacts the internet only if you turn on **Check for new versions** or press **Check now** in
-Settings: it then asks GitHub for the newest version number. One part of the Android app is not ours: QR
-codes are read by Google's ML Kit library, which contains Google's own usage reporting and may
-contact Google when the phone is online. It never gets your files. A phone hotspot is a small local network
-of its own, so it works with mobile data off, either between the phone running the hotspot and a
-device connected to it, or between two devices connected to the same hotspot.
+Discovery, pairing and transfers all stay on the local network, with no server, relay or usage
+reporting. Way2Go contacts the internet only if you turn on **Check for new versions** or press
+**Check now** in Settings: it then asks GitHub for the newest version number. On Android, QR codes
+are read on the phone with the open-source CameraX and ZXing libraries. A phone hotspot is a small
+local network of its own, so it works with mobile data off, either between the phone running the
+hotspot and a device connected to it, or between two devices connected to the same hotspot.
 
 A few things to know:
 
