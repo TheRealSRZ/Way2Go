@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Transfers and discovery on the local network. Way2Go never contacts the internet. -->
+    <!-- Transfers and discovery on the local network. Way2Go itself
+         never contacts the internet; the bundled ML Kit QR scanner has usage reporting of its own. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />

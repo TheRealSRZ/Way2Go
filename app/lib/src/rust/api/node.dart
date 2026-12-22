@@ -21,6 +21,10 @@ abstract class Way2GoNode implements RustOpaqueInterface {
   /// Cancels a running send.
   bool cancelSend({required int id});
 
+  /// Records that the user compared the codes after `SendUpdate::ConfirmCode` and they match,
+  /// which lets the file list go out. Returns `false` if the send already ended.
+  bool confirmSend({required int id});
+
   /// Streams nearby-device and incoming-transfer events. Call once, right after `start`.
   Stream<NodeEvent> events();
 
@@ -45,7 +49,8 @@ abstract class Way2GoNode implements RustOpaqueInterface {
   /// Announces this device now, so others see it straight away.
   void refresh();
 
-  /// Accepts or declines an incoming offer. Returns `false` if it is no longer waiting.
+  /// Accepts or declines an incoming offer, or declines a sender whose user is still comparing
+  /// codes. Returns `false` if it is no longer waiting.
   bool respondToOffer({required String session, required bool accept});
 
   /// Probes the addresses of this device's local networks for Way2Go devices, for networks
@@ -61,6 +66,10 @@ abstract class Way2GoNode implements RustOpaqueInterface {
     required List<String> paths,
     String? pin,
   });
+
+  /// Limits receiving to the devices with these fingerprints, or lifts the limit with `null`.
+  /// Everyone else is refused without asking, and learns nothing about this device.
+  void setAllowedSenders({List<String>? fingerprints});
 
   /// Turns receiving on or off. Off stops the transfer server, declines offers waiting for
   /// an answer and tells other devices this one is not receiving; finding devices and

@@ -15,6 +15,10 @@ enum SendStatus {
   /// Opening the secure channel.
   connecting,
 
+  /// Waiting for this user to compare the codes on both screens. The receiver knows nothing
+  /// about the files yet.
+  confirming,
+
   /// Waiting for the receiver to accept.
   waiting,
 
@@ -38,6 +42,7 @@ class OutgoingTransfer {
     required this.device,
     required this.paths,
     this.pin,
+    this.verified = false,
     this.status = SendStatus.preparing,
     this.files = const [],
     this.totalSize = 0,
@@ -61,6 +66,10 @@ class OutgoingTransfer {
 
   /// The receiver's PIN, if one was asked for.
   final String? pin;
+
+  /// Whether the user has checked that [device]'s fingerprint is the right one: they scanned
+  /// its QR code or link for this transfer, or confirmed the code. Trusted devices need neither.
+  final bool verified;
 
   final SendStatus status;
   final List<TransferFile> files;
@@ -99,6 +108,7 @@ class OutgoingTransfer {
       status == SendStatus.failed;
 
   OutgoingTransfer copyWith({
+    bool? verified,
     SendStatus? status,
     List<TransferFile>? files,
     int? totalSize,
@@ -114,6 +124,7 @@ class OutgoingTransfer {
     device: device,
     paths: paths,
     pin: pin,
+    verified: verified ?? this.verified,
     status: status ?? this.status,
     files: files ?? this.files,
     totalSize: totalSize ?? this.totalSize,
@@ -143,14 +154,29 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
   ///
   /// The core is always told which fingerprint must answer, so a different device at the
   /// same address is refused. For a trusted device that is the fingerprint the user verified.
-  void start(NearbyDevice device, List<String> paths, {String? pin}) {
+  ///
+  /// `verified` says that the user has just checked `device`'s fingerprint some other way, by
+  /// scanning its QR code or link. Without that or a trusted entry, nothing about the files is
+  /// sent until [confirmCode]: anyone on the network can announce a device.
+  void start(
+    NearbyDevice device,
+    List<String> paths, {
+    String? pin,
+    bool verified = false,
+  }) {
     final current = state;
     if (current != null && !current.isOver) {
       ref.read(backendProvider).cancelSend(current.id);
     }
     _sub?.cancel();
     final id = _nextId++;
-    state = OutgoingTransfer(id: id, device: device, paths: paths, pin: pin);
+    state = OutgoingTransfer(
+      id: id,
+      device: device,
+      paths: paths,
+      pin: pin,
+      verified: verified,
+    );
     final trusted = ref
         .read(trustedProvider.notifier)
         .lookup(device.fingerprint);
@@ -158,6 +184,7 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
       ip: device.ip,
       port: device.port,
       fingerprint: trusted?.fingerprint ?? device.fingerprint,
+      verified: verified || trusted != null,
     );
     _sub = ref
         .read(backendProvider)
@@ -171,11 +198,25 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
         );
   }
 
-  /// Sends the same files again, for example with a PIN.
+  /// Records that the user compared the codes and they match, which lets the files go out.
+  void confirmCode() {
+    final current = state;
+    if (current == null || current.status != SendStatus.confirming) return;
+    ref.read(backendProvider).confirmSend(current.id);
+    state = current.copyWith(verified: true, status: SendStatus.waiting);
+  }
+
+  /// Sends the same files again, for example with a PIN. A code the user has confirmed counts
+  /// for this too: it proved the fingerprint that must answer again.
   void retry({String? pin}) {
     final current = state;
     if (current == null) return;
-    start(current.device, current.paths, pin: pin ?? current.pin);
+    start(
+      current.device,
+      current.paths,
+      pin: pin ?? current.pin,
+      verified: current.verified,
+    );
   }
 
   void _onUpdate(int id, SendUpdate update) {
@@ -187,8 +228,18 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
         files: files,
         totalSize: totalSize.toInt(),
       ),
+      SendUpdate_ConfirmCode(:final fingerprint, :final verificationCode) =>
+        current.copyWith(
+          status: SendStatus.confirming,
+          verificationCode: verificationCode,
+          peerFingerprint: fingerprint,
+        ),
       SendUpdate_Connected(:final fingerprint, :final verificationCode) =>
-        _connected(current, fingerprint, verificationCode),
+        current.copyWith(
+          status: SendStatus.waiting,
+          verificationCode: verificationCode,
+          peerFingerprint: fingerprint,
+        ),
       SendUpdate_Accepted() => current.copyWith(status: SendStatus.sending),
       SendUpdate_Progress(:final fileId, :final sent) => _progress(
         current,
@@ -218,19 +269,6 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
         reconnecting: const {},
       ),
     };
-  }
-
-  OutgoingTransfer _connected(
-    OutgoingTransfer t,
-    String fingerprint,
-    String code,
-  ) {
-    ref.read(trustedProvider.notifier).sawName(fingerprint, t.device.name);
-    return t.copyWith(
-      status: SendStatus.waiting,
-      verificationCode: code,
-      peerFingerprint: fingerprint,
-    );
   }
 
   OutgoingTransfer _progress(OutgoingTransfer t, String fileId, int bytes) {

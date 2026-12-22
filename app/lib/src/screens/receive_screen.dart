@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +9,26 @@ import '../state/providers.dart';
 import '../state/trusted.dart';
 import '../widgets/common.dart';
 import '../widgets/trust.dart';
+
+/// Opens [ReceiveScreen], of which there is never more than one: it always shows the current
+/// transfer, so a second one would only bury the first.
+class ReceiveRoute {
+  Route<void>? _route;
+
+  /// Brings the screen to the front.
+  void show(NavigatorState navigator) {
+    final open = _route;
+    if (open != null && open.isCurrent) return;
+    if (open != null && open.isActive) navigator.removeRoute(open);
+    final route = MaterialPageRoute<void>(
+      builder: (_) => const ReceiveScreen(),
+    );
+    _route = route;
+    unawaited(navigator.push(route));
+  }
+}
+
+final receiveRouteProvider = Provider<ReceiveRoute>((ref) => ReceiveRoute());
 
 /// The incoming offer prompt, then the transfer's progress.
 class ReceiveScreen extends ConsumerWidget {
@@ -25,7 +47,8 @@ class ReceiveScreen extends ConsumerWidget {
 
     void close() {
       notifier.dismiss();
-      Navigator.of(context).pop();
+      // Stays open for a transfer that was waiting for its sender behind this one.
+      if (ref.read(incomingProvider) == null) Navigator.of(context).pop();
     }
 
     return Scaffold(
@@ -69,6 +92,22 @@ class ReceiveScreen extends ConsumerWidget {
                 fingerprint: t.fingerprint,
                 name: t.senderName,
                 kind: t.senderKind,
+                comparing: t.status == IncomingStatus.verifying,
+              ),
+            if (t.status == IncomingStatus.asking && !t.enoughSpace)
+              Card.outlined(
+                key: const Key('no-space'),
+                child: ListTile(
+                  leading: Icon(
+                    Icons.error_outline,
+                    color: theme.colorScheme.error,
+                  ),
+                  title: const Text('Not enough free space for these files'),
+                  subtitle: Text(
+                    'Free up some space, then ask ${t.senderName} to send '
+                    'them again.',
+                  ),
+                ),
               ),
             const SizedBox(height: 8),
             if (t.status == IncomingStatus.receiving ||
@@ -91,10 +130,11 @@ class ReceiveScreen extends ConsumerWidget {
               SelectableText(saveDir),
             ],
             const SizedBox(height: 16),
-            Text(
-              '${fileCount(t.files.length)} · ${formatBytes(t.totalSize)}',
-              style: theme.textTheme.labelLarge,
-            ),
+            if (t.files.isNotEmpty)
+              Text(
+                '${fileCount(t.files.length)} · ${formatBytes(t.totalSize)}',
+                style: theme.textTheme.labelLarge,
+              ),
             for (final f in t.files.take(200))
               FileProgressTile(
                 file: f,
@@ -112,19 +152,22 @@ class ReceiveScreen extends ConsumerWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: switch (t.status) {
-              IncomingStatus.asking => [
+              IncomingStatus.verifying || IncomingStatus.asking => [
                 OutlinedButton(
                   onPressed: () {
-                    notifier.decline();
+                    notifier.decline(t.session);
                     close();
                   },
                   child: const Text('Decline'),
                 ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: notifier.accept,
-                  child: const Text('Accept'),
-                ),
+                if (t.status == IncomingStatus.asking && t.enoughSpace) ...[
+                  const SizedBox(width: 8),
+                  _AcceptButton(
+                    // A new offer gets a new button, which starts disabled again.
+                    key: ValueKey(t.session),
+                    onPressed: () => notifier.accept(t.session),
+                  ),
+                ],
               ],
               IncomingStatus.receiving => [
                 OutlinedButton(
@@ -145,6 +188,7 @@ class ReceiveScreen extends ConsumerWidget {
   String _headline(IncomingTransfer t) {
     final what = '${fileCount(t.files.length)} (${formatBytes(t.totalSize)})';
     return switch (t.status) {
+      IncomingStatus.verifying => '${t.senderName} wants to send you files',
       IncomingStatus.asking => '${t.senderName} wants to send you $what',
       IncomingStatus.receiving when t.waitingForSender =>
         'Waiting for the sender to reconnect…',
@@ -158,4 +202,40 @@ class ReceiveScreen extends ConsumerWidget {
       IncomingStatus.cancelled => 'Transfer cancelled',
     };
   }
+}
+
+/// Accept, which does nothing for the first moment: a tap meant for what was on screen just
+/// before must not accept an offer the user has not seen.
+class _AcceptButton extends StatefulWidget {
+  const _AcceptButton({required this.onPressed, super.key});
+
+  final VoidCallback onPressed;
+
+  @override
+  State<_AcceptButton> createState() => _AcceptButtonState();
+}
+
+class _AcceptButtonState extends State<_AcceptButton> {
+  static const _delay = Duration(milliseconds: 500);
+
+  late final Timer _timer;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(_delay, () => setState(() => _ready = true));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    onPressed: _ready ? widget.onPressed : null,
+    child: const Text('Accept'),
+  );
 }

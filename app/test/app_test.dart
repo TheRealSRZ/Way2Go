@@ -216,6 +216,7 @@ void main() {
       verificationCode: 'QWER5678TYUI',
       files: [file('1', 'a.jpg', 1024), file('2', 'b.jpg', 1024)],
       totalSize: BigInt.from(2048),
+      enoughSpace: true,
     );
 
     testWidgets('an offer opens the prompt; accepting shows progress', (

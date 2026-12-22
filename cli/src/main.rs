@@ -18,11 +18,12 @@ use clap::{Parser, Subcommand};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use way2go_core::discovery::DEFAULT_PORT;
-use way2go_core::transfer::collect_files;
+use way2go_core::transfer::{IncomingOffer, collect_files};
 use way2go_core::uri::PairingUri;
 use way2go_core::{
-    DeviceInfo, DeviceType, Discovery, DiscoveryConfig, DiscoveryEvent, Fingerprint, Identity,
-    Receiver, ReceiverConfig, ReceiverEvent, SendEvent, SendOptions, net, send_files,
+    CodeConfirmation, DeviceInfo, DeviceType, Discovery, DiscoveryConfig, DiscoveryEvent,
+    Fingerprint, Identity, Receiver, ReceiverConfig, ReceiverEvent, Recipient, SendEvent,
+    SendOptions, net, send_files,
 };
 
 #[derive(Parser)]
@@ -75,7 +76,8 @@ enum Command {
         #[arg(long, default_value_t = DEFAULT_PORT)]
         port: u16,
     },
-    /// Sends files or folders to a device.
+    /// Sends files or folders to a device. Asks you to compare the verification code first, unless
+    /// a `way2go://` link or `--expect` says which device it must be.
     Send {
         /// A device name from `discover`, an IP address (`192.168.1.20` or `192.168.1.20:52020`)
         /// or a `way2go://` pairing link.
@@ -86,7 +88,8 @@ enum Command {
         /// The receiver's PIN, if it set one.
         #[arg(long)]
         pin: Option<String>,
-        /// Refuse to send unless the receiver proves this fingerprint (64 hex characters).
+        /// Refuse to send unless the receiver proves this fingerprint (64 hex characters, as its
+        /// own `way2go-cli id` shows). Replaces comparing the verification code.
         #[arg(long)]
         expect: Option<String>,
     },
@@ -218,27 +221,29 @@ async fn receive(
             event = events.recv() => event.ok_or_else(|| anyhow!("receiver stopped"))?,
         };
         match event {
+            ReceiverEvent::Verifying {
+                peer,
+                verification_code,
+                sender,
+                ..
+            } => {
+                println!(
+                    "\n\"{}\" ({}) wants to send files.",
+                    sender.name,
+                    short(&peer)
+                );
+                println!("Verification code: {verification_code}");
+                println!(
+                    "Waiting for the sender to confirm that its screen shows the same code..."
+                );
+            }
             ReceiverEvent::Offer(offer) => {
-                println!(
-                    "\n\"{}\" ({}) wants to send {} file(s), {}:",
-                    offer.sender.name,
-                    short(&offer.peer),
-                    offer.files.len(),
-                    bytes(offer.total_size())
-                );
-                for file in offer.files.iter().take(20) {
-                    let folder = file.path.as_deref().unwrap_or("");
-                    println!("  {folder}{}  ({})", file.name, bytes(file.size));
-                }
-                if offer.files.len() > 20 {
-                    println!("  ... and {} more", offer.files.len() - 20);
-                }
-                println!(
-                    "Verification code: {}  (must match the sender's screen)",
-                    offer.verification_code
-                );
+                print_offer(&offer);
                 progress = Progress::new(offer.total_size());
-                if yes || ask("Accept? [y/N] ").await {
+                if !offer.enough_space {
+                    offer.decline();
+                    println!("Declined: there is not enough free space for these files.");
+                } else if yes || ask("Accept? [y/N] ").await {
                     offer.accept();
                 } else {
                     offer.decline();
@@ -277,6 +282,27 @@ async fn receive(
             }
         }
     }
+}
+
+fn print_offer(offer: &IncomingOffer) {
+    println!(
+        "\n\"{}\" ({}) wants to send {} file(s), {}:",
+        offer.sender.name,
+        short(&offer.peer),
+        offer.files.len(),
+        bytes(offer.total_size())
+    );
+    for file in offer.files.iter().take(20) {
+        let folder = file.path.as_deref().unwrap_or("");
+        println!("  {folder}{}  ({})", file.name, bytes(file.size));
+    }
+    if offer.files.len() > 20 {
+        println!("  ... and {} more", offer.files.len() - 20);
+    }
+    println!(
+        "Verification code: {}  (must match the sender's screen)",
+        offer.verification_code
+    );
 }
 
 async fn discover(
@@ -320,9 +346,10 @@ async fn send(
     pin: Option<String>,
     expect: Option<&str>,
 ) -> Result<()> {
-    let mut expected = expect.map(Fingerprint::from_hex).transpose()?;
+    let mut verified = expect.map(Fingerprint::from_hex).transpose()?;
+    let mut listed = None;
     let addr = if let Ok(link) = target.parse::<PairingUri>() {
-        expected = Some(link.fingerprint);
+        verified = Some(link.fingerprint);
         link.socket_addr()
     } else if let Ok(addr) = target.parse::<SocketAddr>() {
         addr
@@ -338,7 +365,17 @@ async fn send(
                 p.name.to_lowercase() == wanted || p.fingerprint.to_hex().starts_with(&wanted)
             })
             .ok_or_else(|| anyhow!("no device called \"{target}\" found; try its IP address"))?;
+        listed = Some(peer.fingerprint);
         peer.addr
+    };
+    let confirmation = CodeConfirmation::new();
+    let compares_code = verified.is_none();
+    let recipient = match verified {
+        Some(fingerprint) => Recipient::Verified(fingerprint),
+        None => Recipient::Unverified {
+            listed,
+            confirmation: confirmation.clone(),
+        },
     };
 
     let files = collect_files(paths)?;
@@ -355,7 +392,7 @@ async fn send(
     let task = tokio::spawn(send_files(
         identity,
         addr,
-        expected,
+        recipient,
         files,
         options,
         tx,
@@ -368,9 +405,23 @@ async fn send(
         tokio::select! {
             _ = tokio::signal::ctrl_c() => cancel.cancel(),
             event = events.recv() => match event {
+                Some(SendEvent::ConfirmCode(peer)) => {
+                    println!("Verification code: {}", peer.verification_code);
+                    // On the side, so that Ctrl+C and the receiver declining still work.
+                    let (confirmation, cancel) = (confirmation.clone(), cancel.clone());
+                    tokio::spawn(async move {
+                        if ask("Does the receiver's screen show exactly this code? [y/N] ").await {
+                            confirmation.confirm();
+                        } else {
+                            cancel.cancel();
+                        }
+                    });
+                }
                 Some(SendEvent::Connected(peer)) => {
                     println!("Secure connection (TLS 1.3, X25519MLKEM768, ML-DSA-65) to {}", short(&peer.peer_fingerprint));
-                    println!("Verification code: {}  (must match the receiver's screen)", peer.verification_code);
+                    if !compares_code {
+                        println!("Verification code: {}  (must match the receiver's screen)", peer.verification_code);
+                    }
                     println!("Waiting for the receiver to accept...");
                 }
                 Some(SendEvent::Accepted { .. }) => println!("Accepted, sending {} in {} file(s).", bytes(total), sizes.len()),
@@ -499,13 +550,16 @@ fn short(fp: &Fingerprint) -> String {
 async fn ask(question: &str) -> bool {
     print!("{question}");
     let _ = std::io::stdout().flush();
-    tokio::task::spawn_blocking(|| {
+    let (answer, answered) = tokio::sync::oneshot::channel();
+    // A plain thread: unlike a Tokio blocking task, it does not keep the program from ending
+    // while it still waits for a line.
+    std::thread::spawn(move || {
         let mut line = String::new();
-        std::io::stdin().read_line(&mut line).is_ok()
-            && matches!(line.trim().to_lowercase().as_str(), "y" | "yes")
-    })
-    .await
-    .unwrap_or(false)
+        let yes = std::io::stdin().read_line(&mut line).is_ok()
+            && matches!(line.trim().to_lowercase().as_str(), "y" | "yes");
+        let _ = answer.send(yes);
+    });
+    answered.await.unwrap_or(false)
 }
 
 fn computer_name() -> String {

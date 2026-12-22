@@ -8,10 +8,12 @@ use std::time::Duration;
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
-use way2go_core::transfer::{FileOffer, OfferRequest, OutgoingFile, collect_files, connect};
+use way2go_core::transfer::{
+    FileOffer, IncomingOffer, OfferRequest, OutgoingFile, collect_files, connect,
+};
 use way2go_core::{
     DeviceInfo, DeviceType, Error, Fingerprint, Identity, Receiver, ReceiverConfig, ReceiverEvent,
-    SendEvent, SendOptions, send_files,
+    Recipient, SendEvent, SendOptions, send_files,
 };
 
 const WAIT: Duration = Duration::from_secs(20);
@@ -85,6 +87,15 @@ impl TestReceiver {
     }
 }
 
+/// The next event, which must be an offer.
+async fn next_offer(rx: &mut TestReceiver) -> IncomingOffer {
+    let event = timeout(WAIT, rx.events.recv()).await.unwrap().unwrap();
+    let ReceiverEvent::Offer(offer) = event else {
+        panic!("expected an offer, got {event:?}");
+    };
+    offer
+}
+
 fn is_finished(e: &ReceiverEvent) -> bool {
     matches!(e, ReceiverEvent::Finished { .. })
 }
@@ -130,7 +141,7 @@ fn tree(dir: &Path) -> Vec<String> {
 async fn send(
     identity: Arc<Identity>,
     addr: SocketAddr,
-    expected: Option<Fingerprint>,
+    receiver: Fingerprint,
     files: Vec<OutgoingFile>,
     options: SendOptions,
 ) -> (
@@ -143,7 +154,7 @@ async fn send(
         send_files(
             identity,
             addr,
-            expected,
+            Recipient::Verified(receiver),
             files,
             options,
             tx,
@@ -185,7 +196,7 @@ async fn sends_files_and_a_folder_intact() {
     let handle = rx.answer_offers(true, is_finished);
     let (identity, options) = sender();
     let sender_fp = identity.fingerprint();
-    let (result, events) = send(identity, addr, Some(receiver_fp), files, options).await;
+    let (result, events) = send(identity, addr, receiver_fp, files, options).await;
     let peer = result.unwrap();
     assert_eq!(peer.peer_fingerprint, receiver_fp);
 
@@ -226,11 +237,14 @@ async fn existing_files_are_never_replaced() {
     write(&src.path().join("a.txt"), b"new");
     let rx = TestReceiver::start(None).await;
     write(&rx.dir.path().join("a.txt"), b"old");
-    let addr = rx.addr();
+    let (addr, receiver) = (rx.addr(), rx.fingerprint);
     let handle = rx.answer_offers(true, is_finished);
     let (identity, options) = sender();
     let files = collect_files(&[src.path().join("a.txt")]).unwrap();
-    send(identity, addr, None, files, options).await.0.unwrap();
+    send(identity, addr, receiver, files, options)
+        .await
+        .0
+        .unwrap();
 
     let (rx, _) = timeout(WAIT, handle).await.unwrap().unwrap();
     assert_eq!(std::fs::read(rx.dir.path().join("a.txt")).unwrap(), b"old");
@@ -245,11 +259,11 @@ async fn declined_offer_writes_nothing() {
     let src = tempfile::tempdir().unwrap();
     write(&src.path().join("a.txt"), b"data");
     let rx = TestReceiver::start(None).await;
-    let addr = rx.addr();
+    let (addr, receiver) = (rx.addr(), rx.fingerprint);
     let handle = rx.answer_offers(false, |e| matches!(e, ReceiverEvent::Offer(_)));
     let (identity, options) = sender();
     let files = collect_files(&[src.path().join("a.txt")]).unwrap();
-    let (result, _) = send(identity, addr, None, files, options).await;
+    let (result, _) = send(identity, addr, receiver, files, options).await;
     assert!(matches!(result, Err(Error::Declined)), "{result:?}");
     let (rx, _) = timeout(WAIT, handle).await.unwrap().unwrap();
     assert_eq!(tree(rx.dir.path()), Vec::<String>::new());
@@ -261,28 +275,48 @@ async fn pin_is_required_and_rate_limited() {
     write(&src.path().join("a.txt"), b"data");
     let files = collect_files(&[src.path().join("a.txt")]).unwrap();
     let rx = TestReceiver::start(Some("4821")).await;
-    let addr = rx.addr();
+    let (addr, receiver) = (rx.addr(), rx.fingerprint);
     let handle = rx.answer_offers(true, is_finished);
     let (identity, mut options) = sender();
 
-    let (result, _) = send(identity.clone(), addr, None, files.clone(), options.clone()).await;
+    let (result, _) = send(
+        identity.clone(),
+        addr,
+        receiver,
+        files.clone(),
+        options.clone(),
+    )
+    .await;
     assert!(matches!(result, Err(Error::PinRequired)), "{result:?}");
 
     options.pin = Some("4821".into());
-    send(identity.clone(), addr, None, files.clone(), options.clone())
-        .await
-        .0
-        .unwrap();
+    send(
+        identity.clone(),
+        addr,
+        receiver,
+        files.clone(),
+        options.clone(),
+    )
+    .await
+    .0
+    .unwrap();
     // Keep the receiver running for the next offers.
     let (_rx, _) = timeout(WAIT, handle).await.unwrap().unwrap();
 
     options.pin = Some("0000".into());
     for _ in 0..5 {
-        let (result, _) = send(identity.clone(), addr, None, files.clone(), options.clone()).await;
+        let (result, _) = send(
+            identity.clone(),
+            addr,
+            receiver,
+            files.clone(),
+            options.clone(),
+        )
+        .await;
         assert!(matches!(result, Err(Error::PinRequired)), "{result:?}");
     }
     options.pin = Some("4821".into());
-    let (result, _) = send(identity, addr, None, files, options).await;
+    let (result, _) = send(identity, addr, receiver, files, options).await;
     assert!(matches!(result, Err(Error::RateLimited)), "{result:?}");
 }
 
@@ -294,7 +328,7 @@ async fn wrong_receiver_fingerprint_is_refused() {
     let (identity, options) = sender();
     let someone_else = Identity::generate().unwrap().fingerprint();
     let files = collect_files(&[src.path().join("a.txt")]).unwrap();
-    let (result, _) = send(identity, rx.addr(), Some(someone_else), files, options).await;
+    let (result, _) = send(identity, rx.addr(), someone_else, files, options).await;
     assert!(
         matches!(result, Err(Error::FingerprintMismatch)),
         "{result:?}"
@@ -405,14 +439,24 @@ async fn settings_change_while_running() {
     let mut conn = connect(&identity, rx.addr(), None).await.unwrap();
     assert_eq!(conn.info().await.unwrap().device.name, "Renamed PC");
 
-    let addr = rx.addr();
+    let (addr, receiver) = (rx.addr(), rx.fingerprint);
     let handle = rx.answer_offers(true, is_finished);
     let (identity, mut options) = sender();
     let files = collect_files(&[src.path().join("a.txt")]).unwrap();
-    let (result, _) = send(identity.clone(), addr, None, files.clone(), options.clone()).await;
+    let (result, _) = send(
+        identity.clone(),
+        addr,
+        receiver,
+        files.clone(),
+        options.clone(),
+    )
+    .await;
     assert!(matches!(result, Err(Error::PinRequired)), "{result:?}");
     options.pin = Some("2468".into());
-    send(identity, addr, None, files, options).await.0.unwrap();
+    send(identity, addr, receiver, files, options)
+        .await
+        .0
+        .unwrap();
 
     let (rx, _) = timeout(WAIT, handle).await.unwrap().unwrap();
     assert_eq!(
@@ -555,14 +599,14 @@ async fn sender_cancel_cleans_up_partial_files() {
     let files = collect_files(std::slice::from_ref(&big)).unwrap();
 
     let mut rx = TestReceiver::start(None).await;
-    let addr = rx.addr();
+    let (addr, receiver) = (rx.addr(), rx.fingerprint);
     let (identity, options) = sender();
     let cancel = CancellationToken::new();
     let (tx, mut send_events) = mpsc::unbounded_channel();
     let sending = tokio::spawn(send_files(
         identity,
         addr,
-        None,
+        Recipient::Verified(receiver),
         files,
         options,
         tx,
@@ -649,19 +693,30 @@ async fn pairing_link_pins_the_first_connection() {
 }
 
 #[tokio::test]
-async fn offer_too_big_for_the_disk_is_refused_before_asking() {
-    let rx = TestReceiver::start(None).await;
+async fn sender_learns_about_missing_space_only_from_the_users_answer() {
+    let mut rx = TestReceiver::start(None).await;
     let identity = Identity::generate().unwrap();
-    let mut conn = connect(&identity, rx.addr(), Some(rx.fingerprint))
-        .await
-        .unwrap();
-    let result = conn.offer(&offer("huge.bin", None, u64::MAX / 2)).await;
-    assert!(
-        matches!(result, Err(Error::InsufficientStorage)),
-        "{result:?}"
-    );
-    let mut events = rx.events;
-    assert!(events.try_recv().is_err(), "the user was asked");
+    for accept in [true, false] {
+        let mut conn = connect(&identity, rx.addr(), Some(rx.fingerprint))
+            .await
+            .unwrap();
+        let pending =
+            tokio::spawn(async move { conn.offer(&offer("huge.bin", None, u64::MAX / 2)).await });
+        let incoming = next_offer(&mut rx).await;
+        assert!(!incoming.enough_space);
+        assert!(!pending.is_finished(), "answered without the user");
+        if accept {
+            incoming.accept();
+        } else {
+            incoming.decline();
+        }
+        let result = pending.await.unwrap();
+        assert!(
+            matches!(result, Err(Error::InsufficientStorage)),
+            "{result:?}"
+        );
+    }
+    assert_eq!(tree(rx.dir.path()), Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -717,11 +772,14 @@ async fn missing_save_folder_is_recreated() {
     write(&src.path().join("a.txt"), b"data");
     let rx = TestReceiver::start(None).await;
     std::fs::remove_dir(rx.dir.path()).unwrap();
-    let addr = rx.addr();
+    let (addr, receiver) = (rx.addr(), rx.fingerprint);
     let handle = rx.answer_offers(true, is_finished);
     let (identity, options) = sender();
     let files = collect_files(&[src.path().join("a.txt")]).unwrap();
-    send(identity, addr, None, files, options).await.0.unwrap();
+    send(identity, addr, receiver, files, options)
+        .await
+        .0
+        .unwrap();
     let (rx, _) = timeout(WAIT, handle).await.unwrap().unwrap();
     assert_eq!(std::fs::read(rx.dir.path().join("a.txt")).unwrap(), b"data");
 }
@@ -760,11 +818,11 @@ async fn planted_link_is_not_followed(plant: fn(&Path, &Path)) {
     let outside = tempfile::tempdir().unwrap();
     let rx = TestReceiver::start(None).await;
     plant(&rx.dir.path().join("Trip"), outside.path());
-    let addr = rx.addr();
+    let (addr, receiver) = (rx.addr(), rx.fingerprint);
     let handle = rx.answer_offers(true, is_finished);
     let (identity, options) = sender();
     let files = collect_files(&[src.path().join("Trip")]).unwrap();
-    let (result, _) = send(identity, addr, None, files, options).await;
+    let (result, _) = send(identity, addr, receiver, files, options).await;
     assert!(result.is_err(), "{result:?}");
     let (_rx, log) = timeout(WAIT, handle).await.unwrap().unwrap();
     assert!(log.iter().any(|l| l.starts_with("FileFailed")), "{log:#?}");
@@ -912,7 +970,7 @@ async fn send_through_fault(
     let (identity, mut opts) = sender();
     options(&mut opts);
     let files = collect_files(&[src.path().join("movie.bin")]).unwrap();
-    let (result, events) = send(identity, through, Some(fingerprint), files, opts).await;
+    let (result, events) = send(identity, through, fingerprint, files, opts).await;
     let (rx, log) = timeout(WAIT, handle).await.unwrap().unwrap();
     (result, events, log, rx, data)
 }
@@ -998,6 +1056,7 @@ async fn cancel_works_while_retrying() {
     let src = tempfile::tempdir().unwrap();
     write(&src.path().join("movie.bin"), &pattern(8 << 20, 2));
     let rx = TestReceiver::start(None).await;
+    let receiver = rx.fingerprint;
     let (through, _) = relay(rx.addr(), 3 << 20, Fault::CutAndVanish).await;
     let _handle = rx.answer_offers(true, is_ending);
     let (identity, options) = sender();
@@ -1007,7 +1066,7 @@ async fn cancel_works_while_retrying() {
     let sending = tokio::spawn(send_files(
         identity,
         through,
-        None,
+        Recipient::Verified(receiver),
         files,
         options,
         tx,
@@ -1276,19 +1335,24 @@ async fn resume_after_the_window_is_refused() {
 async fn same_sender_may_start_over_after_an_interruption() {
     let mut t = Interrupted::new(2 << 20, 1 << 20, |_| {}).await;
     t.wait_interrupted().await;
+
+    // Declining the new offer leaves the interrupted transfer as it was.
     let mut conn = t.conn().await;
     let pending = tokio::spawn(async move { conn.offer(&resumable_offer("b.bin", 1)).await });
+    next_offer(&mut t.rx).await.decline();
+    assert!(matches!(pending.await.unwrap(), Err(Error::Declined)));
+    assert!(t.part().exists(), "the kept data was thrown away");
+
+    // Accepting it gives the old transfer up.
+    let mut conn = t.conn().await;
+    let pending = tokio::spawn(async move { conn.offer(&resumable_offer("b.bin", 1)).await });
+    next_offer(&mut t.rx).await.accept();
+    pending.await.unwrap().unwrap();
     let event = timeout(WAIT, t.rx.events.recv()).await.unwrap().unwrap();
     assert!(
         matches!(event, ReceiverEvent::Cancelled { by_peer: true, .. }),
         "{event:?}"
     );
-    let Some(ReceiverEvent::Offer(incoming)) = timeout(WAIT, t.rx.events.recv()).await.unwrap()
-    else {
-        panic!("expected the new offer");
-    };
-    incoming.decline();
-    assert!(matches!(pending.await.unwrap(), Err(Error::Declined)));
     assert!(!t.part().exists());
 
     // Another device still gets "busy" while a session waits for its sender.
@@ -1362,7 +1426,7 @@ async fn sender_without_resume_gets_v0_1_behaviour() {
 }
 
 #[tokio::test]
-async fn info_advertises_resume() {
+async fn info_advertises_features() {
     let rx = TestReceiver::start(None).await;
     let identity = Identity::generate().unwrap();
     let info = connect(&identity, rx.addr(), None)
@@ -1371,7 +1435,7 @@ async fn info_advertises_resume() {
         .info()
         .await
         .unwrap();
-    assert_eq!(info.features, ["resume"]);
+    assert_eq!(info.features, ["verify", "resume"]);
 }
 
 /// Waits until nothing is left in `dir`: partial files are deleted by the upload handler once it
@@ -1403,7 +1467,7 @@ async fn upload_under_way(
     let sending = tokio::spawn(send_files(
         identity,
         rx.addr(),
-        None,
+        Recipient::Verified(rx.fingerprint),
         files,
         options,
         tx,

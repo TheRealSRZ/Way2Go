@@ -51,8 +51,9 @@ class _BackgroundTransfersState extends ConsumerState<BackgroundTransfers> {
       controller
         ..onOffer(describeOffer(incoming))
         ..onTransfers(describeTransfers(incoming, outgoing));
-      if (incoming != null) {
-        controller.onSaved(incoming.session, incoming.saved.values);
+      final receiving = incoming?.running ?? incoming;
+      if (receiving != null) {
+        controller.onSaved(receiving.session, receiving.saved.values);
       }
     }
 
@@ -115,15 +116,14 @@ class OfferNotice {
 /// The notification for whatever is running, or null when no transfer is active (so the
 /// service should stop). An offer still waiting for an answer is not active: the service
 /// starts once the user accepts it, with the app on screen. A transfer waiting for a dropped
-/// connection to come back is active: it keeps its status (receiving or sending), so the
-/// service keeps running and the transfer can resume while the app is in the background.
+/// connection to come back is active, also while another offer is on screen: it keeps its
+/// status (receiving or sending), so the service keeps running and the transfer can resume
+/// while the app is in the background.
 TransferNotice? describeTransfers(
   IncomingTransfer? incoming,
   OutgoingTransfer? outgoing,
 ) {
-  final receiving = incoming?.status == IncomingStatus.receiving
-      ? incoming
-      : null;
+  final receiving = incoming?.running;
   final sending = outgoing != null && !outgoing.isOver ? outgoing : null;
 
   if (receiving != null && sending != null) {
@@ -163,6 +163,11 @@ TransferNotice? describeTransfers(
           text: '$files · $percent%',
           percent: percent,
         );
+      case SendStatus.confirming:
+        return TransferNotice(
+          title: 'Compare the code with $name',
+          text: 'Nothing is sent until you confirm it',
+        );
       case SendStatus.waiting:
         return TransferNotice(
           title: 'Waiting for $name to accept',
@@ -179,18 +184,17 @@ TransferNotice? describeTransfers(
   return null;
 }
 
-/// The notification for an offer waiting for an answer, or null.
+/// The notification for a sender waiting for an answer, or null.
 OfferNotice? describeOffer(IncomingTransfer? incoming) {
-  if (incoming == null || incoming.status != IncomingStatus.asking) {
-    return null;
-  }
+  if (incoming == null || !incoming.isPrompt) return null;
   return OfferNotice(
     session: incoming.session,
     title: '${noticeName(incoming.senderName)} wants to send you files',
-    text:
-        '${fileCount(incoming.files.length)}, '
-        '${formatBytes(incoming.totalSize)}. '
-        'Open Way2Go to check the code and accept.',
+    text: incoming.status == IncomingStatus.verifying
+        ? 'Open Way2Go to compare the code.'
+        : '${fileCount(incoming.files.length)}, '
+              '${formatBytes(incoming.totalSize)}. '
+              'Open Way2Go to check the code and accept.',
   );
 }
 

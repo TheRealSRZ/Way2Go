@@ -53,6 +53,7 @@ NodeEvent offer() => NodeEvent.incomingOffer(
     file('2', 'b.jpg', 1024, folder: 'Trip/'),
   ],
   totalSize: BigInt.from(2048),
+  enoughSpace: true,
 );
 
 void main() {

@@ -37,10 +37,12 @@ switches on once the project is accepted (see the
 
 1. Put both devices on the same Wi-Fi, or connect one to the other's hotspot.
 2. Open Way2Go on both. Nearby devices appear on their own.
-3. Pick files or folders and a device. The receiver sees who is sending and what, and taps
-   **Accept** or **Decline**.
-4. Both screens show the same verification code: check that they match. Tap **Codes match,
-   trust this device** and Way2Go checks that device's identity for you from then on.
+3. Pick files or folders and a device. The first time, both screens show a verification code:
+   check that they match, then tap **Codes match, send** on the sending device. Nothing about your
+   files is sent before that. (Version 0.2.0 does not have this step yet: there, compare the codes
+   while the receiver is being asked.)
+4. The receiver sees who is sending and what, and taps **Accept** or **Decline**. Tap **Codes
+   match, trust this device** and Way2Go checks that device's identity for you from then on.
 
 If a device does not show up, scan its pairing QR code, enter its IP address, or let Way2Go scan
 the network. On Windows, allow Way2Go on **Private** networks (the installer offers to add that
@@ -54,7 +56,7 @@ firewall rule).
 - **Fast:** files go straight from device to device at local network speed, several at once, with
   no size limit. Interrupted transfers between 0.2 devices resume where they stopped, and Android
   keeps transfers running in the background.
-- **Private:** nothing leaves your network, and nothing is saved until the receiver taps Accept.
+- **Private:** your files never leave your network, and nothing is saved until the receiver taps Accept.
   Each file is checked with SHA-256 before it is saved, existing files are never overwritten, and
   disguised or unsafe file names and links are refused. What the app stores is listed in
   [docs/app-storage.md](docs/app-storage.md).
@@ -75,8 +77,10 @@ firewall rule).
 
 ## Offline and hotspots
 
-Way2Go never contacts the internet: discovery, pairing and transfers all stay on the local
-network, and there is no server, relay or update check. A phone hotspot is a small local network
+Way2Go never contacts the internet itself: discovery, pairing and transfers all stay on the local
+network, and there is no server, relay or update check. One part of the Android app is not ours: QR
+codes are read by Google's ML Kit library, which contains Google's own usage reporting and may
+contact Google when the phone is online. It never gets your files. A phone hotspot is a small local network
 of its own, so it works with mobile data off, either between the phone running the hotspot and a
 device connected to it, or between two devices connected to the same hotspot.
 
@@ -147,7 +151,10 @@ way2go-cli send "PC A" photo.jpg Holiday/
 way2go-cli send 192.168.1.20 photo.jpg
 ```
 
-Both screens show the same verification code; check that they match. On Windows, allow
+Both screens show the same verification code. The sender asks you to confirm that it matches before
+it sends anything about your files; with a `way2go://` link there is nothing to compare, because the
+link already says who the receiver is. For scripts, use the link or `--expect <fingerprint>`. On
+Windows, allow
 `way2go-cli` through the firewall on **Private** networks when asked. If `discover` finds nothing,
 the network probably blocks multicast: use `way2go-cli scan` or the IP address. Run
 `way2go-cli --help` for every option.

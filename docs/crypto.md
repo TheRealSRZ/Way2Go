@@ -112,8 +112,13 @@ one of two ways:
   ```
 
   All inputs have fixed lengths, so the encoding is unambiguous. The code is new for every
-  connection; it only has to match while both screens show it. Once the user accepts, the
+  connection; it only has to match while both screens show it. Once a user trusts the device, its
   fingerprint is pinned and later sessions do not depend on the code.
+
+  Both users compare it, because each side can only protect what it does itself. The sender's user
+  confirms first, before anything about the files or the PIN leaves the device; then the
+  receiver's user decides about the offer (after v0.2.0, see
+  [protocol.md](protocol.md#comparing-codes-first)).
 
 ### Why the code needs the nonces (fixed in v0.2)
 
@@ -208,6 +213,6 @@ See [threat-model.md](threat-model.md) for the full list with status. In short:
 - Discovery hellos are signed with Ed25519 only, so a hello cannot prove its fingerprint (see
   Discovery above).
 - The 60-bit code protects one first contact with probability 1 - 2^-60 against an active attacker
-  only if the users really compare it. A user who accepts without looking is not protected; the QR
-  code avoids that.
+  only if the users really compare it. A user who confirms or accepts without looking is not
+  protected; the QR code avoids that.
 - Way2Go does not protect files after they are saved; they are ordinary files on disk.

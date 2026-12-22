@@ -93,6 +93,9 @@ Future<void> _start({bool resetIdentity = false}) async {
         saveDir: settings.saveDir,
         port: way2goPort,
         pin: settings.pin.isEmpty ? null : settings.pin,
+        allowedSenders: settings.onlyTrusted
+            ? [for (final d in trusted) d.fingerprint]
+            : null,
         receiving: settings.receiving,
       ),
     );
@@ -205,7 +208,8 @@ class _LifecycleState extends ConsumerState<_Lifecycle> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// Opens the accept prompt whenever an offer arrives, whatever screen is showing.
+/// Opens the accept prompt whenever an offer arrives, whatever screen is showing, and keeps the
+/// core informed about who may make one.
 class IncomingWatcher extends ConsumerWidget {
   const IncomingWatcher({required this.child, super.key});
 
@@ -215,13 +219,13 @@ class IncomingWatcher extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Starts the history, which records every transfer as it ends.
     ref.listen(historyProvider, (_, _) {});
+    ref.listen(
+      allowedSendersProvider,
+      (_, next) => ref.read(backendProvider).setAllowedSenders(next),
+    );
     ref.listen<IncomingTransfer?>(incomingProvider, (previous, next) {
-      if (next != null &&
-          next.status == IncomingStatus.asking &&
-          previous?.session != next.session) {
-        Navigator.of(
-          context,
-        ).push(MaterialPageRoute<void>(builder: (_) => const ReceiveScreen()));
+      if (next != null && next.isPrompt && previous?.session != next.session) {
+        ref.read(receiveRouteProvider).show(Navigator.of(context));
       }
     });
     return child;

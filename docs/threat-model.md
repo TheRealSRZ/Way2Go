@@ -5,7 +5,7 @@
 > code in this repository. Nobody outside the project has checked it. Please read it as a map of
 > what we think the risks are, and tell us where it is wrong: see [SECURITY.md](../SECURITY.md).
 
-Last reviewed: December 2026, for v0.2. Design details: [crypto.md](crypto.md) and
+Last reviewed: December 2026, for v0.2.0, with the fixes made after it. Design details: [crypto.md](crypto.md) and
 [protocol.md](protocol.md).
 
 ## Contents
@@ -130,7 +130,11 @@ to the table in section 5.
 - **Compatibility:** negotiated with ALPN `way2go/2`. 0.1 peers are refused in both directions
   with a clear error; there is no fallback, because a fallback would let an attacker downgrade
   two 0.2 devices to the weak code.
-- **Residual risk:** users who accept without comparing are unprotected (the QR code avoids
+- **After v0.2.0 (W2G-16):** the sender's user must confirm the code as well, before file names,
+  the PIN or any file leave the device. Until then only the receiver's user was asked, which
+  protected the receiver but not the sender. A receiver that cannot do this step is refused, with
+  no fallback ([protocol.md](protocol.md#comparing-codes-first)).
+- **Residual risk:** users who confirm without comparing are unprotected (the QR code avoids
   this). Each failed attempt is visible as mismatching codes, so the UI should say clearly that
   a mismatch means "do not accept".
 - **Status:** fixed in v0.2.
@@ -157,6 +161,10 @@ to the table in section 5.
   lockout, 20 wrong PINs from all addresses within a minute refuse every PIN offer for the rest
   of that minute. Still open: failed attempts are not shown to the user, and a 4-digit PIN stays
   weak against a patient attacker, so trusted devices are the stronger control.
+- **After v0.2.0:** questions to the user are limited per address and in total (W2G-19), the accept
+  screen always shows one offer and never swaps it for another, and its buttons ignore taps in the
+  first half second (W2G-20). "Only accept from trusted devices" is enforced in the core before
+  the offer is read (W2G-21). The PIN goes only to a receiver whose identity or code was confirmed.
 
 ### 4.6 Discovery (`core/src/discovery.rs`, `core/src/scan.rs`)
 
@@ -212,6 +220,9 @@ to the table in section 5.
   10 s more (W2G-02). W2G-11 fixed: kept-alive connections close after 20 s idle; while a
   resuming sender re-hashes a large part it keeps its connection alive with a small
   `GET /api/v1/info` every 5 s.
+- **After v0.2.0:** JSON bodies must arrive within 15 s (W2G-17), and checking an offer's names
+  uses a small, fixed amount of memory per file and runs off the network threads; a path is
+  limited to 4,096 bytes (W2G-18). Error answers are bounded and cleaned before they are shown.
 
 ### 4.8 File system (`core/src/transfer/paths.rs`, server)
 
@@ -287,15 +298,18 @@ to the table in section 5.
   `website-deploy.yml` is pinned to a commit SHA, checkouts keep no credentials, workflows grant
   no permissions by default, the release build uses no caches, APK permissions are checked against
   an allowlist and the Visual C++ runtime's Microsoft signature is checked
-  ([release-safety.md](release-safety.md)). Windows signing through SignPath is deliberately
+  ([release-safety.md](release-safety.md)). **After v0.2.0:** the job that builds the APKs no
+  longer sees the Android signing key; a separate job without any build code signs them
+  (W2G-24). The Gradle download is checked against its published SHA-256, and Dart package
+  updates wait 5 days like the others. Windows signing through SignPath is deliberately
   deferred by the maintainer, so SmartScreen and antivirus warnings remain likely until then.
 
 ## 5. Findings and their status
 
-Severity is for v0.1 unless noted. Status is as of the v0.2 release; check the
-[changelog](../CHANGELOG.md) for what shipped.
+Severity is for v0.1 for W2G-01 to W2G-15, and for v0.2.0 from W2G-16 on, which a second review
+found after that release. Check the [changelog](../CHANGELOG.md) for what shipped in which version.
 
-| Id | Area | Finding | Severity | Status after v0.2 |
+| Id | Area | Finding | Severity | Status |
 | --- | --- | --- | --- | --- |
 | W2G-01 | Verification code | Code was a function of public fingerprints; MITM could precompute matching codes (about 2^31 work). | High | Fixed in v0.2 (commit-then-reveal, `way2go/2`) |
 | W2G-02 | Channel binding | No time limit inside the auth exchange (relied on callers). | Low | Fixed in v0.2 (10 s) |
@@ -312,13 +326,24 @@ Severity is for v0.1 unless noted. Status is as of the v0.2 release; check the
 | W2G-13 | Release | Release and website workflows use tag-pinned actions near secrets. | Medium | Fixed in v0.2 (all workflows SHA-pinned) |
 | W2G-14 | TLS | Resumption/tickets on by default; any signature scheme accepted for the session certificate. | Info | Fixed in v0.2 |
 | W2G-15 | Parsing | Hex decoding accepted a leading `+`; bidi controls allowed in device names; pairing links could name broadcast, multicast or port 0. | Low | Fixed in v0.2 |
+| W2G-16 | First contact | Only the receiver's user confirmed the code; the sender sent file names, the PIN and files once the receiver accepted. | High | Fixed after v0.2.0 (the sender confirms first) |
+| W2G-17 | Receiver | No time limit on request bodies. | Medium | Fixed after v0.2.0 (15 s) |
+| W2G-18 | Receiver | Checking the names of a large offer used far more memory than the offer itself. | Medium | Fixed after v0.2.0 (fixed-size keys, path limit) |
+| W2G-19 | Receiver | No limit on how often devices can ask the user. | Medium | Fixed after v0.2.0 (per address and in total) |
+| W2G-20 | App | The accept screen could change to another offer while the user was reading it. | Medium | Fixed after v0.2.0 (one screen per offer, short button delay) |
+| W2G-21 | Receiver | Trusted-only mode was applied in the app, after the offer had been processed; free space was checked before asking. | Low | Fixed after v0.2.0 (enforced in the core; told only after the user answers) |
+| W2G-22 | Receiver | An offer could replace an interrupted session without the user accepting it. | Low | Fixed after v0.2.0 |
+| W2G-23 | App | The copied-name warning missed look-alike and invisible characters; names from a scan were not cleaned. | Low | Fixed after v0.2.0 |
+| W2G-24 | Release | The Android signing key was available to the job that runs build dependencies. | Low | Fixed after v0.2.0 (separate signing job) |
 
 ## 6. Assumptions and out of scope
 
 - The operating system, the platform secure storage and the user's account are not compromised.
   Malware running as the user (A4) can read received files and, on Windows, ask DPAPI to decrypt
   the identity; Way2Go does not try to defend against that.
-- The user actually compares the verification code or scans the QR code on first contact.
+- Both users actually compare the verification code, or scan the QR code, on first contact.
+- On Android, Google's ML Kit barcode library reads the QR codes. Way2Go's own code never contacts
+  the internet, but that library contains Google's usage reporting, which the app does not control.
 - AWS-LC, rustls and the platform random number generators are correct.
 - Out of scope: the safety of received file *contents* (Way2Go does not scan files), metadata
   visible on the network (that two devices run Way2Go, when, and roughly how much data), and

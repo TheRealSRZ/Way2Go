@@ -62,11 +62,15 @@ Future<List<String>?> pickPaths(BuildContext context) async {
 ///
 /// A device using the name of a trusted device with another identity is not sent to: the
 /// user is warned instead, and must remove the trusted entry and verify again.
+///
+/// `verified` is for a device whose QR code or link the user just scanned: its fingerprint is
+/// known to be right, so there is no code to compare.
 Future<void> sendTo(
   BuildContext context,
   WidgetRef ref,
   NearbyDevice device, {
   bool replace = false,
+  bool verified = false,
 }) async {
   final impersonated = ref
       .read(trustedProvider.notifier)
@@ -77,7 +81,7 @@ Future<void> sendTo(
   }
   final paths = await ref.read(pathPickerProvider)(context);
   if (paths == null || !context.mounted) return;
-  ref.read(outgoingProvider.notifier).start(device, paths);
+  ref.read(outgoingProvider.notifier).start(device, paths, verified: verified);
   final route = MaterialPageRoute<void>(builder: (_) => const SendScreen());
   if (replace) {
     await Navigator.of(context).pushReplacement(route);

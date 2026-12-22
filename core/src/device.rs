@@ -43,18 +43,24 @@ impl DeviceInfo {
 /// it to [`MAX_NAME_CHARS`]. An empty result becomes "Way2Go device".
 #[must_use]
 pub fn clean_name(name: &str) -> String {
-    let cleaned: String = name
-        .trim()
-        .chars()
-        .filter(|c| !c.is_control() && !is_invisible_format(*c))
-        .take(MAX_NAME_CHARS)
-        .collect();
-    let cleaned = cleaned.trim().to_owned();
+    let cleaned = clean_text(name, MAX_NAME_CHARS);
     if cleaned.is_empty() {
         "Way2Go device".to_owned()
     } else {
         cleaned
     }
+}
+
+/// Makes text another device sent safe to show: trimmed, without control and invisible formatting
+/// characters, at most `max` characters.
+pub(crate) fn clean_text(text: &str, max: usize) -> String {
+    let cleaned: String = text
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control() && !is_invisible_format(*c))
+        .take(max)
+        .collect();
+    cleaned.trim().to_owned()
 }
 
 /// Bidirectional controls (they can reorder the text around a name on screen, as in "Trojan

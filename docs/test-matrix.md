@@ -98,7 +98,7 @@ Start with no trust: on both devices remove each other in Settings, Trusted devi
 
 | Id | Test | Expected | Result | Notes |
 | --- | --- | --- | --- | --- |
-| V1 NV | First contact, PC→phone, S | Both screens show the same 12-character code. Tap **Codes match, trust this device** on the phone | | |
+| V1 NV | First contact, PC→phone, S | Both screens show the same 12-character code, and the phone shows no file names yet. Tap **Codes match, send** on the PC: now the phone shows the files. Accept, then tap **Codes match, trust this device** on both | | |
 | V2 NV | Cancel, then send again without trusting (repeat V1 twice without trusting) | The code is **different** each time, and always the same on both screens | | |
 | V3 NV | After trusting: send again PC→phone | Trusted badge on the device. No code to compare ("Way2Go checks its identity for you") | | |
 | V4 NV | Same as V1–V3 phone→PC | Same | | |
@@ -106,6 +106,10 @@ Start with no trust: on both devices remove each other in Settings, Trusted devi
 | V6 NV | Identity change: trust the phone on the PC, then on the phone Settings, Reset identity (or reinstall the app with data cleared) | PC shows "Identity changed" for that device and does not send to it until it is removed and verified again | | |
 | V7 NV | **Only accept from trusted devices** on, then send from an untrusted device | Offer declined without asking; the sender sees a clear refusal | | |
 | V8 NV | Same setting on, send from a trusted device | Accepted as usual | | |
+| V9 NV | First contact, but tap **Cancel** on the sender instead of confirming | The code disappears from the receiver; the receiver never saw a file name | | |
+| V10 NV | First contact, but decline on the receiver while the codes are shown | The sender says it was declined within a few seconds | | |
+| V11 NV | First contact by QR code | No code to confirm on the sender; the offer appears at once | | |
+| V12 NV | First contact, new version to a device still on 0.2.0 | The sender asks to update the other device or scan its QR code. With the QR code the transfer works. 0.2.0 to the new version works as before | | |
 
 ## 5. PIN
 

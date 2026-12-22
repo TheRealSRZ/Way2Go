@@ -47,6 +47,13 @@ impl Way2GoNode {
         self.inner.update_settings(&device_name, &save_dir, pin)
     }
 
+    /// Limits receiving to the devices with these fingerprints, or lifts the limit with `null`.
+    /// Everyone else is refused without asking, and learns nothing about this device.
+    #[frb(sync)]
+    pub fn set_allowed_senders(&self, fingerprints: Option<Vec<String>>) -> anyhow::Result<()> {
+        self.inner.set_allowed_senders(fingerprints)
+    }
+
     /// Whether this device is receiving: accepting connections and announcing itself.
     #[frb(sync, getter)]
     pub fn receiving(&self) -> bool {
@@ -98,7 +105,8 @@ impl Way2GoNode {
         self.inner.lookup(&address).await
     }
 
-    /// Accepts or declines an incoming offer. Returns `false` if it is no longer waiting.
+    /// Accepts or declines an incoming offer, or declines a sender whose user is still comparing
+    /// codes. Returns `false` if it is no longer waiting.
     #[frb(sync)]
     pub fn respond_to_offer(&self, session: String, accept: bool) -> bool {
         self.inner.respond_to_offer(&session, accept)
@@ -132,6 +140,13 @@ impl Way2GoNode {
         )
     }
 
+    /// Records that the user compared the codes after `SendUpdate::ConfirmCode` and they match,
+    /// which lets the file list go out. Returns `false` if the send already ended.
+    #[frb(sync)]
+    pub fn confirm_send(&self, id: u32) -> bool {
+        self.inner.confirm_send(id)
+    }
+
     /// Cancels a running send.
     #[frb(sync)]
     pub fn cancel_send(&self, id: u32) -> bool {
@@ -147,5 +162,6 @@ pub fn parse_pairing_link(link: String) -> anyhow::Result<SendTarget> {
         ip: parsed.addr.ip().to_string(),
         port: parsed.addr.port(),
         fingerprint: Some(parsed.fingerprint.to_hex()),
+        verified: true,
     })
 }

@@ -89,6 +89,10 @@ class NodeConfig {
   /// If set, senders must know this PIN.
   final String? pin;
 
+  /// If set, only the devices with these fingerprints may ask to send files; others are
+  /// refused without asking. See `Way2GoNode::set_allowed_senders`.
+  final List<String>? allowedSenders;
+
   /// Whether to start receiving: accept connections and announce this device. When `false`
   /// the device can still find others and send; see `Way2GoNode::set_receiving`.
   final bool receiving;
@@ -100,6 +104,7 @@ class NodeConfig {
     required this.saveDir,
     required this.port,
     this.pin,
+    this.allowedSenders,
     required this.receiving,
   });
 
@@ -111,6 +116,7 @@ class NodeConfig {
       saveDir.hashCode ^
       port.hashCode ^
       pin.hashCode ^
+      allowedSenders.hashCode ^
       receiving.hashCode;
 
   @override
@@ -124,6 +130,7 @@ class NodeConfig {
           saveDir == other.saveDir &&
           port == other.port &&
           pin == other.pin &&
+          allowedSenders == other.allowedSenders &&
           receiving == other.receiving;
 }
 
@@ -155,6 +162,26 @@ sealed class NodeEvent with _$NodeEvent {
     required int version,
   }) = NodeEvent_DeviceIncompatible;
 
+  /// Someone wants to send files, and their user compares codes first. Show the code. The
+  /// offer follows with the same session id once they confirm, or `IncomingCancelled` if they
+  /// do not. `respond_to_offer` can decline already.
+  const factory NodeEvent.incomingVerifying({
+    /// Session id.
+    required String session,
+
+    /// The sender's proven fingerprint.
+    required String fingerprint,
+
+    /// Name the sender gave.
+    required String senderName,
+
+    /// Kind of device the sender says it is.
+    required DeviceKind senderKind,
+
+    /// The code both screens show.
+    required String verificationCode,
+  }) = NodeEvent_IncomingVerifying;
+
   /// Someone wants to send files. Answer with `respond_to_offer`.
   const factory NodeEvent.incomingOffer({
     /// Session id.
@@ -177,6 +204,10 @@ sealed class NodeEvent with _$NodeEvent {
 
     /// Sum of the file sizes.
     required BigInt totalSize,
+
+    /// Whether the save folder has room for the files. If not, the offer can only be
+    /// declined, which tells the sender why.
+    required bool enoughSpace,
   }) = NodeEvent_IncomingOffer;
 
   /// Bytes arrived for a file.
@@ -294,7 +325,7 @@ enum SendFailure {
   /// The receiver needs a PIN, or the PIN was wrong.
   pinRequired,
 
-  /// Too many wrong PINs.
+  /// Too many wrong PINs, or too many offers nobody accepted.
   rateLimited,
 
   /// The device at that address is not the one expected.
@@ -306,6 +337,10 @@ enum SendFailure {
   /// The device runs Way2Go 0.1, whose first-contact check is too weak to trust. Both
   /// devices need 0.2 or later.
   outdated,
+
+  /// The device runs Way2Go 0.2.0, which cannot show the code before it knows the file list.
+  /// It needs an update, unless the user scans its QR code.
+  cannotVerify,
 
   /// The receiver does not have enough free space for the files.
   noSpace,
@@ -334,10 +369,21 @@ class SendTarget {
   /// The fingerprint the receiver must prove, when known (discovered or scanned device).
   final String? fingerprint;
 
-  const SendTarget({required this.ip, required this.port, this.fingerprint});
+  /// Whether the user has checked that fingerprint: a trusted device, a scanned QR code or
+  /// link, or a code they already confirmed for this transfer. Otherwise nothing is sent
+  /// until `Way2GoNode::confirm_send`. Never `true` for a device that was only discovered.
+  final bool verified;
+
+  const SendTarget({
+    required this.ip,
+    required this.port,
+    this.fingerprint,
+    required this.verified,
+  });
 
   @override
-  int get hashCode => ip.hashCode ^ port.hashCode ^ fingerprint.hashCode;
+  int get hashCode =>
+      ip.hashCode ^ port.hashCode ^ fingerprint.hashCode ^ verified.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -346,7 +392,8 @@ class SendTarget {
           runtimeType == other.runtimeType &&
           ip == other.ip &&
           port == other.port &&
-          fingerprint == other.fingerprint;
+          fingerprint == other.fingerprint &&
+          verified == other.verified;
 }
 
 @freezed
@@ -362,7 +409,18 @@ sealed class SendUpdate with _$SendUpdate {
     required BigInt totalSize,
   }) = SendUpdate_Prepared;
 
-  /// The secure channel is up; show the code while the receiver decides.
+  /// The secure channel is up and both screens show the code. Nothing about the files has been
+  /// sent: ask the user whether the codes match, then call `confirm_send` or `cancel_send`.
+  /// Only for a target that is not `verified`.
+  const factory SendUpdate.confirmCode({
+    /// The receiver's proven fingerprint.
+    required String fingerprint,
+
+    /// The code both screens show.
+    required String verificationCode,
+  }) = SendUpdate_ConfirmCode;
+
+  /// The offer is on its way; show the code while the receiver decides.
   const factory SendUpdate.connected({
     /// The receiver's proven fingerprint.
     required String fingerprint,

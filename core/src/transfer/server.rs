@@ -1,6 +1,6 @@
 //! The receiving side: an HTTPS server that asks its user before accepting any file.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::{IpAddr, SocketAddr};
@@ -30,8 +30,9 @@ use super::paths::{
     SafePath, check_collisions, create_dirs, create_unique, persist_no_replace, remove_stale_parts,
 };
 use super::protocol::{
-    CompleteRequest, ErrorBody, FEATURE_RESUME, FileOffer, InfoResponse, MAX_FILE_ID_LEN,
-    MAX_FILES_PER_OFFER, OfferRequest, OfferResponse, UPLOAD_COMPLETE, UPLOAD_OFFSET, has_feature,
+    CompleteRequest, ErrorBody, FEATURE_RESUME, FEATURE_VERIFY, FileOffer, InfoResponse,
+    MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER, OfferRequest, OfferResponse, UPLOAD_COMPLETE,
+    UPLOAD_OFFSET, VerifyRequest, has_feature,
 };
 use crate::channel::{AUTH_TIMEOUT, Authenticated, SUITE, authenticate_server_within};
 use crate::device::{DeviceInfo, clean_name};
@@ -50,6 +51,9 @@ pub const IDLE_TIMEOUT: Duration = Duration::from_secs(20);
 /// connections, plus one for the offer or a cancel, plus up to 3 replacements for uploads
 /// whose old connections this side has not yet noticed are dead; a scan adds one more.
 pub const MAX_CONNECTIONS_PER_IP: usize = 8;
+/// Default for [`ReceiverConfig::body_timeout`]. The largest offer (4 MiB) arrives in this time
+/// at about 2.3 Mbit/s, slower than any network worth sending files over.
+pub const BODY_TIMEOUT: Duration = Duration::from_secs(15);
 /// An upload that sends nothing for this long is abandoned.
 const UPLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 /// An accepted session with no upload activity for this long is dropped, unless its sender can
@@ -77,15 +81,21 @@ const WRITE_BUFFER: usize = 1 << 20;
 const PROGRESS_STEP: u64 = 1 << 20;
 /// Wrong PINs from one address before offers from it are refused for a while.
 const MAX_PIN_FAILURES: u32 = 5;
-/// Wrong PINs from all addresses together, within one [`PIN_LOCKOUT`] window, before every
+/// Wrong PINs from all addresses together, within one [`LOCKOUT`] window, before every
 /// PIN offer is refused until the window ends. Stops an attacker who rotates addresses from
 /// guessing faster than this, at the cost of locking out real senders for up to a minute
 /// while an attack goes on.
 const MAX_GLOBAL_PIN_FAILURES: u32 = 20;
-/// How long offers are refused after too many wrong PINs.
-const PIN_LOCKOUT: Duration = Duration::from_secs(60);
-/// Most addresses whose wrong PINs are remembered; the oldest is forgotten first.
-const MAX_PIN_ENTRIES: usize = 256;
+/// Prompts one address may put on this device's screen without any being accepted, before more
+/// are refused for a while. Stops a device from asking over and over until the user gives in or
+/// taps the wrong button.
+const MAX_PROMPTS: u32 = 5;
+/// The same for all addresses together, within one [`LOCKOUT`] window.
+const MAX_GLOBAL_PROMPTS: u32 = 20;
+/// How long offers are refused after too many wrong PINs or unanswered prompts.
+const LOCKOUT: Duration = Duration::from_secs(60);
+/// Most addresses an [`AttemptGuard`] remembers; the oldest is forgotten first.
+const MAX_GUARD_ENTRIES: usize = 256;
 /// Most bytes of a refused upload read before answering, see [`discard_small_body`].
 const REFUSED_BODY_LIMIT: usize = 64 * 1024;
 /// Name suffix of files still being received.
@@ -109,7 +119,11 @@ pub struct ReceiverConfig {
     pub save_dir: PathBuf,
     /// If set, senders must include this PIN in their offer.
     pub pin: Option<String>,
-    /// How long the user has to accept an offer before it counts as declined.
+    /// If set, only these devices may ask to send files. Every other device is refused before
+    /// its offer is read or anything about this device is checked, and without a prompt.
+    pub only_from: Option<HashSet<Fingerprint>>,
+    /// How long the user has to accept an offer before it counts as declined. Also how long
+    /// the sender's user has to compare codes before that.
     pub decision_timeout: Duration,
     /// Most connections served at once.
     pub max_connections: usize,
@@ -120,6 +134,9 @@ pub struct ReceiverConfig {
     pub handshake_timeout: Duration,
     /// A connection that sends no new request for this long after its last answer is closed.
     pub idle_timeout: Duration,
+    /// Time the whole body of a JSON request (an offer, a file's hash) has to arrive. Uploads
+    /// have their own limit.
+    pub body_timeout: Duration,
     /// Offer resume to senders that support it: an interrupted upload is kept so the same
     /// sender can continue it. On by default.
     pub resume: bool,
@@ -136,11 +153,13 @@ impl ReceiverConfig {
             device,
             save_dir: save_dir.into(),
             pin: None,
+            only_from: None,
             decision_timeout: Duration::from_secs(120),
             max_connections: 32,
             max_connections_per_ip: MAX_CONNECTIONS_PER_IP,
             handshake_timeout: HANDSHAKE_TIMEOUT,
             idle_timeout: IDLE_TIMEOUT,
+            body_timeout: BODY_TIMEOUT,
             resume: true,
             resume_window: RESUME_WINDOW,
         }
@@ -150,6 +169,20 @@ impl ReceiverConfig {
 /// Things the receiving app shows or decides.
 #[derive(Debug)]
 pub enum ReceiverEvent {
+    /// Someone wants to send files, and their user is comparing codes first. Show the code: the
+    /// sender's user confirms that it matches before the file list is sent. An
+    /// [`ReceiverEvent::Offer`] with the same session id follows, or
+    /// [`ReceiverEvent::Cancelled`]. [`Receiver::decline`] refuses it.
+    Verifying {
+        /// Session id.
+        session: String,
+        /// The sender's proven fingerprint.
+        peer: Fingerprint,
+        /// The code both screens show.
+        verification_code: String,
+        /// How the sender describes itself. Only the fingerprint is proven.
+        sender: DeviceInfo,
+    },
     /// Someone wants to send files. Call [`IncomingOffer::accept`] or
     /// [`IncomingOffer::decline`]; dropping it declines.
     Offer(IncomingOffer),
@@ -226,6 +259,10 @@ pub struct IncomingOffer {
     pub sender: DeviceInfo,
     /// Files on offer, with checked names.
     pub files: Vec<FileOffer>,
+    /// Whether the save folder has room for the files. If not, accepting cannot work: either
+    /// answer tells the sender that there is not enough space. The sender learns that only from
+    /// the user's answer, so it cannot measure free space on its own.
+    pub enough_space: bool,
     reply: oneshot::Sender<bool>,
 }
 
@@ -272,11 +309,14 @@ impl Drop for Receiver {
         // A session cannot go on, or be resumed, once the server is gone: delete its partial
         // files (an upload still running deletes its own when it sees the cancel) and tell the
         // app, which would otherwise show the transfer as running.
-        let session = self.state.lock().session.take();
-        if let Some(session) = session {
-            let id = discard(session);
+        let (session, prompt) = {
+            let mut inner = self.state.lock();
+            (inner.session.take(), inner.prompt.take())
+        };
+        let ended = session.map(discard).into_iter().chain(prompt.map(|p| p.id));
+        for session in ended {
             self.state.emit(ReceiverEvent::Cancelled {
-                session: id,
+                session,
                 by_peer: false,
             });
         }
@@ -344,6 +384,27 @@ impl Receiver {
         self.state.cancel_session(session, None, false)
     }
 
+    /// Refuses a sender whose user is still comparing codes ([`ReceiverEvent::Verifying`]). Its
+    /// next request is told "declined". Returns `false` if it is no longer at that step.
+    #[allow(clippy::must_use_candidate)] // Callers may not care whether it was waiting.
+    pub fn decline(&self, session: &str) -> bool {
+        self.state
+            .lock()
+            .prompt
+            .take_if(|p| p.id == session && p.verifying)
+            .is_some()
+    }
+
+    /// Changes which devices may ask to send files; see [`ReceiverConfig::only_from`]. A
+    /// transfer already accepted goes on.
+    pub fn set_only_from(&self, only_from: Option<HashSet<Fingerprint>>) {
+        self.state
+            .config
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .only_from = only_from;
+    }
+
     /// Changes the name, save folder and PIN while running, for the app's settings. A transfer
     /// already under way keeps saving into the folder it started with.
     pub fn update(
@@ -378,14 +439,41 @@ struct State {
     inner: Mutex<Inner>,
 }
 
-#[derive(Default)]
 struct Inner {
-    /// Way2Go receives one session at a time; others get `409 Busy`.
+    /// The accepted transfer. Way2Go receives one at a time; other senders get `409 Busy`.
     session: Option<Session>,
+    /// The sender this device's user is being asked about, if any. Also one at a time. It can
+    /// stand next to a stalled `session`, which it replaces only once the user accepts.
+    prompt: Option<Prompt>,
     /// The last session that finished, so a sender whose final `complete` answer was lost can
     /// still learn that its file was saved.
     finished: Option<Finished>,
-    pins: PinGuard,
+    /// Wrong PINs.
+    pins: AttemptGuard,
+    /// Prompts shown and not accepted.
+    prompts: AttemptGuard,
+}
+
+impl Default for Inner {
+    fn default() -> Self {
+        Self {
+            session: None,
+            prompt: None,
+            finished: None,
+            pins: AttemptGuard::new(MAX_PIN_FAILURES, MAX_GLOBAL_PIN_FAILURES),
+            prompts: AttemptGuard::new(MAX_PROMPTS, MAX_GLOBAL_PROMPTS),
+        }
+    }
+}
+
+/// A question on this device's screen: a sender comparing codes, then its offer.
+struct Prompt {
+    /// Becomes the session id if the user accepts.
+    id: String,
+    /// When this step started.
+    since: Instant,
+    /// The sender's user is still comparing codes; no offer has arrived.
+    verifying: bool,
 }
 
 struct Session {
@@ -394,7 +482,6 @@ struct Session {
     /// The save folder when the offer arrived, so a settings change mid-transfer does not
     /// split one transfer across two folders.
     save_dir: PathBuf,
-    accepted: bool,
     /// Both sides support resume: interrupted uploads are kept for `resume_window`.
     resumable: bool,
     resume_window: Duration,
@@ -497,28 +584,71 @@ impl State {
     }
 
     /// Removes a session, stops its uploads and deletes its partial files. With `peer`, only
-    /// that peer's session is cancelled.
+    /// that peer's session is cancelled. Without, `id` may also be a prompt, which is taken down.
     fn cancel_session(&self, id: &str, peer: Option<Fingerprint>, by_peer: bool) -> bool {
         let session = {
             let mut inner = self.lock();
-            match &inner.session {
-                Some(s) if s.id == id && peer.is_none_or(|p| p == s.peer) => inner.session.take(),
-                _ => None,
+            if peer.is_none() && inner.prompt.take_if(|p| p.id == id).is_some() {
+                None
+            } else if let Some(session) = inner
+                .session
+                .take_if(|s| s.id == id && peer.is_none_or(|p| p == s.peer))
+            {
+                Some(session)
+            } else {
+                return false;
             }
         };
-        let Some(session) = session else {
-            return false;
-        };
-        let id = discard(session);
+        session.map(discard);
         self.emit(ReceiverEvent::Cancelled {
-            session: id,
+            session: id.to_owned(),
             by_peer,
         });
         true
     }
 
-    /// Drops an accepted session whose sender has gone quiet for longer than it may, and
-    /// forgets an old finished session.
+    /// Takes down the prompt `id` because its sender is gone, unless it was answered already.
+    fn withdraw_prompt(&self, id: &str) {
+        let withdrawn = self.lock().prompt.take_if(|p| p.id == id).is_some();
+        if withdrawn {
+            self.emit(ReceiverEvent::Cancelled {
+                session: id.to_owned(),
+                by_peer: true,
+            });
+        }
+    }
+
+    /// Whether `peer` may ask to send files at all.
+    fn allows(&self, peer: &Fingerprint) -> bool {
+        self.config
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .only_from
+            .as_ref()
+            .is_none_or(|allowed| allowed.contains(peer))
+    }
+
+    /// Takes down a code comparison that nobody finished in time.
+    fn expire_prompt(&self) {
+        let limit = self
+            .config
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .decision_timeout;
+        let expired = self
+            .lock()
+            .prompt
+            .take_if(|p| p.verifying && p.since.elapsed() > limit);
+        if let Some(prompt) = expired {
+            self.emit(ReceiverEvent::Cancelled {
+                session: prompt.id,
+                by_peer: false,
+            });
+        }
+    }
+
+    /// Drops a session whose sender has gone quiet for longer than it may, and forgets an old
+    /// finished session.
     fn expire_idle_session(&self) {
         let expired = {
             let mut inner = self.lock();
@@ -529,10 +659,9 @@ impl State {
             {
                 inner.finished = None;
             }
-            let idle = inner.session.as_ref().is_some_and(|s| {
-                s.accepted && !s.busy() && s.last_activity.elapsed() > s.idle_limit()
-            });
-            if idle { inner.session.take() } else { None }
+            inner
+                .session
+                .take_if(|s| !s.busy() && s.last_activity.elapsed() > s.idle_limit())
         };
         if let Some(session) = expired {
             let id = discard(session);
@@ -691,6 +820,7 @@ async fn accept_loop(
             () = shutdown.cancelled() => return,
             _ = sweep.tick() => {
                 state.expire_idle_session();
+                state.expire_prompt();
                 continue;
             }
             accepted = listener.accept() => accepted,
@@ -723,6 +853,38 @@ async fn accept_loop(
     }
 }
 
+/// One authenticated connection.
+struct Client {
+    peer: Authenticated,
+    ip: IpAddr,
+    /// The prompt this connection's `verify` request opened, until its offer takes it over. If
+    /// that prompt is gone, the user refused this connection.
+    verifying: Mutex<Option<String>>,
+}
+
+impl Client {
+    fn verifying(&self) -> MutexGuard<'_, Option<String>> {
+        self.verifying
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Takes down a connection's code comparison when the connection ends.
+struct ClientGuard {
+    state: Arc<State>,
+    client: Arc<Client>,
+}
+
+impl Drop for ClientGuard {
+    fn drop(&mut self) {
+        let verifying = self.client.verifying().take();
+        if let Some(id) = verifying {
+            self.state.withdraw_prompt(&id);
+        }
+    }
+}
+
 /// Serves one connection: TLS within `handshake`, channel binding within `handshake` again
 /// (and never longer than the channel's own limit), then requests until the client goes quiet
 /// for `idle`.
@@ -738,11 +900,19 @@ async fn serve_connection(
     let peer =
         authenticate_server_within(&mut tls, &state.identity, None, handshake.min(AUTH_TIMEOUT))
             .await?;
-    let peer = Arc::new(peer);
+    let client = Arc::new(Client {
+        peer,
+        ip: remote.ip(),
+        verifying: Mutex::new(None),
+    });
+    let _guard = ClientGuard {
+        state: state.clone(),
+        client: client.clone(),
+    };
     let service = service_fn(move |req| {
         let state = state.clone();
-        let peer = peer.clone();
-        async move { Ok::<_, Infallible>(route(&state, &peer, remote, req).await) }
+        let client = client.clone();
+        async move { Ok::<_, Infallible>(route(&state, &client, req).await) }
     });
     // hyper starts this timer whenever it waits for a request head, so it bounds both a slow
     // request head and the idle time between requests on a kept-alive connection.
@@ -812,12 +982,8 @@ fn offset_mismatch(have: u64) -> Reply {
     )
 }
 
-async fn route(
-    state: &Arc<State>,
-    peer: &Authenticated,
-    remote: SocketAddr,
-    req: Request<Incoming>,
-) -> Reply {
+async fn route(state: &Arc<State>, client: &Client, req: Request<Incoming>) -> Reply {
+    let peer = &client.peer;
     let path = req.uri().path().to_owned();
     let segments: Vec<&str> = path
         .strip_prefix("/api/v1/")
@@ -825,7 +991,8 @@ async fn route(
         .unwrap_or_default();
     match (req.method().clone(), segments.as_slice()) {
         (Method::GET, ["info"]) => info(state),
-        (Method::POST, ["transfers"]) => offer(state, peer, remote.ip(), req).await,
+        (Method::POST, ["verify"]) => verify(state, client, req).await,
+        (Method::POST, ["transfers"]) => offer(state, client, req).await,
         (Method::PUT, ["transfers", session, "files", file]) => {
             let token = query_param(req.uri().query(), "token").unwrap_or_default();
             let (session, file) = ((*session).to_owned(), (*file).to_owned());
@@ -905,11 +1072,11 @@ fn upload_start(headers: &HeaderMap) -> std::result::Result<UploadStart, Reply> 
 
 /// Features this receiver supports.
 fn features(config: &ReceiverConfig) -> Vec<String> {
+    let mut features = vec![FEATURE_VERIFY.to_owned()];
     if config.resume {
-        vec![FEATURE_RESUME.to_owned()]
-    } else {
-        Vec::new()
+        features.push(FEATURE_RESUME.to_owned());
     }
+    features
 }
 
 fn info(state: &State) -> Reply {
@@ -927,13 +1094,16 @@ fn info(state: &State) -> Reply {
     )
 }
 
+/// Reads a JSON body of at most `limit` bytes that must arrive completely within `time`, so a
+/// client that trickles it in cannot hold the connection's slot.
 async fn read_json<T: DeserializeOwned>(
     body: Incoming,
     limit: usize,
+    time: Duration,
 ) -> std::result::Result<T, Reply> {
-    let bytes = Limited::new(body, limit)
-        .collect()
+    let bytes = tokio::time::timeout(time, Limited::new(body, limit).collect())
         .await
+        .map_err(|_| error(StatusCode::REQUEST_TIMEOUT, "body took too long"))?
         .map_err(|_| error(StatusCode::PAYLOAD_TOO_LARGE, "body too large or broken"))?
         .to_bytes();
     serde_json::from_slice(&bytes).map_err(|e| error(StatusCode::BAD_REQUEST, e.to_string()))
@@ -987,27 +1157,22 @@ fn check_offer(files: &[FileOffer]) -> Result<Vec<(FileOffer, SafePath)>> {
 }
 
 /// Bytes the save folder's volume must have free to take `files`.
-fn space_needed(files: &[FileOffer]) -> u64 {
-    files.iter().fold(SPACE_MARGIN, |sum, f| {
+fn space_needed<'a>(files: impl Iterator<Item = &'a FileOffer>) -> u64 {
+    files.fold(SPACE_MARGIN, |sum, f| {
         sum.saturating_add(f.size).saturating_add(SPACE_PER_FILE)
     })
 }
 
-/// Refuses an offer the save folder's volume has no room for, before the user is asked. Also
-/// recreates the save folder if it went missing, and refuses the offer if it cannot.
-async fn check_free_space(dir: PathBuf, files: &[FileOffer]) -> std::result::Result<(), Reply> {
-    let needed = space_needed(files);
+/// Whether the save folder's volume has room for `needed` bytes. Also recreates the save folder
+/// if it went missing, and refuses the offer if it cannot.
+async fn check_free_space(dir: PathBuf, needed: u64) -> std::result::Result<bool, Reply> {
     let available = tokio::task::spawn_blocking(move || -> std::io::Result<u64> {
         std::fs::create_dir_all(&dir)?;
         fs4::available_space(&dir)
     })
     .await;
     match available {
-        Ok(Ok(available)) if available >= needed => Ok(()),
-        Ok(Ok(_)) => Err(error(
-            StatusCode::INSUFFICIENT_STORAGE,
-            Error::InsufficientStorage.to_string(),
-        )),
+        Ok(Ok(available)) => Ok(available >= needed),
         _ => Err(error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "the save folder is not available",
@@ -1029,46 +1194,59 @@ fn check_pin(state: &State, ip: IpAddr, given: Option<&str>) -> Option<Reply> {
             None
         }
         Some(_) => {
-            inner.pins.failed(ip, now);
+            inner.pins.count(ip, now);
             Some(error(StatusCode::UNAUTHORIZED, "wrong PIN"))
         }
         None => Some(error(StatusCode::UNAUTHORIZED, "PIN required")),
     }
 }
 
-/// Counts wrong PINs per address and overall, with bounded memory.
-#[derive(Default)]
-struct PinGuard {
-    /// Wrong PINs and the time of the last one, per address. At most [`MAX_PIN_ENTRIES`].
+/// Counts unwelcome attempts (wrong PINs, prompts nobody accepted) per address and overall, with
+/// bounded memory.
+struct AttemptGuard {
+    /// Attempts from one address before it is locked out.
+    max_per_ip: u32,
+    /// Attempts from all addresses together before everyone is.
+    max_global: u32,
+    /// Attempts and the time of the last one, per address. At most [`MAX_GUARD_ENTRIES`].
     by_ip: HashMap<IpAddr, (u32, Instant)>,
-    /// Wrong PINs from every address since `window`, the time the first of them arrived.
+    /// Attempts from every address since the time the first of them arrived.
     global: Option<(u32, Instant)>,
 }
 
-impl PinGuard {
-    /// Whether PIN offers from `ip` are refused now. Also forgets expired failures.
+impl AttemptGuard {
+    fn new(max_per_ip: u32, max_global: u32) -> Self {
+        Self {
+            max_per_ip,
+            max_global,
+            by_ip: HashMap::new(),
+            global: None,
+        }
+    }
+
+    /// Whether `ip` is locked out now. Also forgets expired attempts.
     fn locked(&mut self, ip: IpAddr, now: Instant) -> bool {
         self.by_ip
-            .retain(|_, (_, last)| now.duration_since(*last) < PIN_LOCKOUT);
+            .retain(|_, (_, last)| now.duration_since(*last) < LOCKOUT);
         if self
             .global
-            .is_some_and(|(_, since)| now.duration_since(since) >= PIN_LOCKOUT)
+            .is_some_and(|(_, since)| now.duration_since(since) >= LOCKOUT)
         {
             self.global = None;
         }
         self.global
-            .is_some_and(|(count, _)| count >= MAX_GLOBAL_PIN_FAILURES)
+            .is_some_and(|(count, _)| count >= self.max_global)
             || self
                 .by_ip
                 .get(&ip)
-                .is_some_and(|(count, _)| *count >= MAX_PIN_FAILURES)
+                .is_some_and(|(count, _)| *count >= self.max_per_ip)
     }
 
-    /// Counts a wrong PIN from `ip`.
-    fn failed(&mut self, ip: IpAddr, now: Instant) {
+    /// Counts an attempt from `ip`.
+    fn count(&mut self, ip: IpAddr, now: Instant) {
         let global = self.global.get_or_insert((0, now));
         global.0 = global.0.saturating_add(1);
-        if !self.by_ip.contains_key(&ip) && self.by_ip.len() >= MAX_PIN_ENTRIES {
+        if !self.by_ip.contains_key(&ip) && self.by_ip.len() >= MAX_GUARD_ENTRIES {
             // Forgetting the oldest address only helps an attacker who already spread out over
             // hundreds of addresses, and the global count still holds them back.
             let oldest = self
@@ -1085,52 +1263,146 @@ impl PinGuard {
         entry.1 = now;
     }
 
-    /// Clears `ip`'s count after a right PIN. The global count stays: a right guess among many
-    /// wrong ones does not make the others less suspicious.
+    /// Clears `ip`'s count after a right PIN or an accepted offer. The global count stays: one
+    /// success among many failures does not make the others less suspicious.
     fn succeeded(&mut self, ip: IpAddr) {
         self.by_ip.remove(&ip);
     }
 }
 
-async fn offer(state: &State, peer: &Authenticated, ip: IpAddr, req: Request<Incoming>) -> Reply {
-    let request: OfferRequest = match read_json(req.into_body(), MAX_OFFER_BYTES).await {
+/// `403` for a sender the user, or their settings, turned away.
+fn declined() -> Reply {
+    error(StatusCode::FORBIDDEN, "declined")
+}
+
+/// Opens a prompt for `client`, or says why not: `409` while another prompt or a live transfer
+/// is on, `429` if its address asked too often.
+fn open_prompt(
+    state: &State,
+    client: &Client,
+    id: &str,
+    verifying: bool,
+) -> std::result::Result<(), Reply> {
+    let mut inner = state.lock();
+    let busy = inner.prompt.is_some()
+        || inner
+            .session
+            .as_ref()
+            .is_some_and(|s| !may_replace(s, client.peer.peer_fingerprint));
+    if busy {
+        return Err(error(StatusCode::CONFLICT, "busy with another transfer"));
+    }
+    let now = Instant::now();
+    if inner.prompts.locked(client.ip, now) {
+        return Err(error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many offers, try again later",
+        ));
+    }
+    inner.prompts.count(client.ip, now);
+    inner.prompt = Some(Prompt {
+        id: id.to_owned(),
+        since: now,
+        verifying,
+    });
+    Ok(())
+}
+
+/// `POST /verify`: the sender's user wants to compare codes before anything about the files is
+/// sent. The first request on a connection shows the code on this device; repeating it keeps the
+/// connection alive and says whether this device's user has refused meanwhile.
+async fn verify(state: &State, client: &Client, req: Request<Incoming>) -> Reply {
+    if !state.allows(&client.peer.peer_fingerprint) {
+        return declined();
+    }
+    let time = state.config().body_timeout;
+    let request: VerifyRequest = match read_json(req.into_body(), MAX_SMALL_BODY, time).await {
         Ok(r) => r,
         Err(reply) => return reply,
     };
-    if let Some(reply) = check_pin(state, ip, request.pin.as_deref()) {
-        return reply;
-    }
-    let files = match check_offer(&request.files) {
-        Ok(files) => files,
-        Err(e) => return error(StatusCode::BAD_REQUEST, e.to_string()),
-    };
-    let config = state.config();
-    if let Err(reply) = check_free_space(config.save_dir.clone(), &request.files).await {
-        return reply;
-    }
-    let resumable = config.resume && has_feature(&request.features, FEATURE_RESUME);
     state.expire_idle_session();
-
+    state.expire_prompt();
+    let shown = client.verifying().clone();
+    if let Some(id) = shown {
+        let waiting = state.lock().prompt.as_ref().is_some_and(|p| p.id == id);
+        return if waiting { no_content() } else { declined() };
+    }
     let id = random_hex();
-    let replaced = match start_session(
-        state,
-        &id,
-        peer.peer_fingerprint,
-        &config,
-        &files,
-        resumable,
-    ) {
-        Ok(replaced) => replaced,
+    if let Err(reply) = open_prompt(state, client, &id, true) {
+        return reply;
+    }
+    *client.verifying() = Some(id.clone());
+    state.emit(ReceiverEvent::Verifying {
+        session: id,
+        peer: client.peer.peer_fingerprint,
+        verification_code: client.peer.verification_code.clone(),
+        sender: DeviceInfo {
+            name: clean_name(&request.sender.name),
+            device_type: request.sender.device_type,
+        },
+    });
+    no_content()
+}
+
+/// Turns the prompt of this connection's code comparison into the prompt for its offer, or opens
+/// a new one if it did not compare codes. Returns the prompt's id.
+fn prompt_for_offer(state: &State, client: &Client) -> std::result::Result<String, Reply> {
+    let compared = client.verifying().clone();
+    let Some(id) = compared else {
+        let id = random_hex();
+        open_prompt(state, client, &id, false)?;
+        return Ok(id);
+    };
+    {
+        let mut inner = state.lock();
+        let prompt = inner
+            .prompt
+            .as_mut()
+            .filter(|p| p.id == id)
+            .ok_or_else(declined)?;
+        prompt.verifying = false;
+        prompt.since = Instant::now();
+    }
+    // From here on the offer's own guard looks after the prompt.
+    client.verifying().take();
+    Ok(id)
+}
+
+async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply {
+    let peer = &client.peer;
+    // First of all, so a device that may not send learns nothing else from this one.
+    if !state.allows(&peer.peer_fingerprint) {
+        return declined();
+    }
+    let config = state.config();
+    let request: OfferRequest =
+        match read_json(req.into_body(), MAX_OFFER_BYTES, config.body_timeout).await {
+            Ok(r) => r,
+            Err(reply) => return reply,
+        };
+    if let Some(reply) = check_pin(state, client.ip, request.pin.as_deref()) {
+        return reply;
+    }
+    // Checking thousands of names takes a moment of computing, so not on the async threads.
+    let checked = tokio::task::spawn_blocking(move || check_offer(&request.files)).await;
+    let files = match checked {
+        Ok(Ok(files)) => files,
+        Ok(Err(e)) => return error(StatusCode::BAD_REQUEST, e.to_string()),
+        Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "offer check failed"),
+    };
+    let needed = space_needed(files.iter().map(|(offer, _)| offer));
+    let enough_space = match check_free_space(config.save_dir.clone(), needed).await {
+        Ok(enough) => enough,
         Err(reply) => return reply,
     };
-    if let Some(old) = replaced {
-        let old = discard(old);
-        state.emit(ReceiverEvent::Cancelled {
-            session: old,
-            by_peer: true,
-        });
-    }
+    let resumable = config.resume && has_feature(&request.features, FEATURE_RESUME);
+    state.expire_idle_session();
+    state.expire_prompt();
 
+    let id = match prompt_for_offer(state, client) {
+        Ok(id) => id,
+        Err(reply) => return reply,
+    };
     let mut guard = OfferGuard {
         state,
         id: &id,
@@ -1145,42 +1417,50 @@ async fn offer(state: &State, peer: &Authenticated, ip: IpAddr, req: Request<Inc
             name: clean_name(&request.sender.name),
             device_type: request.sender.device_type,
         },
-        files: files.into_iter().map(|(offer, _)| offer).collect(),
+        files: files.iter().map(|(offer, _)| offer.clone()).collect(),
+        enough_space,
         reply,
     }));
     let outcome = tokio::time::timeout(config.decision_timeout, decision).await;
-    let accepted = matches!(outcome, Ok(Ok(true)));
     guard.settled = true;
 
-    let mut inner = state.lock();
-    let Some(session) = inner.session.as_mut().filter(|s| s.id == id) else {
+    if state.lock().prompt.take_if(|p| p.id == id).is_none() {
         // A decline can race with the receiver stopping (the app declines waiting offers, then
         // drops the receiver). The user's explicit answer wins, so the sender is told "declined"
         // rather than "cancelled".
         if matches!(outcome, Ok(Ok(false))) {
-            return error(StatusCode::FORBIDDEN, "declined");
+            return declined();
         }
         return error(StatusCode::GONE, "cancelled");
-    };
-    if !accepted {
-        inner.session = None;
-        drop(inner);
-        if outcome.is_err() {
+    }
+    match outcome {
+        Ok(Ok(_)) if !enough_space => {
+            return error(
+                StatusCode::INSUFFICIENT_STORAGE,
+                Error::InsufficientStorage.to_string(),
+            );
+        }
+        Ok(Ok(true)) => {}
+        Ok(_) => return declined(),
+        Err(_) => {
             // Nobody answered; tell the app to take the prompt down.
             state.emit(ReceiverEvent::Cancelled {
                 session: id.clone(),
                 by_peer: false,
             });
+            return declined();
         }
-        return error(StatusCode::FORBIDDEN, "declined");
     }
-    session.accepted = true;
-    session.last_activity = Instant::now();
-    let tokens = session
-        .files
-        .iter()
-        .map(|(file_id, slot)| (file_id.clone(), slot.token.clone()))
-        .collect();
+    let tokens = match start_session(state, &id, client, &config, files, resumable) {
+        Ok(tokens) => tokens,
+        Err(reply) => {
+            state.emit(ReceiverEvent::Cancelled {
+                session: id.clone(),
+                by_peer: false,
+            });
+            return reply;
+        }
+    };
     json(
         StatusCode::OK,
         &OfferResponse {
@@ -1195,56 +1475,73 @@ async fn offer(state: &State, peer: &Authenticated, ip: IpAddr, req: Request<Inc
     )
 }
 
-/// Registers a new, not yet accepted session. Returns a stale session it replaced (see
-/// [`may_replace`]), or `409` if the receiver is busy.
+/// Registers the session the user just accepted and returns its upload tokens. Only now is a
+/// stalled session it takes the place of given up (see [`may_replace`]). If that one came back
+/// to life while the user was deciding, it keeps going and the new sender gets `409`.
 fn start_session(
     state: &State,
     id: &str,
-    peer: Fingerprint,
+    client: &Client,
     config: &ReceiverConfig,
-    files: &[(FileOffer, SafePath)],
+    files: Vec<(FileOffer, SafePath)>,
     resumable: bool,
-) -> std::result::Result<Option<Session>, Reply> {
-    let mut inner = state.lock();
-    let replaced = match &inner.session {
-        Some(current) if may_replace(current, peer) => inner.session.take(),
-        Some(_) => return Err(error(StatusCode::CONFLICT, "busy with another transfer")),
-        None => None,
+) -> std::result::Result<HashMap<String, String>, Reply> {
+    let peer = client.peer.peer_fingerprint;
+    let files: HashMap<String, FileSlot> = files
+        .into_iter()
+        .map(|(offer, path)| {
+            (
+                offer.id.clone(),
+                FileSlot {
+                    offer,
+                    path,
+                    token: random_hex(),
+                    state: FileState::Pending,
+                },
+            )
+        })
+        .collect();
+    let tokens = files
+        .iter()
+        .map(|(file_id, slot)| (file_id.clone(), slot.token.clone()))
+        .collect();
+    let replaced = {
+        let mut inner = state.lock();
+        if inner
+            .session
+            .as_ref()
+            .is_some_and(|s| !may_replace(s, peer))
+        {
+            return Err(error(StatusCode::CONFLICT, "busy with another transfer"));
+        }
+        inner.prompts.succeeded(client.ip);
+        inner.session.replace(Session {
+            id: id.to_owned(),
+            peer,
+            save_dir: config.save_dir.clone(),
+            resumable,
+            resume_window: config.resume_window,
+            last_activity: Instant::now(),
+            cancel: CancellationToken::new(),
+            files,
+        })
     };
-    inner.session = Some(Session {
-        id: id.to_owned(),
-        peer,
-        save_dir: config.save_dir.clone(),
-        accepted: false,
-        resumable,
-        resume_window: config.resume_window,
-        last_activity: Instant::now(),
-        cancel: CancellationToken::new(),
-        files: files
-            .iter()
-            .map(|(offer, path)| {
-                (
-                    offer.id.clone(),
-                    FileSlot {
-                        offer: offer.clone(),
-                        path: path.clone(),
-                        token: random_hex(),
-                        state: FileState::Pending,
-                    },
-                )
-            })
-            .collect(),
-    });
-    Ok(replaced)
+    if let Some(old) = replaced {
+        let old = discard(old);
+        state.emit(ReceiverEvent::Cancelled {
+            session: old,
+            by_peer: true,
+        });
+    }
+    Ok(tokens)
 }
 
-/// Whether a new offer from `peer` may take the place of `current`, an accepted resumable session
-/// with no upload running: if the same sender offers again it has given up on the old session,
-/// and anyone may take over once it has been idle for [`SESSION_IDLE_TIMEOUT`]. Other sessions
-/// keep the receiver busy as in v0.1.
+/// Whether an offer from `peer` may take the place of `current`, a resumable session with no
+/// upload running, if the user accepts it: when the same sender offers again it has given up on
+/// the old session, and anyone may take over once it has been idle for [`SESSION_IDLE_TIMEOUT`].
+/// Other sessions keep the receiver busy as in v0.1.
 fn may_replace(current: &Session, peer: Fingerprint) -> bool {
-    current.accepted
-        && current.resumable
+    current.resumable
         && !current.busy()
         && ((current.peer == peer
             && current
@@ -1254,7 +1551,7 @@ fn may_replace(current: &Session, peer: Fingerprint) -> bool {
             || current.last_activity.elapsed() > SESSION_IDLE_TIMEOUT)
 }
 
-/// Looks up an accepted session of `peer` and runs `f` on one of its files.
+/// Looks up a session of `peer` and runs `f` on one of its files.
 fn with_slot<T>(
     state: &State,
     peer: &Authenticated,
@@ -1267,7 +1564,7 @@ fn with_slot<T>(
     let session = inner
         .session
         .as_mut()
-        .filter(|s| s.id == session_id && s.accepted)
+        .filter(|s| s.id == session_id)
         .ok_or_else(|| error(StatusCode::GONE, "no such session"))?;
     if session.peer != peer.peer_fingerprint {
         // Tokens alone are not enough: uploads must come from the device that made the offer.
@@ -1813,7 +2110,8 @@ async fn complete(
     file_id: &str,
     body: Incoming,
 ) -> Reply {
-    let request: CompleteRequest = match read_json(body, MAX_SMALL_BODY).await {
+    let time = state.config().body_timeout;
+    let request: CompleteRequest = match read_json(body, MAX_SMALL_BODY, time).await {
         Ok(r) => r,
         Err(reply) => return reply,
     };
@@ -1911,25 +2209,8 @@ struct OfferGuard<'a> {
 
 impl Drop for OfferGuard<'_> {
     fn drop(&mut self) {
-        if self.settled {
-            return;
-        }
-        let withdrawn = {
-            let mut inner = self.state.lock();
-            let pending = inner
-                .session
-                .as_ref()
-                .is_some_and(|s| s.id == self.id && !s.accepted);
-            if pending {
-                inner.session = None;
-            }
-            pending
-        };
-        if withdrawn {
-            self.state.emit(ReceiverEvent::Cancelled {
-                session: self.id.to_owned(),
-                by_peer: true,
-            });
+        if !self.settled {
+            self.state.withdraw_prompt(self.id);
         }
     }
 }
@@ -1969,45 +2250,45 @@ mod tests {
 
     #[test]
     fn one_address_is_locked_out_after_a_few_wrong_pins() {
-        let mut pins = PinGuard::default();
+        let mut pins = AttemptGuard::new(MAX_PIN_FAILURES, MAX_GLOBAL_PIN_FAILURES);
         let now = Instant::now();
         for _ in 0..MAX_PIN_FAILURES {
             assert!(!pins.locked(ip(1), now));
-            pins.failed(ip(1), now);
+            pins.count(ip(1), now);
         }
         assert!(pins.locked(ip(1), now));
         assert!(!pins.locked(ip(2), now), "other addresses are not punished");
-        assert!(!pins.locked(ip(1), now + PIN_LOCKOUT), "the lockout ends");
+        assert!(!pins.locked(ip(1), now + LOCKOUT), "the lockout ends");
     }
 
     #[test]
     fn rotating_addresses_hits_the_global_limit() {
-        let mut pins = PinGuard::default();
+        let mut pins = AttemptGuard::new(MAX_PIN_FAILURES, MAX_GLOBAL_PIN_FAILURES);
         let now = Instant::now();
         // One wrong PIN from each of many addresses never trips the per-address limit...
         for n in 0..MAX_GLOBAL_PIN_FAILURES {
             assert!(!pins.locked(ip(n), now));
-            pins.failed(ip(n), now);
+            pins.count(ip(n), now);
         }
         // ...but the total does, for every address, including new ones.
         assert!(pins.locked(ip(10_000), now));
-        assert!(pins.locked(ip(10_000), now + PIN_LOCKOUT / 2));
-        assert!(!pins.locked(ip(10_000), now + PIN_LOCKOUT));
+        assert!(pins.locked(ip(10_000), now + LOCKOUT / 2));
+        assert!(!pins.locked(ip(10_000), now + LOCKOUT));
         // A right PIN clears its own address but not the total.
-        pins.failed(ip(1), now + PIN_LOCKOUT);
+        pins.count(ip(1), now + LOCKOUT);
         pins.succeeded(ip(1));
         assert!(pins.global.is_some());
     }
 
     #[test]
     fn remembered_addresses_are_capped_oldest_first() {
-        let mut pins = PinGuard::default();
+        let mut pins = AttemptGuard::new(MAX_PIN_FAILURES, MAX_GLOBAL_PIN_FAILURES);
         let start = Instant::now();
-        let total = u32::try_from(MAX_PIN_ENTRIES).unwrap() + 10;
+        let total = u32::try_from(MAX_GUARD_ENTRIES).unwrap() + 10;
         for n in 0..total {
-            pins.failed(ip(n), start + Duration::from_millis(u64::from(n)));
+            pins.count(ip(n), start + Duration::from_millis(u64::from(n)));
         }
-        assert_eq!(pins.by_ip.len(), MAX_PIN_ENTRIES);
+        assert_eq!(pins.by_ip.len(), MAX_GUARD_ENTRIES);
         assert!(!pins.by_ip.contains_key(&ip(0)), "the oldest was kept");
         assert!(pins.by_ip.contains_key(&ip(total - 1)));
     }

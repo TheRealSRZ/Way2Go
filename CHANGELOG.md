@@ -2,6 +2,35 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
+## Unreleased
+
+**Update both devices.** The first time this version sends to a device, that device needs this
+version too, or its QR code scanned. Devices you already trust keep working with 0.2.0.
+
+### Security
+
+- The first time you send to a device, Way2Go now shows the verification code on both screens and
+  waits for you to tap **Codes match, send**. File names, your PIN and the files leave your device
+  only after that. Before, only the receiving side was asked. Not needed for trusted devices or
+  after scanning a QR code. `way2go-cli send` asks the same question.
+- The accept screen always belongs to one offer, and its buttons ignore taps in the first half
+  second, so an offer that appears under your finger is not accepted by accident.
+- Devices can no longer keep asking: after 5 questions from one address, or 20 in total, that you
+  did not accept, further ones are refused for a minute.
+- **Only accept from trusted devices** now turns other devices away before their offer is read.
+- The warning about a device using a trusted device's name also recognises look-alike letters,
+  invisible characters and nicknames.
+- The receiver limits how long a request may take and uses much less memory to check large offers.
+  Only an offer you accept can replace an interrupted transfer.
+- Android releases are signed in a separate step that no build code can reach.
+
+### Changed
+
+- If the files do not fit, the receiver now sees the offer with a note that there is not enough
+  space, and the sender is told after the receiver has answered.
+- The privacy page and README now say that the Google library which reads QR codes on Android has
+  its own usage reporting. Way2Go itself still never contacts the internet.
+
 ## 0.2.0
 
 Version 0.2 is about security and reliability.

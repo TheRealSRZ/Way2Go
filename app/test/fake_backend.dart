@@ -13,6 +13,8 @@ class FakeBackend implements Way2GoBackend {
       <({int id, SendTarget target, List<String> paths, String? pin})>[];
   final responses = <(String, bool)>[];
   final cancelledSends = <int>[];
+  final confirmedSends = <int>[];
+  final allowedSenders = <List<String>?>[];
   final cancelledIncoming = <String>[];
   List<NearbyDevice> scanResult = [];
   int scans = 0;
@@ -84,6 +86,16 @@ class FakeBackend implements Way2GoBackend {
   }
 
   @override
+  bool confirmSend(int id) {
+    confirmedSends.add(id);
+    return true;
+  }
+
+  @override
+  void setAllowedSenders(List<String>? fingerprints) =>
+      allowedSenders.add(fingerprints);
+
+  @override
   bool cancelSend(int id) {
     cancelledSends.add(id);
     sends[id]?.add(const SendUpdate.cancelled());
@@ -99,6 +111,7 @@ class FakeBackend implements Way2GoBackend {
       ip: match[1]!,
       port: int.parse(match[2]!),
       fingerprint: match[3],
+      verified: true,
     );
   }
 

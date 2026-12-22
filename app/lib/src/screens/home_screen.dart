@@ -348,24 +348,23 @@ class _ActiveTransfers extends ConsumerWidget {
     final outgoing = ref.watch(outgoingProvider);
     final banners = <Widget>[
       if (incoming != null &&
-          (incoming.status == IncomingStatus.asking ||
-              incoming.status == IncomingStatus.receiving))
+          (incoming.isPrompt || incoming.status == IncomingStatus.receiving))
         _Banner(
           icon: Icons.download,
-          text: incoming.status == IncomingStatus.asking
+          text: incoming.isPrompt
               ? '${incoming.senderName} wants to send you files'
               : 'Receiving from ${incoming.senderName} · '
                     '${(incoming.fraction * 100).round()}%',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const ReceiveScreen()),
-          ),
+          onTap: () =>
+              ref.read(receiveRouteProvider).show(Navigator.of(context)),
         ),
       if (outgoing != null && !outgoing.isOver)
         _Banner(
           icon: Icons.upload,
-          text:
-              'Sending to ${outgoing.device.name} · '
-              '${(outgoing.fraction * 100).round()}%',
+          text: outgoing.status == SendStatus.confirming
+              ? 'Compare the code with ${outgoing.device.name}'
+              : 'Sending to ${outgoing.device.name} · '
+                    '${(outgoing.fraction * 100).round()}%',
           onTap: () => Navigator.of(
             context,
           ).push(MaterialPageRoute<void>(builder: (_) => const SendScreen())),

@@ -59,7 +59,8 @@ class SendScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             if (code != null &&
                 proven != null &&
-                (t.status == SendStatus.waiting ||
+                (t.status == SendStatus.confirming ||
+                    t.status == SendStatus.waiting ||
                     t.status == SendStatus.sending ||
                     t.status == SendStatus.done))
               VerificationPanel(
@@ -67,6 +68,17 @@ class SendScreen extends ConsumerWidget {
                 fingerprint: proven,
                 name: t.device.name,
                 kind: t.device.kind,
+                comparing: t.status == SendStatus.confirming,
+              ),
+            if (t.status == SendStatus.confirming)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '$name does not know what you are sending yet. It finds out '
+                  'once you confirm that the codes match.',
+                  style: theme.textTheme.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
               ),
             if (t.status == SendStatus.preparing ||
                 t.status == SendStatus.connecting ||
@@ -121,6 +133,13 @@ class SendScreen extends ConsumerWidget {
                   onPressed: notifier.cancel,
                   child: const Text('Cancel transfer'),
                 ),
+              if (t.status == SendStatus.confirming) ...[
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: notifier.confirmCode,
+                  child: const Text('Codes match, send'),
+                ),
+              ],
               if (t.status == SendStatus.failed) ...[
                 TextButton(onPressed: close, child: const Text('Close')),
                 const SizedBox(width: 8),
@@ -130,7 +149,8 @@ class SendScreen extends ConsumerWidget {
                     child: const Text('Enter PIN'),
                   )
                 // Trying again cannot help until the other device is updated.
-                else if (t.failure != SendFailure.outdated)
+                else if (t.failure != SendFailure.outdated &&
+                    t.failure != SendFailure.cannotVerify)
                   FilledButton(
                     onPressed: notifier.retry,
                     child: const Text('Try again'),
@@ -149,6 +169,8 @@ class SendScreen extends ConsumerWidget {
   String _statusText(OutgoingTransfer t) => switch (t.status) {
     SendStatus.preparing => 'Getting files ready…',
     SendStatus.connecting => 'Connecting securely…',
+    SendStatus.confirming =>
+      'Compare the code below with the one on ${t.device.name}',
     SendStatus.waiting => 'Waiting for ${t.device.name} to accept…',
     SendStatus.sending when t.isReconnecting => 'Reconnecting…',
     SendStatus.sending => 'Sending…',
@@ -243,8 +265,7 @@ String failureText(OutgoingTransfer t) {
       '$name is receiving another transfer. Try again when it finishes.',
     SendFailure.pinRequired =>
       '$name needs a PIN to receive files. Enter the PIN set on $name.',
-    SendFailure.rateLimited =>
-      'Too many wrong PINs. Wait a minute, then try again.',
+    SendFailure.rateLimited => 'Too many tries. Wait a minute, then try again.',
     SendFailure.wrongDevice =>
       'The device at ${t.device.ip} is not $name. It may have changed address, '
           'or another device may be pretending to be it. Refresh the list and try again.',
@@ -253,6 +274,10 @@ String failureText(OutgoingTransfer t) {
     SendFailure.outdated =>
       'The other device runs an older Way2Go. '
           'Update both devices to 0.2 or later.',
+    SendFailure.cannotVerify =>
+      '$name runs Way2Go 0.2.0, which cannot show a code to compare before it '
+          'knows what you are sending. Update Way2Go on $name, or pair with its '
+          'QR code to send now.',
     SendFailure.noSpace => "The other device doesn't have enough free space.",
     SendFailure.unreachable =>
       'Could not reach $name at ${t.device.ip}. Check that both devices are on '

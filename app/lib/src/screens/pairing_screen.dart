@@ -203,7 +203,9 @@ class _ScanCodeState extends ConsumerState<_ScanCode> {
           'ask for a fresh code.',
         );
       }
-      if (mounted) await sendTo(context, ref, device, replace: true);
+      if (mounted) {
+        await sendTo(context, ref, device, replace: true, verified: true);
+      }
     } on _PairingError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {

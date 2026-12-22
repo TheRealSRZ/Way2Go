@@ -30,8 +30,9 @@ pub enum Error {
     /// The receiver requires a PIN and none, or a wrong one, was given.
     #[error("the receiver needs the correct PIN")]
     PinRequired,
-    /// Too many wrong PINs; the receiver is refusing offers for a while.
-    #[error("too many wrong PINs, try again later")]
+    /// Too many wrong PINs, or offers nobody accepted; the receiver is refusing offers for a
+    /// while.
+    #[error("too many tries, try again later")]
     RateLimited,
     /// The receiver is already busy with another transfer.
     #[error("the receiver is busy with another transfer")]
@@ -76,6 +77,13 @@ pub enum Error {
     /// trust. Both devices need Way2Go 0.2 or later.
     #[error("the other device runs an older Way2Go; update both devices to 0.2 or later")]
     PeerOutdated,
+    /// The receiver cannot show the verification code before it gets an offer (Way2Go 0.2.0),
+    /// so its identity cannot be checked before the file list goes out.
+    #[error(
+        "the other device's Way2Go cannot compare codes before a transfer; update it, or use its \
+         QR code or link"
+    )]
+    CannotVerify,
     /// The receiver does not have room for the offered files.
     #[error("the receiver does not have enough free space")]
     InsufficientStorage,

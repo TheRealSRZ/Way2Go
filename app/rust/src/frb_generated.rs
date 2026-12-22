@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1246847454;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 640646991;
 
 // Section: executor
 
@@ -140,6 +140,56 @@ fn wire__crate__api__node__Way2GoNode_cancel_send_impl(
                 }
                 let api_that_guard = api_that_guard.unwrap();
                 let output_ok = Ok::<_, ()>(crate::api::node::Way2GoNode::cancel_send(
+                    &*api_that_guard,
+                    api_id,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__node__Way2GoNode_confirm_send_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Way2GoNode_confirm_send",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Way2GoNode>,
+            >>::sse_decode(&mut deserializer);
+            let api_id = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(crate::api::node::Way2GoNode::confirm_send(
                     &*api_that_guard,
                     api_id,
                 ))?;
@@ -716,6 +766,58 @@ fn wire__crate__api__node__Way2GoNode_send_impl(
                     })(),
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__node__Way2GoNode_set_allowed_senders_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Way2GoNode_set_allowed_senders",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Way2GoNode>,
+            >>::sse_decode(&mut deserializer);
+            let api_fingerprints = <Option<Vec<String>>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::node::Way2GoNode::set_allowed_senders(
+                        &*api_that_guard,
+                        api_fingerprints,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
         },
     )
 }
@@ -1304,6 +1406,7 @@ impl SseDecode for crate::api::types::NodeConfig {
         let mut var_saveDir = <String>::sse_decode(deserializer);
         let mut var_port = <u16>::sse_decode(deserializer);
         let mut var_pin = <Option<String>>::sse_decode(deserializer);
+        let mut var_allowedSenders = <Option<Vec<String>>>::sse_decode(deserializer);
         let mut var_receiving = <bool>::sse_decode(deserializer);
         return crate::api::types::NodeConfig {
             secret: var_secret,
@@ -1312,6 +1415,7 @@ impl SseDecode for crate::api::types::NodeConfig {
             save_dir: var_saveDir,
             port: var_port,
             pin: var_pin,
+            allowed_senders: var_allowedSenders,
             receiving: var_receiving,
         };
     }
@@ -1348,9 +1452,24 @@ impl SseDecode for crate::api::types::NodeEvent {
                 let mut var_senderName = <String>::sse_decode(deserializer);
                 let mut var_senderKind = <crate::api::types::DeviceKind>::sse_decode(deserializer);
                 let mut var_verificationCode = <String>::sse_decode(deserializer);
+                return crate::api::types::NodeEvent::IncomingVerifying {
+                    session: var_session,
+                    fingerprint: var_fingerprint,
+                    sender_name: var_senderName,
+                    sender_kind: var_senderKind,
+                    verification_code: var_verificationCode,
+                };
+            }
+            4 => {
+                let mut var_session = <String>::sse_decode(deserializer);
+                let mut var_fingerprint = <String>::sse_decode(deserializer);
+                let mut var_senderName = <String>::sse_decode(deserializer);
+                let mut var_senderKind = <crate::api::types::DeviceKind>::sse_decode(deserializer);
+                let mut var_verificationCode = <String>::sse_decode(deserializer);
                 let mut var_files =
                     <Vec<crate::api::types::TransferFile>>::sse_decode(deserializer);
                 let mut var_totalSize = <u64>::sse_decode(deserializer);
+                let mut var_enoughSpace = <bool>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingOffer {
                     session: var_session,
                     fingerprint: var_fingerprint,
@@ -1359,9 +1478,10 @@ impl SseDecode for crate::api::types::NodeEvent {
                     verification_code: var_verificationCode,
                     files: var_files,
                     total_size: var_totalSize,
+                    enough_space: var_enoughSpace,
                 };
             }
-            4 => {
+            5 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 let mut var_received = <u64>::sse_decode(deserializer);
@@ -1373,7 +1493,7 @@ impl SseDecode for crate::api::types::NodeEvent {
                     size: var_size,
                 };
             }
-            5 => {
+            6 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 let mut var_path = <String>::sse_decode(deserializer);
@@ -1383,7 +1503,7 @@ impl SseDecode for crate::api::types::NodeEvent {
                     path: var_path,
                 };
             }
-            6 => {
+            7 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingInterrupted {
@@ -1391,7 +1511,7 @@ impl SseDecode for crate::api::types::NodeEvent {
                     file_id: var_fileId,
                 };
             }
-            7 => {
+            8 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingResumed {
@@ -1399,7 +1519,7 @@ impl SseDecode for crate::api::types::NodeEvent {
                     file_id: var_fileId,
                 };
             }
-            8 => {
+            9 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 let mut var_error = <String>::sse_decode(deserializer);
@@ -1409,13 +1529,13 @@ impl SseDecode for crate::api::types::NodeEvent {
                     error: var_error,
                 };
             }
-            9 => {
+            10 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingFinished {
                     session: var_session,
                 };
             }
-            10 => {
+            11 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_byPeer = <bool>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingCancelled {
@@ -1452,6 +1572,17 @@ impl SseDecode for Option<bool> {
     }
 }
 
+impl SseDecode for Option<Vec<String>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<String>>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for crate::api::types::PairingLink {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1478,11 +1609,12 @@ impl SseDecode for crate::api::types::SendFailure {
             4 => crate::api::types::SendFailure::WrongDevice,
             5 => crate::api::types::SendFailure::Incompatible,
             6 => crate::api::types::SendFailure::Outdated,
-            7 => crate::api::types::SendFailure::NoSpace,
-            8 => crate::api::types::SendFailure::Unreachable,
-            9 => crate::api::types::SendFailure::FileError,
-            10 => crate::api::types::SendFailure::OwnDevice,
-            11 => crate::api::types::SendFailure::Other,
+            7 => crate::api::types::SendFailure::CannotVerify,
+            8 => crate::api::types::SendFailure::NoSpace,
+            9 => crate::api::types::SendFailure::Unreachable,
+            10 => crate::api::types::SendFailure::FileError,
+            11 => crate::api::types::SendFailure::OwnDevice,
+            12 => crate::api::types::SendFailure::Other,
             _ => unreachable!("Invalid variant for SendFailure: {}", inner),
         };
     }
@@ -1494,10 +1626,12 @@ impl SseDecode for crate::api::types::SendTarget {
         let mut var_ip = <String>::sse_decode(deserializer);
         let mut var_port = <u16>::sse_decode(deserializer);
         let mut var_fingerprint = <Option<String>>::sse_decode(deserializer);
+        let mut var_verified = <bool>::sse_decode(deserializer);
         return crate::api::types::SendTarget {
             ip: var_ip,
             port: var_port,
             fingerprint: var_fingerprint,
+            verified: var_verified,
         };
     }
 }
@@ -1519,15 +1653,23 @@ impl SseDecode for crate::api::types::SendUpdate {
             1 => {
                 let mut var_fingerprint = <String>::sse_decode(deserializer);
                 let mut var_verificationCode = <String>::sse_decode(deserializer);
-                return crate::api::types::SendUpdate::Connected {
+                return crate::api::types::SendUpdate::ConfirmCode {
                     fingerprint: var_fingerprint,
                     verification_code: var_verificationCode,
                 };
             }
             2 => {
-                return crate::api::types::SendUpdate::Accepted;
+                let mut var_fingerprint = <String>::sse_decode(deserializer);
+                let mut var_verificationCode = <String>::sse_decode(deserializer);
+                return crate::api::types::SendUpdate::Connected {
+                    fingerprint: var_fingerprint,
+                    verification_code: var_verificationCode,
+                };
             }
             3 => {
+                return crate::api::types::SendUpdate::Accepted;
+            }
+            4 => {
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 let mut var_sent = <u64>::sse_decode(deserializer);
                 let mut var_size = <u64>::sse_decode(deserializer);
@@ -1537,7 +1679,7 @@ impl SseDecode for crate::api::types::SendUpdate {
                     size: var_size,
                 };
             }
-            4 => {
+            5 => {
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 let mut var_attempt = <u32>::sse_decode(deserializer);
                 return crate::api::types::SendUpdate::Reconnecting {
@@ -1545,19 +1687,19 @@ impl SseDecode for crate::api::types::SendUpdate {
                     attempt: var_attempt,
                 };
             }
-            5 => {
+            6 => {
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 return crate::api::types::SendUpdate::FileSent {
                     file_id: var_fileId,
                 };
             }
-            6 => {
+            7 => {
                 return crate::api::types::SendUpdate::Done;
             }
-            7 => {
+            8 => {
                 return crate::api::types::SendUpdate::Cancelled;
             }
-            8 => {
+            9 => {
                 let mut var_reason = <crate::api::types::SendFailure>::sse_decode(deserializer);
                 let mut var_message = <String>::sse_decode(deserializer);
                 return crate::api::types::SendUpdate::Failed {
@@ -1637,26 +1779,26 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        3 => wire__crate__api__node__Way2GoNode_events_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__node__Way2GoNode_lookup_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__node__Way2GoNode_scan_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__node__Way2GoNode_send_impl(port, ptr, rust_vec_len, data_len),
-        14 => {
+        4 => wire__crate__api__node__Way2GoNode_events_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__node__Way2GoNode_lookup_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__node__Way2GoNode_scan_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__node__Way2GoNode_send_impl(port, ptr, rust_vec_len, data_len),
+        16 => {
             wire__crate__api__node__Way2GoNode_set_receiving_impl(port, ptr, rust_vec_len, data_len)
         }
-        15 => wire__crate__api__node__Way2GoNode_start_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__node__Way2GoNode_update_settings_impl(
+        17 => wire__crate__api__node__Way2GoNode_start_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__node__Way2GoNode_update_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        17 => wire__crate__api__device__create_identity_impl(port, ptr, rust_vec_len, data_len),
-        19 => {
+        19 => wire__crate__api__device__create_identity_impl(port, ptr, rust_vec_len, data_len),
+        21 => {
             wire__crate__api__device__identity_fingerprint_impl(port, ptr, rust_vec_len, data_len)
         }
-        20 => wire__crate__api__device__init_app_impl(port, ptr, rust_vec_len, data_len),
-        21 => {
+        22 => wire__crate__api__device__init_app_impl(port, ptr, rust_vec_len, data_len),
+        23 => {
             wire__crate__api__network__network_diagnostics_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -1673,15 +1815,19 @@ fn pde_ffi_dispatcher_sync_impl(
     match func_id {
         1 => wire__crate__api__node__Way2GoNode_cancel_incoming_impl(ptr, rust_vec_len, data_len),
         2 => wire__crate__api__node__Way2GoNode_cancel_send_impl(ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__node__Way2GoNode_fingerprint_impl(ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__node__Way2GoNode_nearby_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__node__Way2GoNode_pairing_links_impl(ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__node__Way2GoNode_port_impl(ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__node__Way2GoNode_receiving_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__node__Way2GoNode_refresh_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__node__Way2GoNode_respond_to_offer_impl(ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__device__crypto_suite_summary_impl(ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__node__parse_pairing_link_impl(ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__node__Way2GoNode_confirm_send_impl(ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__node__Way2GoNode_fingerprint_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__node__Way2GoNode_nearby_impl(ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__node__Way2GoNode_pairing_links_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__node__Way2GoNode_port_impl(ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__node__Way2GoNode_receiving_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__node__Way2GoNode_refresh_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__node__Way2GoNode_respond_to_offer_impl(ptr, rust_vec_len, data_len),
+        15 => {
+            wire__crate__api__node__Way2GoNode_set_allowed_senders_impl(ptr, rust_vec_len, data_len)
+        }
+        20 => wire__crate__api__device__crypto_suite_summary_impl(ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__node__parse_pairing_link_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1821,6 +1967,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeConfig {
             self.save_dir.into_into_dart().into_dart(),
             self.port.into_into_dart().into_dart(),
             self.pin.into_into_dart().into_dart(),
+            self.allowed_senders.into_into_dart().into_dart(),
             self.receiving.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -1851,6 +1998,21 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 version.into_into_dart().into_dart(),
             ]
             .into_dart(),
+            crate::api::types::NodeEvent::IncomingVerifying {
+                session,
+                fingerprint,
+                sender_name,
+                sender_kind,
+                verification_code,
+            } => [
+                3.into_dart(),
+                session.into_into_dart().into_dart(),
+                fingerprint.into_into_dart().into_dart(),
+                sender_name.into_into_dart().into_dart(),
+                sender_kind.into_into_dart().into_dart(),
+                verification_code.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
             crate::api::types::NodeEvent::IncomingOffer {
                 session,
                 fingerprint,
@@ -1859,8 +2021,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 verification_code,
                 files,
                 total_size,
+                enough_space,
             } => [
-                3.into_dart(),
+                4.into_dart(),
                 session.into_into_dart().into_dart(),
                 fingerprint.into_into_dart().into_dart(),
                 sender_name.into_into_dart().into_dart(),
@@ -1868,6 +2031,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 verification_code.into_into_dart().into_dart(),
                 files.into_into_dart().into_dart(),
                 total_size.into_into_dart().into_dart(),
+                enough_space.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::types::NodeEvent::IncomingProgress {
@@ -1876,7 +2040,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 received,
                 size,
             } => [
-                4.into_dart(),
+                5.into_dart(),
                 session.into_into_dart().into_dart(),
                 file_id.into_into_dart().into_dart(),
                 received.into_into_dart().into_dart(),
@@ -1888,20 +2052,20 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 file_id,
                 path,
             } => [
-                5.into_dart(),
+                6.into_dart(),
                 session.into_into_dart().into_dart(),
                 file_id.into_into_dart().into_dart(),
                 path.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::types::NodeEvent::IncomingInterrupted { session, file_id } => [
-                6.into_dart(),
+                7.into_dart(),
                 session.into_into_dart().into_dart(),
                 file_id.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::types::NodeEvent::IncomingResumed { session, file_id } => [
-                7.into_dart(),
+                8.into_dart(),
                 session.into_into_dart().into_dart(),
                 file_id.into_into_dart().into_dart(),
             ]
@@ -1911,17 +2075,17 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 file_id,
                 error,
             } => [
-                8.into_dart(),
+                9.into_dart(),
                 session.into_into_dart().into_dart(),
                 file_id.into_into_dart().into_dart(),
                 error.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::types::NodeEvent::IncomingFinished { session } => {
-                [9.into_dart(), session.into_into_dart().into_dart()].into_dart()
+                [10.into_dart(), session.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::NodeEvent::IncomingCancelled { session, by_peer } => [
-                10.into_dart(),
+                11.into_dart(),
                 session.into_into_dart().into_dart(),
                 by_peer.into_into_dart().into_dart(),
             ]
@@ -1973,11 +2137,12 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::SendFailure {
             Self::WrongDevice => 4.into_dart(),
             Self::Incompatible => 5.into_dart(),
             Self::Outdated => 6.into_dart(),
-            Self::NoSpace => 7.into_dart(),
-            Self::Unreachable => 8.into_dart(),
-            Self::FileError => 9.into_dart(),
-            Self::OwnDevice => 10.into_dart(),
-            Self::Other => 11.into_dart(),
+            Self::CannotVerify => 7.into_dart(),
+            Self::NoSpace => 8.into_dart(),
+            Self::Unreachable => 9.into_dart(),
+            Self::FileError => 10.into_dart(),
+            Self::OwnDevice => 11.into_dart(),
+            Self::Other => 12.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -2000,6 +2165,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::SendTarget {
             self.ip.into_into_dart().into_dart(),
             self.port.into_into_dart().into_dart(),
             self.fingerprint.into_into_dart().into_dart(),
+            self.verified.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2022,7 +2188,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::SendUpdate {
                 total_size.into_into_dart().into_dart(),
             ]
             .into_dart(),
-            crate::api::types::SendUpdate::Connected {
+            crate::api::types::SendUpdate::ConfirmCode {
                 fingerprint,
                 verification_code,
             } => [
@@ -2031,31 +2197,40 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::SendUpdate {
                 verification_code.into_into_dart().into_dart(),
             ]
             .into_dart(),
-            crate::api::types::SendUpdate::Accepted => [2.into_dart()].into_dart(),
+            crate::api::types::SendUpdate::Connected {
+                fingerprint,
+                verification_code,
+            } => [
+                2.into_dart(),
+                fingerprint.into_into_dart().into_dart(),
+                verification_code.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
+            crate::api::types::SendUpdate::Accepted => [3.into_dart()].into_dart(),
             crate::api::types::SendUpdate::Progress {
                 file_id,
                 sent,
                 size,
             } => [
-                3.into_dart(),
+                4.into_dart(),
                 file_id.into_into_dart().into_dart(),
                 sent.into_into_dart().into_dart(),
                 size.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::types::SendUpdate::Reconnecting { file_id, attempt } => [
-                4.into_dart(),
+                5.into_dart(),
                 file_id.into_into_dart().into_dart(),
                 attempt.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::types::SendUpdate::FileSent { file_id } => {
-                [5.into_dart(), file_id.into_into_dart().into_dart()].into_dart()
+                [6.into_dart(), file_id.into_into_dart().into_dart()].into_dart()
             }
-            crate::api::types::SendUpdate::Done => [6.into_dart()].into_dart(),
-            crate::api::types::SendUpdate::Cancelled => [7.into_dart()].into_dart(),
+            crate::api::types::SendUpdate::Done => [7.into_dart()].into_dart(),
+            crate::api::types::SendUpdate::Cancelled => [8.into_dart()].into_dart(),
             crate::api::types::SendUpdate::Failed { reason, message } => [
-                8.into_dart(),
+                9.into_dart(),
                 reason.into_into_dart().into_dart(),
                 message.into_into_dart().into_dart(),
             ]
@@ -2285,6 +2460,7 @@ impl SseEncode for crate::api::types::NodeConfig {
         <String>::sse_encode(self.save_dir, serializer);
         <u16>::sse_encode(self.port, serializer);
         <Option<String>>::sse_encode(self.pin, serializer);
+        <Option<Vec<String>>>::sse_encode(self.allowed_senders, serializer);
         <bool>::sse_encode(self.receiving, serializer);
     }
 }
@@ -2307,6 +2483,20 @@ impl SseEncode for crate::api::types::NodeEvent {
                 <String>::sse_encode(name, serializer);
                 <u32>::sse_encode(version, serializer);
             }
+            crate::api::types::NodeEvent::IncomingVerifying {
+                session,
+                fingerprint,
+                sender_name,
+                sender_kind,
+                verification_code,
+            } => {
+                <i32>::sse_encode(3, serializer);
+                <String>::sse_encode(session, serializer);
+                <String>::sse_encode(fingerprint, serializer);
+                <String>::sse_encode(sender_name, serializer);
+                <crate::api::types::DeviceKind>::sse_encode(sender_kind, serializer);
+                <String>::sse_encode(verification_code, serializer);
+            }
             crate::api::types::NodeEvent::IncomingOffer {
                 session,
                 fingerprint,
@@ -2315,8 +2505,9 @@ impl SseEncode for crate::api::types::NodeEvent {
                 verification_code,
                 files,
                 total_size,
+                enough_space,
             } => {
-                <i32>::sse_encode(3, serializer);
+                <i32>::sse_encode(4, serializer);
                 <String>::sse_encode(session, serializer);
                 <String>::sse_encode(fingerprint, serializer);
                 <String>::sse_encode(sender_name, serializer);
@@ -2324,6 +2515,7 @@ impl SseEncode for crate::api::types::NodeEvent {
                 <String>::sse_encode(verification_code, serializer);
                 <Vec<crate::api::types::TransferFile>>::sse_encode(files, serializer);
                 <u64>::sse_encode(total_size, serializer);
+                <bool>::sse_encode(enough_space, serializer);
             }
             crate::api::types::NodeEvent::IncomingProgress {
                 session,
@@ -2331,7 +2523,7 @@ impl SseEncode for crate::api::types::NodeEvent {
                 received,
                 size,
             } => {
-                <i32>::sse_encode(4, serializer);
+                <i32>::sse_encode(5, serializer);
                 <String>::sse_encode(session, serializer);
                 <String>::sse_encode(file_id, serializer);
                 <u64>::sse_encode(received, serializer);
@@ -2342,18 +2534,18 @@ impl SseEncode for crate::api::types::NodeEvent {
                 file_id,
                 path,
             } => {
-                <i32>::sse_encode(5, serializer);
+                <i32>::sse_encode(6, serializer);
                 <String>::sse_encode(session, serializer);
                 <String>::sse_encode(file_id, serializer);
                 <String>::sse_encode(path, serializer);
             }
             crate::api::types::NodeEvent::IncomingInterrupted { session, file_id } => {
-                <i32>::sse_encode(6, serializer);
+                <i32>::sse_encode(7, serializer);
                 <String>::sse_encode(session, serializer);
                 <String>::sse_encode(file_id, serializer);
             }
             crate::api::types::NodeEvent::IncomingResumed { session, file_id } => {
-                <i32>::sse_encode(7, serializer);
+                <i32>::sse_encode(8, serializer);
                 <String>::sse_encode(session, serializer);
                 <String>::sse_encode(file_id, serializer);
             }
@@ -2362,17 +2554,17 @@ impl SseEncode for crate::api::types::NodeEvent {
                 file_id,
                 error,
             } => {
-                <i32>::sse_encode(8, serializer);
+                <i32>::sse_encode(9, serializer);
                 <String>::sse_encode(session, serializer);
                 <String>::sse_encode(file_id, serializer);
                 <String>::sse_encode(error, serializer);
             }
             crate::api::types::NodeEvent::IncomingFinished { session } => {
-                <i32>::sse_encode(9, serializer);
+                <i32>::sse_encode(10, serializer);
                 <String>::sse_encode(session, serializer);
             }
             crate::api::types::NodeEvent::IncomingCancelled { session, by_peer } => {
-                <i32>::sse_encode(10, serializer);
+                <i32>::sse_encode(11, serializer);
                 <String>::sse_encode(session, serializer);
                 <bool>::sse_encode(by_peer, serializer);
             }
@@ -2403,6 +2595,16 @@ impl SseEncode for Option<bool> {
     }
 }
 
+impl SseEncode for Option<Vec<String>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<String>>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for crate::api::types::PairingLink {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2424,11 +2626,12 @@ impl SseEncode for crate::api::types::SendFailure {
                 crate::api::types::SendFailure::WrongDevice => 4,
                 crate::api::types::SendFailure::Incompatible => 5,
                 crate::api::types::SendFailure::Outdated => 6,
-                crate::api::types::SendFailure::NoSpace => 7,
-                crate::api::types::SendFailure::Unreachable => 8,
-                crate::api::types::SendFailure::FileError => 9,
-                crate::api::types::SendFailure::OwnDevice => 10,
-                crate::api::types::SendFailure::Other => 11,
+                crate::api::types::SendFailure::CannotVerify => 7,
+                crate::api::types::SendFailure::NoSpace => 8,
+                crate::api::types::SendFailure::Unreachable => 9,
+                crate::api::types::SendFailure::FileError => 10,
+                crate::api::types::SendFailure::OwnDevice => 11,
+                crate::api::types::SendFailure::Other => 12,
                 _ => {
                     unimplemented!("");
                 }
@@ -2444,6 +2647,7 @@ impl SseEncode for crate::api::types::SendTarget {
         <String>::sse_encode(self.ip, serializer);
         <u16>::sse_encode(self.port, serializer);
         <Option<String>>::sse_encode(self.fingerprint, serializer);
+        <bool>::sse_encode(self.verified, serializer);
     }
 }
 
@@ -2456,7 +2660,7 @@ impl SseEncode for crate::api::types::SendUpdate {
                 <Vec<crate::api::types::TransferFile>>::sse_encode(files, serializer);
                 <u64>::sse_encode(total_size, serializer);
             }
-            crate::api::types::SendUpdate::Connected {
+            crate::api::types::SendUpdate::ConfirmCode {
                 fingerprint,
                 verification_code,
             } => {
@@ -2464,36 +2668,44 @@ impl SseEncode for crate::api::types::SendUpdate {
                 <String>::sse_encode(fingerprint, serializer);
                 <String>::sse_encode(verification_code, serializer);
             }
-            crate::api::types::SendUpdate::Accepted => {
+            crate::api::types::SendUpdate::Connected {
+                fingerprint,
+                verification_code,
+            } => {
                 <i32>::sse_encode(2, serializer);
+                <String>::sse_encode(fingerprint, serializer);
+                <String>::sse_encode(verification_code, serializer);
+            }
+            crate::api::types::SendUpdate::Accepted => {
+                <i32>::sse_encode(3, serializer);
             }
             crate::api::types::SendUpdate::Progress {
                 file_id,
                 sent,
                 size,
             } => {
-                <i32>::sse_encode(3, serializer);
+                <i32>::sse_encode(4, serializer);
                 <String>::sse_encode(file_id, serializer);
                 <u64>::sse_encode(sent, serializer);
                 <u64>::sse_encode(size, serializer);
             }
             crate::api::types::SendUpdate::Reconnecting { file_id, attempt } => {
-                <i32>::sse_encode(4, serializer);
+                <i32>::sse_encode(5, serializer);
                 <String>::sse_encode(file_id, serializer);
                 <u32>::sse_encode(attempt, serializer);
             }
             crate::api::types::SendUpdate::FileSent { file_id } => {
-                <i32>::sse_encode(5, serializer);
+                <i32>::sse_encode(6, serializer);
                 <String>::sse_encode(file_id, serializer);
             }
             crate::api::types::SendUpdate::Done => {
-                <i32>::sse_encode(6, serializer);
-            }
-            crate::api::types::SendUpdate::Cancelled => {
                 <i32>::sse_encode(7, serializer);
             }
-            crate::api::types::SendUpdate::Failed { reason, message } => {
+            crate::api::types::SendUpdate::Cancelled => {
                 <i32>::sse_encode(8, serializer);
+            }
+            crate::api::types::SendUpdate::Failed { reason, message } => {
+                <i32>::sse_encode(9, serializer);
                 <crate::api::types::SendFailure>::sse_encode(reason, serializer);
                 <String>::sse_encode(message, serializer);
             }

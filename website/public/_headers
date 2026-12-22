@@ -1,5 +1,9 @@
 # Response headers for every page, applied by Cloudflare's static asset serving.
+# The policy allows this site's own files and nothing else: no inline scripts or styles, no other
+# hosts, no forms, no embedding. The build keeps scripts out of the HTML (see astro.config.mjs).
 /*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+  Cross-Origin-Opener-Policy: same-origin
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
