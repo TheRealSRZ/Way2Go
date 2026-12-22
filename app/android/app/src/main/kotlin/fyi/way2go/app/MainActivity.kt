@@ -2,10 +2,12 @@ package fyi.way2go.app
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
@@ -18,9 +20,13 @@ import java.io.File
  * Hosts the Flutter app and answers the small platform channel in `lib/src/platform.dart`:
  * the Wi-Fi multicast lock discovery needs, the phone's name, the Downloads folder, the
  * background transfer service and its notifications, and media scanning of received files.
+ * Files shared from other apps go to [ShareReceiver].
  */
 class MainActivity : FlutterActivity() {
     private var multicastLock: WifiManager.MulticastLock? = null
+
+    /** Files other apps share to Way2Go. */
+    private var shares: ShareReceiver? = null
 
     /** Whether the app is on screen, where the accept prompt is already showing. */
     private var resumed = false
@@ -34,6 +40,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         TransferNotifications.createChannels(applicationContext)
+        shares = ShareReceiver(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -69,6 +76,23 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Creates the Flutter engine, and with it [shares].
+        super.onCreate(savedInstanceState)
+        // Android repeats the original intent when it rebuilds the activity; that share is over.
+        if (savedInstanceState == null) takeShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeShare(intent)
+    }
+
+    /** Starts on a share, and forgets the intent so that it is never handled twice. */
+    private fun takeShare(received: Intent?) {
+        if (shares?.handle(received) == true) intent = Intent(this, MainActivity::class.java)
+    }
+
     override fun onResume() {
         super.onResume()
         resumed = true
@@ -83,6 +107,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         releaseMulticastLock()
+        shares?.close()
+        shares = null
         // Leaving for good (swiped away, or back from the home screen) ends the Flutter side
         // that drives the service, so stop it rather than leave a notification nobody updates.
         if (!isChangingConfigurations) stopTransferService()

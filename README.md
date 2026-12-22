@@ -37,7 +37,8 @@ switches on once the project is accepted (see the
 
 1. Put both devices on the same Wi-Fi, or connect one to the other's hotspot.
 2. Open Way2Go on both. Nearby devices appear on their own.
-3. Pick files or folders and a device. The first time, both screens show a verification code:
+3. Pick a device, then files or a folder. You can also start from the files: on Android, share
+   them to Way2Go from any app; on Windows, drag them onto the Way2Go window. The first time, both screens show a verification code:
    check that they match, then tap **Codes match, send** on the sending device. Nothing about your
    files is sent before that. (New in 0.2.1.)
 4. The receiver sees who is sending and what, and taps **Accept** or **Decline**. Tap **Codes

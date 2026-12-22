@@ -13,6 +13,7 @@ import '../state/providers.dart';
 import '../state/settings.dart';
 import '../state/trusted.dart';
 import '../widgets/common.dart';
+import '../widgets/handoff.dart';
 import '../widgets/trust.dart';
 import 'history_screen.dart';
 import 'pairing_screen.dart';
@@ -79,6 +80,7 @@ class HomeScreen extends ConsumerWidget {
               const _ReceivingOffBanner(),
               const _ActiveTransfers(),
               const NetworkHints(),
+              const ReadyFilesCard(),
               Row(
                 children: [
                   Expanded(

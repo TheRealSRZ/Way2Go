@@ -29,6 +29,7 @@ import 'src/state/incoming.dart';
 import 'src/state/providers.dart';
 import 'src/state/settings.dart';
 import 'src/state/trusted.dart';
+import 'src/widgets/handoff.dart';
 
 /// Discovery and transfer port, the same for UDP and TCP.
 const way2goPort = 52020;
@@ -169,8 +170,12 @@ class Way2GoApp extends ConsumerWidget {
     theme: way2goTheme(Brightness.light),
     darkTheme: way2goTheme(Brightness.dark),
     themeMode: ref.watch(settingsProvider.select((s) => s.themeMode)),
+    builder: (context, child) =>
+        DropOverlay(child: child ?? const SizedBox.shrink()),
     home: const _Lifecycle(
-      child: IncomingWatcher(child: BackgroundTransfers(child: HomeScreen())),
+      child: IncomingWatcher(
+        child: HandoffWatcher(child: BackgroundTransfers(child: HomeScreen())),
+      ),
     ),
   );
 }

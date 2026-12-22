@@ -268,7 +268,21 @@ to the table in section 5.
   ([app-storage.md](app-storage.md)). Trusted devices live in a plain `trusted.json` in the app
   folder, without a MAC: accepted under A4 for now.
 
-### 4.10 Logging
+### 4.10 Files from other apps (`ShareReceiver.kt`, `drop_target.cpp`)
+
+- **Threats:** I (another Android app, A4, shares something that makes Way2Go send its own private
+  files), T/E (a file name that escapes the folder or hides its type), D (filling the storage).
+- **Controls (v0.3):** the share entry point accepts only `content://` items and refuses Way2Go's
+  own providers and `file://` paths; names are reduced to a plain file name without control or
+  bidirectional characters and always stay in the share's own folder; at most 10,000 items;
+  copying stops while 200 MB are still free. Files and names are shown, and nothing is sent until
+  the user picks a device. Copies are deleted when the transfer is over, and at the next start.
+  Way2Go has a single activity (`singleTask`), so a share cannot start a second copy of it.
+  On Windows only real files and folders (`CF_HDROP`) are accepted, always as a copy.
+- **Residual risk:** any app can bring Way2Go to the front with files of its choice; the user must
+  notice that they did not share them.
+
+### 4.11 Logging
 
 - **Controls:** the core does not log; history is minimal; `Debug` output of identities shows
   only the fingerprint and never secret keys; errors carry no tokens, PINs or keys.
@@ -278,7 +292,7 @@ to the table in section 5.
 - **Status:** good; drop the rustls `logging` feature in release builds when convenient.
 - **Status after v0.2:** unchanged; the rustls `logging` feature is still on.
 
-### 4.11 Supply chain and release integrity
+### 4.12 Supply chain and release integrity
 
 - **Threats:** T/E (malicious dependency, action or toolchain; tampered download, A5).
 - **Controls:** `Cargo.lock` with crates.io checksums; few, mainstream dependencies; draft
