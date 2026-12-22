@@ -92,6 +92,10 @@ Filename: "{app}\way2go.exe"; Description: "{cm:LaunchProgram,Way2Go}"; Flags: n
 // The rule lets Way2Go, and only Way2Go, receive on private networks (home Wi-Fi, phone
 // hotspots), never on public ones. Any older rule of the same name is removed first, whether
 // or not the user ticks the task, so unticking it on an upgrade takes the rule away.
+//
+// /FIREWALL=keep leaves the firewall alone: nothing is added and nothing removed. WinGet installs
+// with it (packaging/winget), because nobody sees the task there. A new install then has no rule
+// and Windows asks the first time Way2Go receives, and an upgrade keeps the rule the user chose.
 
 const
   FirewallRuleName = 'Way2Go';
@@ -146,10 +150,20 @@ begin
   end;
 end;
 
+function LeaveFirewallAlone(): Boolean;
+begin
+  Result := CompareText(ExpandConstant('{param:FIREWALL|}'), 'keep') = 0;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if (CurStep = ssPostInstall) and IsAdminInstallMode then
   begin
+    if LeaveFirewallAlone() then
+    begin
+      Log('Leaving the Windows Firewall rules as they are, because of /FIREWALL=keep.');
+      Exit;
+    end;
     RemoveFirewallRule();
     if WizardIsTaskSelected('firewall') then
       AddFirewallRule();

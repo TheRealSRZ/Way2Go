@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.28.0.schema.json
+
+PackageIdentifier: Way2Go.Way2Go
+PackageVersion: "{{VERSION}}"
+PackageLocale: ms-MY
+ShortDescription: Hantar fail antara Windows dan Android melalui Wi-Fi atau hotspot telefon anda sendiri, tanpa internet.
+Description: |-
+  Way2Go menghantar fail dan folder terus dari satu peranti ke peranti lain melalui rangkaian Wi-Fi atau hotspot telefon yang dikongsi. Tiada akaun, tiada awan dan tiada had saiz, dan ia berfungsi tanpa sambungan internet.
+  Pemindahan disulitkan, termasuk terhadap komputer kuantum masa depan, dan tiada apa-apa disimpan sehingga penerima bersetuju. Anda memerlukan Way2Go pada kedua-dua peranti: Windows atau Android.
+InstallationNotes: |-
+  Untuk menerima fail, benarkan Way2Go apabila Windows Firewall bertanya, pada rangkaian peribadi. Windows menganggap hotspot baharu sebagai rangkaian awam: tukarkannya kepada peribadi dalam Tetapan Windows dahulu. Way2Go menunjukkan langkahnya jika ada yang disekat.
+ManifestType: locale
+ManifestVersion: 1.28.0
