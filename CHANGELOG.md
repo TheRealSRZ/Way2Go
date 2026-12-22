@@ -8,6 +8,14 @@ All notable changes are documented here. This file is updated from Conventional 
 
 - Android: share files to Way2Go from any app. Choose **Share**, then **Way2Go**, then pick a device.
 - Windows: drag files and folders from File Explorer onto the Way2Go window, then pick a device.
+- Transfer queue: pick more files while something is still sending, and they wait for their turn.
+  The new **Sending** page shows every transfer with its progress. A failed one does not hold up the
+  rest, and can be tried again on its own or together with the others.
+- Trying again uses the address the other device has now, if it changed.
+
+### Changed
+
+- Starting a second transfer no longer cancels the one that is running.
 
 ### Security
 

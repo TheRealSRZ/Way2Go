@@ -406,7 +406,7 @@ void main() {
       tester,
     ) async {
       final (backend, host, container) = await pump(tester);
-      container.read(outgoingProvider.notifier).start(phone(), const [
+      container.read(sendQueueProvider.notifier).add(phone(), const [
         '/tmp/photo.jpg',
       ]);
       final id = backend.sendCalls.single.id;
@@ -432,7 +432,7 @@ void main() {
 
     testWidgets('a failed send stops the service', (tester) async {
       final (backend, host, container) = await pump(tester);
-      container.read(outgoingProvider.notifier).start(phone(), const [
+      container.read(sendQueueProvider.notifier).add(phone(), const [
         '/tmp/photo.jpg',
       ]);
       await tester.pump();

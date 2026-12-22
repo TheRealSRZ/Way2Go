@@ -20,6 +20,7 @@ import 'pairing_screen.dart';
 import 'receive_screen.dart';
 import 'send_screen.dart';
 import 'settings_screen.dart';
+import 'transfers_screen.dart';
 
 /// First screen: nearby devices to send to, and this device's details.
 class HomeScreen extends ConsumerWidget {
@@ -347,7 +348,10 @@ class _ActiveTransfers extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final incoming = ref.watch(incomingProvider);
-    final outgoing = ref.watch(outgoingProvider);
+    final queue = ref.watch(sendQueueProvider);
+    final outgoing = queue.where((t) => t.isActive).firstOrNull;
+    final waiting = queue.where((t) => t.isQueued).length;
+    final failed = queue.where((t) => t.status == SendStatus.failed).toList();
     final banners = <Widget>[
       if (incoming != null &&
           (incoming.isPrompt || incoming.status == IncomingStatus.receiving))
@@ -360,27 +364,54 @@ class _ActiveTransfers extends ConsumerWidget {
           onTap: () =>
               ref.read(receiveRouteProvider).show(Navigator.of(context)),
         ),
-      if (outgoing != null && !outgoing.isOver)
+      if (outgoing != null)
         _Banner(
           icon: Icons.upload,
           text: outgoing.status == SendStatus.confirming
               ? 'Compare the code with ${outgoing.device.name}'
               : 'Sending to ${outgoing.device.name} · '
                     '${(outgoing.fraction * 100).round()}%',
-          onTap: () => Navigator.of(
+          detail: waiting == 0 ? null : '$waiting more waiting',
+          onTap: () => _open(
             context,
-          ).push(MaterialPageRoute<void>(builder: (_) => const SendScreen())),
+            queue.length == 1
+                ? SendScreen(id: outgoing.id)
+                : const TransfersScreen(),
+          ),
+        ),
+      if (failed.isNotEmpty)
+        _Banner(
+          icon: Icons.error_outline,
+          text: failed.length == 1
+              ? 'Sending to ${failed.single.device.name} failed'
+              : '${failed.length} transfers failed',
+          onTap: () => _open(
+            context,
+            queue.length == 1
+                ? SendScreen(id: failed.single.id)
+                : const TransfersScreen(),
+          ),
         ),
     ];
     return Column(children: banners);
   }
+
+  void _open(BuildContext context, Widget screen) =>
+      Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => screen));
 }
 
 class _Banner extends StatelessWidget {
-  const _Banner({required this.icon, required this.text, required this.onTap});
+  const _Banner({
+    required this.icon,
+    required this.text,
+    required this.onTap,
+    this.detail,
+  });
 
   final IconData icon;
   final String text;
+  final String? detail;
   final VoidCallback onTap;
 
   @override
@@ -391,6 +422,7 @@ class _Banner extends StatelessWidget {
       child: ListTile(
         leading: Icon(icon),
         title: Text(text),
+        subtitle: detail == null ? null : Text(detail!),
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap,
       ),

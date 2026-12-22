@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'rust/api/types.dart';
 import 'screens/send_screen.dart';
+import 'screens/transfers_screen.dart';
 import 'state/outgoing.dart';
 import 'state/ready_files.dart';
 import 'state/trusted.dart';
@@ -59,7 +60,8 @@ Future<List<String>?> pickPaths(BuildContext context) async {
   return paths.isEmpty ? null : paths;
 }
 
-/// Takes the files that were shared to or dropped on Way2Go, or else picks some, starts sending them to `device` and opens the progress screen.
+/// Takes the files that were shared to or dropped on Way2Go, or else asks for some, puts them in
+/// line for `device` and opens the progress screen.
 ///
 /// A device using the name of a trusted device with another identity is not sent to: the
 /// user is warned instead, and must remove the trusted entry and verify again.
@@ -96,10 +98,16 @@ Future<void> sendTo(
   final paths =
       handedOver?.paths ?? await ref.read(pathPickerProvider)(context);
   if (paths == null || !context.mounted) return;
-  ref
-      .read(outgoingProvider.notifier)
-      .start(device, paths, verified: verified, shareId: handedOver?.shareId);
-  final route = MaterialPageRoute<void>(builder: (_) => const SendScreen());
+  final id = ref
+      .read(sendQueueProvider.notifier)
+      .add(device, paths, verified: verified, shareId: handedOver?.shareId);
+  // One that has to wait its turn is better seen among the others.
+  final waits = ref
+      .read(sendQueueProvider)
+      .any((t) => t.id == id && t.isQueued);
+  final route = MaterialPageRoute<void>(
+    builder: (_) => waits ? const TransfersScreen() : SendScreen(id: id),
+  );
   if (replace) {
     await Navigator.of(context).pushReplacement(route);
   } else {

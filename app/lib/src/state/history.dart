@@ -148,7 +148,8 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
   /// The most entries kept; older ones drop off.
   static const limit = 200;
 
-  int? _lastSend;
+  /// The latest attempt to send that has its entry. Attempts end one after another.
+  int _lastSend = 0;
 
   /// Incoming sessions that have their entry.
   final Set<String> _recorded = {};
@@ -159,10 +160,11 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
       settingsProvider.select((s) => s.historyRetention),
       (_, _) => prune(),
     );
-    ref.listen(outgoingProvider, (_, next) {
-      if (next != null && next.isOver && next.id != _lastSend) {
-        _lastSend = next.id;
-        final entry = _fromOutgoing(next);
+    ref.listen(sendQueueProvider, (_, next) {
+      for (final t in next) {
+        if (!t.isOver || t.run <= _lastSend) continue;
+        _lastSend = t.run;
+        final entry = _fromOutgoing(t);
         if (entry != null) add(entry);
       }
     });

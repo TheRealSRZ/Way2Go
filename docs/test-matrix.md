@@ -211,6 +211,16 @@ These are covered by automated tests; on devices, check the cases a user can act
 | Q9 NV | PC: drop files while an offer from the phone is on screen | The offer stays; the files wait on the home screen | | |
 | Q10 NV | Phone: pick files the old way (device first) | File picker opens as before | | |
 
+## 14. Transfer queue (v0.3)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| U1 NV | While L is sending, send two more files to the same device | They wait on the **Sending** page and go one after the other. The receiver is asked for each | | |
+| U2 NV | Untrusted device: queue three transfers, confirm the code for the first | The other two do not ask to compare the code again | | |
+| U3 NV | Queue one file each to two devices, the first with Way2Go closed | The first fails, the second still goes out. **Try again** works once Way2Go is open there | | |
+| U4 NV | Remove one from the queue, then cancel the running one | The removed one never starts; the next one starts after the cancel | | |
+| U5 NV | Phone: queue three files, lock the screen after the first starts | All three arrive (receiver trusted and accepting). The notification says how many wait | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

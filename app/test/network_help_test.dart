@@ -188,7 +188,6 @@ void main() {
 
     test('only for unreachable before the secure channel came up', () {
       expect(sendCouldNotConnect(transfer()), isTrue);
-      expect(sendCouldNotConnect(null), isFalse);
       // Dropped mid-transfer: the network did let the devices meet.
       expect(sendCouldNotConnect(transfer(code: 'ABCD1234EFGH')), isFalse);
       expect(
@@ -298,7 +297,7 @@ void main() {
 
     testWidgets('explains a send that could not connect', (tester) async {
       final (backend, container) = await pumpHints(tester, FakeNetwork());
-      container.read(outgoingProvider.notifier).start(laptop, ['/tmp/a']);
+      container.read(sendQueueProvider.notifier).add(laptop, ['/tmp/a']);
       final id = backend.sendCalls.last.id;
       backend.update(
         id,
