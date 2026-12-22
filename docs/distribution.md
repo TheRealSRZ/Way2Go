@@ -163,7 +163,7 @@ What has to happen in this repository first, in a later version:
 | Rule | Way2Go |
 | --- | --- |
 | Free licence, public source | GPL-3.0-or-later; Rust and Android libraries are under free licences too |
-| No proprietary libraries | None from 0.3.0. Versions up to 0.2.1 contained Google's ML Kit, so they can never be on F-Droid. The scanner is now CameraX and ZXing, both Apache-2.0 |
+| No proprietary libraries | None from 0.3.0. Versions up to 0.2.1 contained Google's ML Kit, so they can never be on F-Droid. The scanner is now CameraX and ZXing, both Apache-2.0. CI looks for Play services, ML Kit and Firebase code in every build |
 | No ready-made binaries in the source | None. F-Droid's scanner finds nothing in this repository. The Gradle wrapper's `.jar` is not in it. Cargokit can download ready-made Rust libraries, but only if a crate sets that up, and ours does not |
 | Everything built from source | The Rust core and its AWS-LC cryptography are compiled during the build, with no ready-made parts on Android. Flutter's engine and libraries from Google's and Maven's repositories come ready-made, which F-Droid allows |
 | Internet during the build | Used for Dart, Rust and Gradle packages, as in other Flutter and Rust recipes. Versions are fixed by `pubspec.lock` and `Cargo.lock` |
