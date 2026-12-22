@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:way2go/src/handoff.dart';
 import 'package:way2go/src/identity_store.dart';
 import 'package:way2go/src/json_store.dart';
+import 'package:way2go/src/l10n.dart';
 import 'package:way2go/src/network_help.dart';
 import 'package:way2go/src/rust/api/network.dart'
     show WindowsFirewall, WindowsSettingsPage;
@@ -363,7 +364,7 @@ void main() {
       );
       final hint = find.descendant(
         of: guide,
-        matching: find.text(networkHintText(NetworkHint.firewallPublic)),
+        matching: find.text(networkHintText(en, NetworkHint.firewallPublic)),
       );
       expect(hint, findsOneWidget);
       expect(find.textContaining('new networks as Public'), findsNothing);
@@ -396,6 +397,8 @@ void main() {
         ProviderScope(
           overrides: [initialSettingsProvider.overrideWithValue(newInstall)],
           child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             navigatorKey: navigator,
             onGenerateInitialRoutes: (_) => [
               MaterialPageRoute<void>(
@@ -474,6 +477,8 @@ void main() {
               ),
             ],
             child: const MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
               home: GuideOnFirstStart(child: Scaffold()),
             ),
           ),

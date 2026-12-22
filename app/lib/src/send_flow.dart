@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'rust/api/types.dart';
 import 'screens/send_screen.dart';
 import 'screens/transfers_screen.dart';
@@ -20,6 +21,7 @@ final pathPickerProvider = Provider<PathPicker>((ref) => pickPaths);
 
 /// Files on Android; files or a folder on Windows.
 Future<List<String>?> pickPaths(BuildContext context) async {
+  final l10n = context.l10n;
   var folder = false;
   if (Platform.isWindows) {
     final choice = await showModalBottomSheet<bool>(
@@ -31,12 +33,12 @@ Future<List<String>?> pickPaths(BuildContext context) async {
           children: [
             ListTile(
               leading: const Icon(Icons.insert_drive_file_outlined),
-              title: const Text('Choose files'),
+              title: Text(context.l10n.chooseFiles),
               onTap: () => Navigator.pop(context, false),
             ),
             ListTile(
               leading: const Icon(Icons.folder_outlined),
-              title: const Text('Choose a folder'),
+              title: Text(context.l10n.chooseFolder),
               onTap: () => Navigator.pop(context, true),
             ),
           ],
@@ -48,11 +50,11 @@ Future<List<String>?> pickPaths(BuildContext context) async {
   }
   if (folder) {
     final uri = await FilePicker.pickDirectory(
-      dialogTitle: 'Choose a folder to send',
+      dialogTitle: l10n.chooseFolderTitle,
     );
     return uri == null || uri.scheme != 'file' ? null : [uri.toFilePath()];
   }
-  final files = await FilePicker.pickFiles(dialogTitle: 'Choose files to send');
+  final files = await FilePicker.pickFiles(dialogTitle: l10n.chooseFilesTitle);
   final paths = [
     for (final f in files)
       if (f.path != null) f.path!,
@@ -84,14 +86,9 @@ Future<void> sendTo(
   }
   final ready = ref.read(readyFilesProvider);
   if (ready != null && ready.isPreparing) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'The shared files are still being prepared. Pick the device again '
-          'in a moment.',
-        ),
-      ),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(context.l10n.sharedFilesPreparing)));
     return;
   }
   final handedOver = ref.read(readyFilesProvider.notifier).take();

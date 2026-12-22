@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../state/incoming.dart';
 import '../state/providers.dart';
 import '../state/trusted.dart';
@@ -45,6 +46,7 @@ class ReceiveScreen extends ConsumerWidget {
     }
     final notifier = ref.read(incomingProvider.notifier);
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final saveDir = ref.watch(saveDirProvider);
     final trusted = ref.watch(trustedProvider)[t.fingerprint];
 
@@ -56,7 +58,7 @@ class ReceiveScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('From ${trusted?.displayName ?? t.senderName}'),
+        title: Text(l10n.fromDevice(trusted?.displayName ?? t.senderName)),
       ),
       body: Readable(
         child: ListView(
@@ -71,7 +73,7 @@ class ReceiveScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _headline(t),
+                        _headline(l10n, t),
                         key: const Key('receive-status'),
                         style: theme.textTheme.titleMedium,
                       ),
@@ -79,8 +81,7 @@ class ReceiveScreen extends ConsumerWidget {
                         const TrustedBadge()
                       else
                         Text(
-                          'Not verified yet · Fingerprint '
-                          '${shortFingerprint(t.fingerprint)}',
+                          l10n.notVerified(shortFingerprint(t.fingerprint)),
                           style: theme.textTheme.bodySmall,
                         ),
                     ],
@@ -105,11 +106,8 @@ class ReceiveScreen extends ConsumerWidget {
                     Icons.error_outline,
                     color: theme.colorScheme.error,
                   ),
-                  title: const Text('Not enough free space for these files'),
-                  subtitle: Text(
-                    'Free up some space, then ask ${t.senderName} to send '
-                    'them again.',
-                  ),
+                  title: Text(l10n.notEnoughSpaceTitle),
+                  subtitle: Text(l10n.notEnoughSpaceBody(t.senderName)),
                 ),
               ),
             const SizedBox(height: 8),
@@ -129,13 +127,14 @@ class ReceiveScreen extends ConsumerWidget {
               ),
             if (t.status == IncomingStatus.finished && saveDir.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text('Saved in', style: theme.textTheme.labelMedium),
+              Text(l10n.savedIn, style: theme.textTheme.labelMedium),
               SelectableText(saveDir),
             ],
             const SizedBox(height: 16),
             if (t.files.isNotEmpty)
               Text(
-                '${fileCount(t.files.length)} · ${formatBytes(t.totalSize)}',
+                '${l10n.fileCount(t.files.length)} · '
+                '${formatBytes(l10n, t.totalSize)}',
                 style: theme.textTheme.labelLarge,
               ),
             for (final f in t.files.take(200))
@@ -145,15 +144,20 @@ class ReceiveScreen extends ConsumerWidget {
                 done: t.saved.containsKey(f.id),
                 error: t.failed[f.id],
               ),
-            if (t.files.length > 200) Text('…and ${t.files.length - 200} more'),
+            if (t.files.length > 200)
+              Text(l10n.moreFiles(t.files.length - 200)),
           ],
         ),
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          // Puts the buttons below each other when they do not fit side by side.
+          child: OverflowBar(
+            alignment: MainAxisAlignment.end,
+            overflowAlignment: OverflowBarAlignment.end,
+            spacing: 8,
+            overflowSpacing: 8,
             children: switch (t.status) {
               IncomingStatus.verifying || IncomingStatus.asking => [
                 OutlinedButton(
@@ -161,10 +165,9 @@ class ReceiveScreen extends ConsumerWidget {
                     notifier.decline(t.session);
                     close();
                   },
-                  child: const Text('Decline'),
+                  child: Text(l10n.decline),
                 ),
                 if (t.status == IncomingStatus.asking && t.enoughSpace) ...[
-                  const SizedBox(width: 8),
                   _AcceptButton(
                     // A new offer gets a new button, which starts disabled again.
                     key: ValueKey(t.session),
@@ -175,11 +178,11 @@ class ReceiveScreen extends ConsumerWidget {
               IncomingStatus.receiving => [
                 OutlinedButton(
                   onPressed: notifier.cancel,
-                  child: const Text('Cancel transfer'),
+                  child: Text(l10n.cancelTransfer),
                 ),
               ],
               IncomingStatus.finished || IncomingStatus.cancelled => [
-                FilledButton(onPressed: close, child: const Text('Done')),
+                FilledButton(onPressed: close, child: Text(l10n.done)),
               ],
             },
           ),
@@ -188,21 +191,27 @@ class ReceiveScreen extends ConsumerWidget {
     );
   }
 
-  String _headline(IncomingTransfer t) {
-    final what = '${fileCount(t.files.length)} (${formatBytes(t.totalSize)})';
+  String _headline(AppLocalizations l10n, IncomingTransfer t) {
+    final files = t.files.length;
+    final size = formatBytes(l10n, t.totalSize);
     return switch (t.status) {
-      IncomingStatus.verifying => '${t.senderName} wants to send you files',
-      IncomingStatus.asking => '${t.senderName} wants to send you $what',
-      IncomingStatus.receiving when t.waitingForSender =>
-        'Waiting for the sender to reconnect…',
-      IncomingStatus.receiving => 'Receiving $what',
-      IncomingStatus.finished when t.failed.isEmpty => 'Received $what',
-      IncomingStatus.finished =>
-        'Received ${t.saved.length} of ${fileCount(t.files.length)}; '
-            '${t.failed.length} failed',
-      IncomingStatus.cancelled when t.cancelledByPeer =>
-        '${t.senderName} cancelled the transfer',
-      IncomingStatus.cancelled => 'Transfer cancelled',
+      IncomingStatus.verifying => l10n.wantsToSendFiles(t.senderName),
+      IncomingStatus.asking => l10n.wantsToSend(t.senderName, files, size),
+      IncomingStatus.receiving when t.waitingForSender => l10n.waitingForSender,
+      IncomingStatus.receiving => l10n.receiving(files, size),
+      IncomingStatus.finished when t.failed.isEmpty => l10n.received(
+        files,
+        size,
+      ),
+      IncomingStatus.finished => l10n.receivedSomeFailed(
+        t.saved.length,
+        files,
+        t.failed.length,
+      ),
+      IncomingStatus.cancelled when t.cancelledByPeer => l10n.cancelledBySender(
+        t.senderName,
+      ),
+      IncomingStatus.cancelled => l10n.transferCancelled,
     };
   }
 }
@@ -250,6 +259,6 @@ class _AcceptButtonState extends State<_AcceptButton> {
   @override
   Widget build(BuildContext context) => FilledButton(
     onPressed: _ready ? widget.onPressed : null,
-    child: const Text('Accept'),
+    child: Text(context.l10n.accept),
   );
 }

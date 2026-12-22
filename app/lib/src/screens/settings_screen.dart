@@ -8,8 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import '../brand.dart';
 import '../desktop/desktop_settings.dart';
 import '../desktop/desktop_shell.dart';
+import '../l10n.dart';
 import '../platform.dart';
 import '../state/history.dart';
+import '../state/language.dart';
 import '../state/providers.dart';
 import '../state/settings.dart';
 import '../state/trusted.dart';
@@ -24,7 +26,10 @@ import 'guide_screen.dart';
 typedef FolderPicker = Future<String?> Function();
 
 /// The folder picker the settings screen uses. Tests override it.
-final folderPickerProvider = Provider<FolderPicker>((ref) => pickSaveFolder);
+final folderPickerProvider = Provider<FolderPicker>(
+  (ref) =>
+      () => pickSaveFolder(stringsNow(ref.read)),
+);
 
 /// The chosen folder cannot hold received files.
 class FolderNotUsable implements Exception {
@@ -32,9 +37,9 @@ class FolderNotUsable implements Exception {
 }
 
 /// Lets the user choose a folder, and checks Way2Go can write there.
-Future<String?> pickSaveFolder() async {
+Future<String?> pickSaveFolder(AppLocalizations l10n) async {
   final uri = await FilePicker.pickDirectory(
-    dialogTitle: 'Choose where received files go',
+    dialogTitle: l10n.saveFolderPicker,
   );
   if (uri == null) return null;
   final String? path;
@@ -56,7 +61,7 @@ Future<String?> pickSaveFolder() async {
   return path;
 }
 
-/// Device name, save folder, PIN, theme and history.
+/// Device name, save folder, PIN, theme, language and history.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -64,56 +69,49 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(l10n.settings)),
       body: Readable(
         child: ListView(
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
-            const _Heading('This device'),
+            _Heading(l10n.thisDevice),
             ListTile(
               leading: const Icon(Icons.badge_outlined),
-              title: const Text('Device name'),
+              title: Text(l10n.deviceName),
               subtitle: Text(settings.deviceName),
               trailing: const Icon(Icons.edit_outlined),
               onTap: () => _rename(context, ref),
             ),
-            const _Heading('Receiving'),
+            _Heading(l10n.sectionReceiving),
             SwitchListTile(
               key: const Key('receive-switch'),
               secondary: const Icon(Icons.download_outlined),
-              title: const Text('Receive files'),
+              title: Text(l10n.receiveFiles),
               subtitle: Text(
-                settings.receiving
-                    ? 'Other devices can find this one and offer you files'
-                    : 'Off. Other devices cannot find this one or send to it. '
-                          'You can still send.',
+                settings.receiving ? l10n.receiveFilesOn : l10n.receiveFilesOff,
               ),
               value: settings.receiving,
               onChanged: (on) => _apply(
                 context,
                 ref,
                 settings.copyWith(receiving: on),
-                error:
-                    'Way2Go could not start receiving. Close other copies of '
-                    'Way2Go and try again.',
+                error: l10n.receivingFailed,
               ),
             ),
             ListTile(
               leading: const Icon(Icons.folder_outlined),
-              title: const Text('Save received files to'),
+              title: Text(l10n.saveFolder),
               subtitle: Text(settings.saveDir),
               trailing: const Icon(Icons.edit_outlined),
               onTap: () => _chooseFolder(context, ref),
             ),
             SwitchListTile(
               secondary: const Icon(Icons.pin_outlined),
-              title: const Text('Ask senders for a PIN'),
+              title: Text(l10n.askForPin),
               subtitle: Text(
-                settings.pin.isEmpty
-                    ? 'Anyone on your network can offer you files'
-                    : 'Senders must enter your PIN first. It is kept in this '
-                          "device's secure storage.",
+                settings.pin.isEmpty ? l10n.askForPinOff : l10n.askForPinOn,
               ),
               value: settings.pin.isNotEmpty,
               onChanged: (on) => on
@@ -127,69 +125,71 @@ class SettingsScreen extends ConsumerWidget {
                   alignment: Alignment.centerLeft,
                   child: TextButton(
                     onPressed: () => _setPin(context, ref),
-                    child: const Text('Change PIN'),
+                    child: Text(l10n.changePin),
                   ),
                 ),
               ),
             SwitchListTile(
               key: const Key('only-trusted-switch'),
               secondary: const Icon(Icons.verified_user_outlined),
-              title: const Text('Only accept from trusted devices'),
-              subtitle: const Text(
-                'Offers from other devices are declined without asking',
-              ),
+              title: Text(l10n.onlyTrusted),
+              subtitle: Text(l10n.onlyTrustedHelp),
               value: settings.onlyTrusted,
               onChanged: (on) =>
                   _apply(context, ref, settings.copyWith(onlyTrusted: on)),
             ),
             ListTile(
               leading: const Icon(Icons.devices_outlined),
-              title: const Text('Trusted devices'),
-              subtitle: Text(_trustedCount(ref.watch(trustedProvider).length)),
+              title: Text(l10n.trustedDevices),
+              subtitle: Text(
+                l10n.trustedCount(ref.watch(trustedProvider).length),
+              ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => openTrustedDevices(context),
             ),
             if (ref.watch(desktopShellProvider) != null) ...[
-              const _Heading('In the background'),
+              _Heading(l10n.sectionBackground),
               DesktopSettings(onChanged: (next) => _apply(context, ref, next)),
             ],
-            const _Heading('Appearance'),
+            _Heading(l10n.sectionAppearance),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: SegmentedButton<ThemeMode>(
-                segments: const [
-                  ButtonSegment(
+              child: Choices(
+                choices: [
+                  (
                     value: ThemeMode.system,
-                    label: Text('System'),
-                    icon: Icon(Icons.brightness_auto_outlined),
+                    label: l10n.themeSystem,
+                    icon: Icons.brightness_auto_outlined,
                   ),
-                  ButtonSegment(
+                  (
                     value: ThemeMode.light,
-                    label: Text('Light'),
-                    icon: Icon(Icons.light_mode_outlined),
+                    label: l10n.themeLight,
+                    icon: Icons.light_mode_outlined,
                   ),
-                  ButtonSegment(
+                  (
                     value: ThemeMode.dark,
-                    label: Text('Dark'),
-                    icon: Icon(Icons.dark_mode_outlined),
+                    label: l10n.themeDark,
+                    icon: Icons.dark_mode_outlined,
                   ),
                 ],
-                selected: {settings.themeMode},
-                onSelectionChanged: (mode) => _apply(
-                  context,
-                  ref,
-                  settings.copyWith(themeMode: mode.single),
-                ),
+                selected: settings.themeMode,
+                onChanged: (mode) =>
+                    _apply(context, ref, settings.copyWith(themeMode: mode)),
               ),
             ),
-            const _Heading('History'),
+            ListTile(
+              key: const Key('language'),
+              leading: const Icon(Icons.language),
+              title: Text(l10n.language),
+              subtitle: Text(_languageName(l10n, settings.language)),
+              trailing: const Icon(Icons.edit_outlined),
+              onTap: () => _chooseLanguage(context, ref),
+            ),
+            _Heading(l10n.history),
             SwitchListTile(
               secondary: const Icon(Icons.history),
-              title: const Text('Keep a transfer history'),
-              subtitle: const Text(
-                'Names of the first file or folder, the other device and how '
-                'each transfer ended. Stays on this device.',
-              ),
+              title: Text(l10n.keepTransferHistory),
+              subtitle: Text(l10n.keepTransferHistoryHelp),
               value: settings.keepHistory,
               onChanged: (on) =>
                   _apply(context, ref, settings.copyWith(keepHistory: on)),
@@ -201,31 +201,34 @@ class SettingsScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Keep entries for',
+                      l10n.keepEntriesFor,
                       style: theme.textTheme.labelMedium,
                     ),
                     const SizedBox(height: 4),
-                    SegmentedButton<HistoryRetention>(
+                    Choices(
                       key: const Key('history-retention'),
-                      segments: const [
-                        ButtonSegment(
+                      choices: [
+                        (
                           value: HistoryRetention.forever,
-                          label: Text('Forever'),
+                          label: l10n.keepForever,
+                          icon: null,
                         ),
-                        ButtonSegment(
+                        (
                           value: HistoryRetention.month,
-                          label: Text('30 days'),
+                          label: l10n.keepDays(30),
+                          icon: null,
                         ),
-                        ButtonSegment(
+                        (
                           value: HistoryRetention.week,
-                          label: Text('7 days'),
+                          label: l10n.keepDays(7),
+                          icon: null,
                         ),
                       ],
-                      selected: {settings.historyRetention},
-                      onSelectionChanged: (choice) => _apply(
+                      selected: settings.historyRetention,
+                      onChanged: (choice) => _apply(
                         context,
                         ref,
-                        settings.copyWith(historyRetention: choice.single),
+                        settings.copyWith(historyRetention: choice),
                       ),
                     ),
                   ],
@@ -233,22 +236,22 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ListTile(
               leading: const Icon(Icons.delete_outline),
-              title: const Text('Clear history'),
+              title: Text(l10n.clearHistory),
               enabled: ref.watch(historyProvider).isNotEmpty,
               onTap: () => confirmClearHistory(context, ref),
             ),
             if (ref.watch(updateCheckAvailableProvider)) ...[
-              const _Heading('Updates'),
+              _Heading(l10n.sectionUpdates),
               UpdateSettings(
                 onChanged: (on) =>
                     _apply(context, ref, settings.copyWith(checkUpdates: on)),
               ),
             ],
-            const _Heading('About'),
+            _Heading(l10n.sectionAbout),
             ListTile(
               leading: const Icon(Icons.help_outline),
-              title: const Text('How Way2Go works'),
-              subtitle: const Text('A short guide to connecting and sending'),
+              title: Text(l10n.howWay2GoWorks),
+              subtitle: Text(l10n.guideSubtitle),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => openGuide(context),
             ),
@@ -257,7 +260,7 @@ class SettingsScreen extends ConsumerWidget {
               title: Text('Way2Go ${ref.watch(appVersionProvider)}'),
               subtitle: Text(
                 [
-                  'Free software under the GNU GPL v3',
+                  l10n.appLicence,
                   ref.watch(cryptoSummaryProvider),
                 ].where((s) => s.isNotEmpty).join('\n'),
               ),
@@ -265,7 +268,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
             ListTile(
               leading: const Icon(Icons.description_outlined),
-              title: const Text('Open-source licences'),
+              title: Text(l10n.openSourceLicences),
               onTap: () => showLicensePage(
                 context: context,
                 applicationName: 'Way2Go',
@@ -280,7 +283,7 @@ class SettingsScreen extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(
-                'Changes apply to the next transfer.',
+                l10n.changesNextTransfer,
                 style: theme.textTheme.bodySmall,
               ),
             ),
@@ -295,15 +298,15 @@ class SettingsScreen extends ConsumerWidget {
     final current = ref.read(settingsProvider);
     final name = await showDialog<String>(
       context: context,
-      builder: (_) => _TextDialog(
-        title: 'Device name',
-        label: 'Name',
+      builder: (context) => _TextDialog(
+        title: context.l10n.deviceName,
+        label: context.l10n.deviceNameLabel,
         initial: current.deviceName,
-        helper: 'Other devices see this name',
+        helper: context.l10n.deviceNameHelp,
         maxLength: AppSettings.maxNameLength,
         validate: (text) =>
-            text.trim().isEmpty ? 'Enter a name for this device' : null,
-        action: 'Rename',
+            text.trim().isEmpty ? context.l10n.deviceNameEmpty : null,
+        action: context.l10n.rename,
       ),
     );
     if (name != null && context.mounted) {
@@ -315,16 +318,19 @@ class SettingsScreen extends ConsumerWidget {
     final current = ref.read(settingsProvider);
     final pin = await showDialog<String>(
       context: context,
-      builder: (_) => _TextDialog(
-        title: current.pin.isEmpty ? 'Set a PIN' : 'Change PIN',
-        label: 'PIN',
+      builder: (context) => _TextDialog(
+        title: current.pin.isEmpty
+            ? context.l10n.setPinTitle
+            : context.l10n.changePin,
+        label: context.l10n.pin,
         initial: '',
-        helper: '4 to 8 digits. Tell it to people who send you files.',
+        helper: context.l10n.pinHelp,
         maxLength: 8,
         digitsOnly: true,
-        validate: (text) =>
-            RegExp(r'^\d{4,8}$').hasMatch(text) ? null : 'Enter 4 to 8 digits',
-        action: 'Save PIN',
+        validate: (text) => RegExp(r'^\d{4,8}$').hasMatch(text)
+            ? null
+            : context.l10n.pinInvalid,
+        action: context.l10n.savePin,
       ),
     );
     if (pin != null && context.mounted) {
@@ -332,8 +338,36 @@ class SettingsScreen extends ConsumerWidget {
         context,
         ref,
         current.copyWith(pin: pin),
-        error: 'Way2Go could not save the PIN in secure storage. Try again.',
+        error: context.l10n.pinNotSaved,
       );
+    }
+  }
+
+  Future<void> _chooseLanguage(BuildContext context, WidgetRef ref) async {
+    final current = ref.read(settingsProvider);
+    final language = await showDialog<AppLanguage>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(context.l10n.language),
+        children: [
+          RadioGroup<AppLanguage>(
+            groupValue: current.language,
+            onChanged: (choice) => Navigator.pop(context, choice),
+            child: Column(
+              children: [
+                for (final l in AppLanguage.values)
+                  RadioListTile(
+                    value: l,
+                    title: Text(_languageName(context.l10n, l)),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (language != null && context.mounted) {
+      await _apply(context, ref, current.copyWith(language: language));
     }
   }
 
@@ -347,10 +381,8 @@ class SettingsScreen extends ConsumerWidget {
         _tell(
           context,
           Platform.isAndroid
-              ? 'Way2Go cannot save files in that folder. Choose a folder '
-                    'inside Download or Documents.'
-              : 'Way2Go cannot save files in that folder. Choose a folder '
-                    'you can create files in.',
+              ? context.l10n.folderNotUsableAndroid
+              : context.l10n.folderNotUsable,
         );
       }
       return;
@@ -370,12 +402,7 @@ class SettingsScreen extends ConsumerWidget {
       await ref.read(settingsProvider.notifier).apply(next);
     } on Object {
       if (context.mounted) {
-        _tell(
-          context,
-          error ??
-              'Way2Go could not use that setting. Check the folder exists and '
-                  'that you can create files in it.',
-        );
+        _tell(context, error ?? context.l10n.settingNotApplied);
       }
     }
   }
@@ -387,30 +414,25 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-String _trustedCount(int n) => switch (n) {
-  0 => 'None yet',
-  1 => '1 device',
-  _ => '$n devices',
-};
+/// Each language in its own words, so that nobody has to read the wrong one to find theirs.
+String _languageName(AppLocalizations l10n, AppLanguage language) =>
+    language.ownName ?? l10n.languageSystem;
 
 /// Asks before clearing the history, and clears it if the user agrees.
 Future<void> confirmClearHistory(BuildContext context, WidgetRef ref) async {
   final clear = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Clear transfer history?'),
-      content: const Text(
-        'This removes the list of past transfers from this device. '
-        'Received files stay where they are.',
-      ),
+      title: Text(context.l10n.clearHistoryTitle),
+      content: Text(context.l10n.clearHistoryBody),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Keep history'),
+          child: Text(context.l10n.keepHistory),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Clear history'),
+          child: Text(context.l10n.clearHistory),
         ),
       ],
     ),
@@ -501,14 +523,15 @@ class _TextDialogState extends State<_TextDialog> {
       decoration: InputDecoration(
         labelText: widget.label,
         helperText: widget.helper,
-        helperMaxLines: 2,
+        helperMaxLines: 4,
         errorText: _error,
+        errorMaxLines: 3,
       ),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: Text(context.l10n.cancel),
       ),
       FilledButton(onPressed: _submit, child: Text(widget.action)),
     ],

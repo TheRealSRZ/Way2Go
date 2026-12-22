@@ -1,6 +1,9 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../rust/api/types.dart';
 
 /// Icon for a kind of device.
@@ -26,6 +29,64 @@ class Readable extends StatelessWidget {
   );
 }
 
+/// A few choices of which one is picked: side by side, or below each other when the words do not
+/// fit. A plain [SegmentedButton] would break a long word in the middle.
+class Choices<T> extends StatelessWidget {
+  const Choices({
+    required this.choices,
+    required this.selected,
+    required this.onChanged,
+    super.key,
+  });
+
+  final List<({T value, String label, IconData? icon})> choices;
+  final T selected;
+  final ValueChanged<T> onChanged;
+
+  /// Icon or check mark, its gap, and the padding of one segment.
+  static const _extra = 18 + 8 + 24;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final style = Theme.of(context).textTheme.labelLarge;
+      final textScaler = MediaQuery.textScalerOf(context);
+      // Every segment is as wide as the widest one.
+      final widest = choices
+          .map(
+            (c) => TextPainter.computeWidth(
+              text: TextSpan(text: c.label, style: style),
+              textDirection: Directionality.of(context),
+              textScaler: textScaler,
+            ),
+          )
+          .reduce(max);
+      final fits = (widest + _extra) * choices.length <= constraints.maxWidth;
+      return SegmentedButton<T>(
+        direction: fits ? Axis.horizontal : Axis.vertical,
+        // The usual fully round ends would cut into the words of a tall stack.
+        style: fits
+            ? null
+            : SegmentedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
+        segments: [
+          for (final c in choices)
+            ButtonSegment(
+              value: c.value,
+              label: Text(c.label),
+              icon: c.icon == null ? null : Icon(c.icon),
+            ),
+        ],
+        selected: {selected},
+        onSelectionChanged: (picked) => onChanged(picked.single),
+      );
+    },
+  );
+}
+
 /// The verification code, large, with what to do with it.
 class VerificationCodeCard extends StatelessWidget {
   const VerificationCodeCard({
@@ -45,7 +106,10 @@ class VerificationCodeCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            Text('Verification code', style: theme.textTheme.labelLarge),
+            Text(
+              context.l10n.verificationCode,
+              style: theme.textTheme.labelLarge,
+            ),
             const SizedBox(height: 8),
             SelectableText(
               groupCode(code),
@@ -58,8 +122,7 @@ class VerificationCodeCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Check that $otherName shows the same code. If it does not, '
-              'someone may be in between: cancel.',
+              context.l10n.verificationCodeHelp(otherName),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall,
             ),
@@ -95,7 +158,10 @@ class FileProgressTile extends StatelessWidget {
     } else if (done) {
       trailing = Icon(Icons.check_circle, color: theme.colorScheme.primary);
     } else {
-      trailing = Text(formatBytes(size), style: theme.textTheme.bodySmall);
+      trailing = Text(
+        formatBytes(context.l10n, size),
+        style: theme.textTheme.bodySmall,
+      );
     }
     return ListTile(
       dense: true,
@@ -107,7 +173,8 @@ class FileProgressTile extends StatelessWidget {
       ),
       subtitle: error != null
           ? Text(
-              'Failed: $error',
+              // The reason comes from the core, in English.
+              context.l10n.fileFailed(error!),
               style: TextStyle(color: theme.colorScheme.error),
             )
           : done || bytes == 0
@@ -141,10 +208,11 @@ class OverallProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final details = [
-      '${formatBytes(done)} of ${formatBytes(total)}',
-      if (bytesPerSecond != null) formatSpeed(bytesPerSecond!),
-      if (timeLeft != null) '${formatDuration(timeLeft!)} left',
+      l10n.sizeProgress(formatBytes(l10n, done), formatBytes(l10n, total)),
+      if (bytesPerSecond != null) formatSpeed(l10n, bytesPerSecond!),
+      if (timeLeft != null) l10n.timeLeft(formatDuration(l10n, timeLeft!)),
     ].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

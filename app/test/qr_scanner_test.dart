@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:way2go/src/l10n.dart';
 import 'package:way2go/src/screens/pairing_screen.dart';
 import 'package:way2go/src/state/providers.dart';
 import 'package:way2go/src/state/settings.dart';
@@ -66,6 +67,8 @@ void main() {
     codes = [];
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(body: QrScanner(onCode: codes.add)),
       ),
     );
@@ -159,7 +162,11 @@ void main() {
           initialSettingsProvider.overrideWithValue(testSettings),
           canScanProvider.overrideWithValue(true),
         ],
-        child: const MaterialApp(home: PairingScreen()),
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: PairingScreen(),
+        ),
       ),
     );
     expect(camera.open, isEmpty, reason: 'only the Scan tab opens the camera');

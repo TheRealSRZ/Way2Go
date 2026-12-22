@@ -1,12 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Scrollable;
+import 'package:material_ui/material_ui.dart' show Locale, Scrollable;
 import 'package:way2go/main.dart';
 import 'package:way2go/src/desktop/desktop_shell.dart';
 import 'package:way2go/src/handoff.dart';
 import 'package:way2go/src/identity_store.dart';
 import 'package:way2go/src/json_store.dart';
+import 'package:way2go/src/l10n.dart';
 import 'package:way2go/src/rust/api/types.dart';
 import 'package:way2go/src/screens/pairing_screen.dart';
 import 'package:way2go/src/screens/settings_screen.dart';
@@ -18,6 +19,10 @@ import 'package:way2go/src/state/settings.dart';
 import 'package:way2go/src/state/trusted.dart';
 
 import 'fake_backend.dart';
+
+/// The app's texts, for what tests compare by hand.
+final en = lookupAppLocalizations(const Locale('en'));
+final ms = lookupAppLocalizations(const Locale('ms'));
 
 const myFingerprint =
     '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
@@ -64,6 +69,7 @@ Future<FakeBackend> pumpApp(
   DateTime Function()? clock,
   FileHandoff? handoff,
   DesktopShell? shell,
+  bool canScan = false,
   List<Override> overrides = const [],
 }) async {
   final backend = FakeBackend(fingerprint: myFingerprint)
@@ -94,7 +100,7 @@ Future<FakeBackend> pumpApp(
         ),
         cryptoSummaryProvider.overrideWithValue('w2g-pq1: test'),
         autoScanDelayProvider.overrideWithValue(null),
-        canScanProvider.overrideWithValue(false),
+        canScanProvider.overrideWithValue(canScan),
         pathPickerProvider.overrideWithValue((_) async => pick),
         fileHandoffProvider.overrideWithValue(handoff),
         desktopShellProvider.overrideWithValue(shell),

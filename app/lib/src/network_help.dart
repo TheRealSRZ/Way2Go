@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'l10n.dart';
 import 'rust/api/network.dart' as rn;
 import 'rust/api/network.dart' show WindowsFirewall, WindowsSettingsPage;
 import 'rust/api/types.dart';
@@ -92,56 +93,39 @@ enum NetworkHint {
 }
 
 /// The hint texts. Hedged with "may" where Way2Go cannot know for sure.
-String networkHintText(NetworkHint hint) => switch (hint) {
-  NetworkHint.windowsPublic =>
-    "Windows treats this network as Public, so other devices can't send to "
-        'this PC. If it is your own Wi-Fi or hotspot, set it to Private:',
-  NetworkHint.firewallPublic ||
-  NetworkHint.firewallPrivate ||
-  NetworkHint.firewallDomain =>
-    "Windows Firewall is blocking Way2Go, so other devices can't send to this "
-        'PC. To allow it:',
-  NetworkHint.firewallBlocksEverything =>
-    'Windows Firewall is set to block all incoming connections, so other '
-        "devices can't send to this PC. To change that:",
-  NetworkHint.noNetwork =>
-    "This device isn't connected to Wi-Fi or a hotspot. Join the same Wi-Fi "
-        'as the other device, or turn on a hotspot on one of them.',
-  NetworkHint.couldNotConnect =>
-    "Couldn't connect to that device. Your network may block devices from "
-        'reaching each other (client isolation). Try a phone hotspot, or pair '
-        'with the QR code. If the other device is a Windows PC, open Way2Go '
-        'there: its home screen says if Windows Firewall is blocking it.',
-  NetworkHint.clientIsolation =>
-    'Your network may block devices from reaching each other (client '
-        'isolation). Try a phone hotspot, or pair with the QR code.',
-};
+String networkHintText(AppLocalizations l10n, NetworkHint hint) =>
+    switch (hint) {
+      NetworkHint.windowsPublic => l10n.hintWindowsPublic,
+      NetworkHint.firewallPublic ||
+      NetworkHint.firewallPrivate ||
+      NetworkHint.firewallDomain => l10n.hintFirewallBlocks,
+      NetworkHint.firewallBlocksEverything => l10n.hintFirewallBlocksAll,
+      NetworkHint.noNetwork => l10n.hintNoNetwork,
+      NetworkHint.couldNotConnect => l10n.hintCouldNotConnect,
+      NetworkHint.clientIsolation => l10n.hintClientIsolation,
+    };
 
 /// What to do about a hint, step by step. Empty when its text already says it all.
 ///
-/// Menu and button names are the ones Windows 11 shows.
-List<String> networkHintSteps(NetworkHint hint) {
+/// Menu and button names are the ones Windows 11 shows in English, in every language: Way2Go
+/// does not know the words of each Windows language.
+List<String> networkHintSteps(AppLocalizations l10n, NetworkHint hint) {
   List<String> allowApp(String network) => [
-    'In Windows Security, open Firewall & network protection, then Allow an '
-        'app through firewall.',
-    'Choose Change settings, then tick Way2Go and its $network box. If Way2Go '
-        "isn't listed, choose Allow another app and pick way2go.exe.",
-    'Come back here. This message goes away once Way2Go is allowed. If you '
-        'move way2go.exe to another folder later, allow it again.',
+    l10n.stepOpenAllowApp,
+    l10n.stepTickWay2Go(network),
+    l10n.stepComeBack,
   ];
   return switch (hint) {
-    NetworkHint.windowsPublic => const [
-      'In Network & internet, open the properties of the network you are on.',
-      'Under Network profile type, choose Private network.',
+    NetworkHint.windowsPublic => [
+      l10n.stepNetworkProperties,
+      l10n.stepChoosePrivate,
     ],
     NetworkHint.firewallPublic => allowApp('Public'),
     NetworkHint.firewallPrivate => allowApp('Private'),
     NetworkHint.firewallDomain => allowApp('Domain'),
-    NetworkHint.firewallBlocksEverything => const [
-      'In Windows Security, open Firewall & network protection, then the '
-          'network marked as active.',
-      'Under Incoming connections, untick the box that blocks all incoming '
-          'connections.',
+    NetworkHint.firewallBlocksEverything => [
+      l10n.stepOpenActiveNetwork,
+      l10n.stepUntickBlockAll,
     ],
     NetworkHint.noNetwork ||
     NetworkHint.couldNotConnect ||
@@ -307,6 +291,9 @@ class NetworkHintCard extends ConsumerWidget {
     WindowsSettingsPage page,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
+    final failed = page == WindowsSettingsPage.network
+        ? context.l10n.networkSettingsFailed
+        : context.l10n.windowsSecurityFailed;
     var opened = false;
     try {
       opened = await ref.read(windowsSettingsOpenerProvider)(page);
@@ -314,20 +301,14 @@ class NetworkHintCard extends ConsumerWidget {
       // Treated like Windows declining to open it, below.
     }
     if (opened) return;
-    final name = page == WindowsSettingsPage.network
-        ? 'Settings'
-        : 'Windows Security';
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('Could not open $name. Open it from the Start menu.'),
-      ),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(failed)));
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final steps = networkHintSteps(hint);
+    final l10n = context.l10n;
+    final steps = networkHintSteps(l10n, hint);
     final settings = networkHintSettings(hint);
     final icon = switch (hint) {
       NetworkHint.windowsPublic ||
@@ -356,7 +337,7 @@ class NetworkHintCard extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        networkHintText(hint),
+                        networkHintText(l10n, hint),
                         style: theme.textTheme.bodyMedium,
                       ),
                       for (final (i, step) in steps.indexed)
@@ -388,8 +369,8 @@ class NetworkHintCard extends ConsumerWidget {
                             icon: const Icon(Icons.open_in_new),
                             label: Text(
                               settings == WindowsSettingsPage.network
-                                  ? 'Open network settings'
-                                  : 'Open Windows Security',
+                                  ? l10n.openNetworkSettings
+                                  : l10n.openWindowsSecurity,
                             ),
                             onPressed: () =>
                                 _openSettings(context, ref, settings),
@@ -401,7 +382,7 @@ class NetworkHintCard extends ConsumerWidget {
               ),
               if (onDismiss != null)
                 IconButton(
-                  tooltip: 'Hide this tip',
+                  tooltip: l10n.hideTip,
                   icon: const Icon(Icons.close),
                   onPressed: onDismiss,
                 ),

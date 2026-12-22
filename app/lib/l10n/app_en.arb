@@ -1,0 +1,1569 @@
+{
+  "@@locale": "en",
+  "cancel": "Cancel",
+  "@cancel": {
+    "description": "Button that closes a dialog without doing anything"
+  },
+  "close": "Close",
+  "@close": {
+    "description": "Button that closes a dialog or page"
+  },
+  "done": "Done",
+  "@done": {
+    "description": "Button that leaves a page when there is nothing left to do"
+  },
+  "dismiss": "Dismiss",
+  "@dismiss": {
+    "description": "Button that hides a card on the home screen"
+  },
+  "tryAgain": "Try again",
+  "@tryAgain": {
+    "description": "Button that repeats something that failed"
+  },
+  "connect": "Connect",
+  "@connect": {
+    "description": "Button that looks up the other device"
+  },
+  "connecting": "Connecting…",
+  "@connecting": {
+    "description": "On the Connect button while it looks up the other device"
+  },
+  "openSettings": "Open settings",
+  "@openSettings": {
+    "description": "Button that opens the settings of Way2Go, or of Way2Go in the phone settings"
+  },
+  "cancelTransfer": "Cancel transfer",
+  "@cancelTransfer": {
+    "description": "Button. Named in guideCodesDiffer"
+  },
+  "settings": "Settings",
+  "@settings": {
+    "description": "Title of the settings screen, and the tooltip of the button that opens it"
+  },
+  "history": "History",
+  "@history": {
+    "description": "Title of the list of past transfers, its settings section, and the tooltip of the button that opens it"
+  },
+  "thisDevice": "This device",
+  "@thisDevice": {
+    "description": "Heading above the name of this phone or PC"
+  },
+  "fingerprint": "Fingerprint",
+  "@fingerprint": {
+    "description": "Label above the fingerprint of this device, a string of letters and digits that identifies it. Not a finger on a sensor"
+  },
+  "ipAddress": "IP address",
+  "@ipAddress": {
+    "description": "Label"
+  },
+  "fileCount": "{count, plural, one{1 file} other{{count} files}}",
+  "@fileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "moreWaiting": "{count} more waiting",
+  "@moreWaiting": {
+    "description": "How many transfers are waiting for their turn",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "andMore": "{name} and {count} more",
+  "@andMore": {
+    "description": "What a transfer holds: the first file or folder and how many others",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nothing": "Nothing",
+  "@nothing": {
+    "description": "Shown instead of a file name when a transfer has no files"
+  },
+  "sizeProgress": "{done} of {total}",
+  "@sizeProgress": {
+    "description": "Sizes, for example 1.2 MB of 5 MB",
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "speed": "{size}/s",
+  "@speed": {
+    "description": "Size per second, for example 5 MB/s",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "timeLeft": "{duration} left",
+  "@timeLeft": {
+    "description": "Remaining time, for example 3 min left",
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "durationSeconds": "{seconds} s",
+  "@durationSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "durationMinutes": "{minutes} min",
+  "@durationMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHours": "{hours} h",
+  "@durationHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHoursMinutes": "{hours} h {minutes} min",
+  "@durationHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "today": "Today, {time}",
+  "@today": {
+    "description": "When a transfer ended, or a device was verified",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "yesterday": "Yesterday, {time}",
+  "@yesterday": {
+    "description": "When a transfer ended, or a device was verified",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "dateAndTime": "{date}, {time}",
+  "@dateAndTime": {
+    "description": "When a transfer ended, or a device was verified",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "startupError": "Way2Go could not start. Close other copies of Way2Go and open it again. If this keeps happening, report the details below.",
+  "defaultDeviceName": "Android phone",
+  "@defaultDeviceName": {
+    "description": "Name other devices see when the phone has no name or model"
+  },
+  "unknownDevice": "A nearby device",
+  "@unknownDevice": {
+    "description": "Used in notifications for a device whose name is empty"
+  },
+  "identityProblemTitle": "This device's identity cannot be used",
+  "@identityProblemTitle": {
+    "description": "The identity is the secret key that proves which device this is"
+  },
+  "identityUnreadable": "Way2Go could not open this device's secure storage, where its identity is kept.",
+  "identityMissing": "This device's identity is missing from secure storage. This can happen after restoring a backup, or after moving Way2Go to another phone or PC.",
+  "identityDamaged": "This device's stored identity is damaged.",
+  "identityProblemAdvice": "Try again first, for example after unlocking this device. If that does not help, reset the identity. Way2Go never does that on its own.",
+  "resetIdentity": "Reset identity",
+  "@resetIdentity": {
+    "description": "Button"
+  },
+  "resetIdentityTitle": "Reset this device's identity?",
+  "resetIdentityBody": "Way2Go makes a new identity for this device. Devices that trusted it will warn that its identity changed, and must remove it and compare codes again. Settings, history and received files stay.",
+  "keepIdentity": "Keep current identity",
+  "@keepIdentity": {
+    "description": "Button"
+  },
+  "pairWithQrCode": "Pair with a QR code",
+  "@pairWithQrCode": {
+    "description": "Title of the pairing screen, and the buttons that open it. Named in enterAddressHelp, ownAddressError, guideNotFoundAndroid and guideNotFoundPc"
+  },
+  "scanNetwork": "Scan the network",
+  "@scanNetwork": {
+    "description": "Tooltip of the button that looks for devices again"
+  },
+  "sendTo": "Send to",
+  "@sendTo": {
+    "description": "Heading above the list of devices"
+  },
+  "enterIpAddress": "Enter IP address",
+  "@enterIpAddress": {
+    "description": "Button and dialog title. Named in guideNotFoundAndroid and guideNotFoundPc"
+  },
+  "incompatibleDevice": "{name} uses another version of Way2Go. Update both apps to send between them.",
+  "@incompatibleDevice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "identityChanged": "Identity changed",
+  "@identityChanged": {
+    "description": "Security warning on a device in the list, and the title of the dialog that explains it"
+  },
+  "receivingOffTitle": "Receiving is off",
+  "receivingOffBody": "Other devices cannot find this one or send files to it. You can still send.",
+  "turnOnReceiving": "Turn on receiving",
+  "@turnOnReceiving": {
+    "description": "Button"
+  },
+  "receivingFailed": "Way2Go could not start receiving. Close other copies of Way2Go and try again.",
+  "pinLostTitle": "Your receive PIN could not be read",
+  "pinLostBody": "Receiving is off so nobody can send without it. Set a new PIN in Settings, then turn receiving on.",
+  "lookingForDevices": "Looking for devices…",
+  "noDevicesTitle": "No devices found yet",
+  "noDevicesBody": "Open Way2Go on another device on the same Wi-Fi or hotspot. If it does not appear, pair with a QR code or enter its IP address.",
+  "howWay2GoWorks": "How Way2Go works",
+  "@howWay2GoWorks": {
+    "description": "Title of the guide, and the buttons that open it"
+  },
+  "wantsToSendFiles": "{name} wants to send you files",
+  "@wantsToSendFiles": {
+    "description": "Also the title of a notification: keep it under 36 characters without the name, because Windows cuts titles off",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "receivingPercent": "Receiving from {name} · {percent}%",
+  "@receivingPercent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "compareCodeWith": "Compare the code with {name}",
+  "@compareCodeWith": {
+    "description": "Also the title of a notification: keep it under 36 characters without the name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sendingPercent": "Sending to {name} · {percent}%",
+  "@sendingPercent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "sendingFailed": "Sending to {name} failed",
+  "@sendingFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "transfersFailed": "{count, plural, one{1 transfer failed} other{{count} transfers failed}}",
+  "@transfersFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "receivedFilesGoTo": "Received files go to",
+  "@receivedFilesGoTo": {
+    "description": "Label above the path of a folder"
+  },
+  "enterAddressEmpty": "Enter an address such as 192.168.1.20",
+  "ownAddressError": "That is this device. Enter the address shown on the other device, under Pair with a QR code.",
+  "noDeviceAtAddress": "No Way2Go device answered at {address}. Check the address, and that Way2Go is open there.",
+  "@noDeviceAtAddress": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "enterAddressHelp": "Shown on the other device under Pair with a QR code",
+  "showMyCode": "Show my code",
+  "@showMyCode": {
+    "description": "Tab on the pairing screen"
+  },
+  "scanACode": "Scan a code",
+  "@scanACode": {
+    "description": "Tab on the pairing screen. Named in showCodeHelp"
+  },
+  "receivingOffNoCode": "Receiving is off, so other devices cannot connect to this one. Turn on Receive files in Settings to show a code.",
+  "noNetworkNoCode": "This device is not on a network. Connect to Wi-Fi or turn on a hotspot to show a code.",
+  "showCodeHelp": "On the other device, open Way2Go, tap the QR button, choose Scan a code and point the camera here.",
+  "qrCodeLabel": "QR code for this device",
+  "@qrCodeLabel": {
+    "description": "Read aloud by screen readers"
+  },
+  "link": "Link",
+  "@link": {
+    "description": "Label above the way2go:// link"
+  },
+  "way2goLink": "Way2Go link",
+  "@way2goLink": {
+    "description": "Label of the field to paste a way2go:// link in"
+  },
+  "notAWay2GoCode": "That is not a Way2Go code. Paste a link that starts with way2go://",
+  "ownCode": "That is this device's own code. Scan the code on the other device.",
+  "ownAddressScanned": "That address is this device. Scan the code on the other device.",
+  "noDeviceFromCode": "No Way2Go device answered at {address}. Check that both devices are on the same network and that Way2Go is open there.",
+  "@noDeviceFromCode": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "differentDeviceAnswered": "A different device answered at that address. Do not send to it; ask for a fresh code.",
+  "@differentDeviceAnswered": {
+    "description": "Security warning"
+  },
+  "pointCamera": "Point the camera at the code on the other device, or paste its link.",
+  "pasteLinkHelp": "Paste the link shown under the QR code on the other device.",
+  "cameraView": "Camera view for scanning a QR code",
+  "@cameraView": {
+    "description": "Read aloud by screen readers"
+  },
+  "cameraDenied": "Way2Go needs the camera to scan a code. You can also paste the link below.",
+  "allowCamera": "Allow camera",
+  "@allowCamera": {
+    "description": "Button that asks Android for the camera permission"
+  },
+  "cameraBlocked": "Way2Go may not use the camera. Allow it under Permissions in the phone's settings, or paste the link below.",
+  "cameraMissing": "This device has no camera. Paste the link below instead.",
+  "cameraUnavailable": "The camera did not start. Another app may be using it. Close that app and try again, or paste the link below.",
+  "chooseFiles": "Choose files",
+  "@chooseFiles": {
+    "description": "Menu entry"
+  },
+  "chooseFolder": "Choose a folder",
+  "@chooseFolder": {
+    "description": "Menu entry"
+  },
+  "chooseFilesTitle": "Choose files to send",
+  "@chooseFilesTitle": {
+    "description": "Title of the file picker"
+  },
+  "chooseFolderTitle": "Choose a folder to send",
+  "@chooseFolderTitle": {
+    "description": "Title of the folder picker"
+  },
+  "sharedFilesPreparing": "The shared files are still being prepared. Pick the device again in a moment.",
+  "itemsPreparing": "Getting {count, plural, one{1 item} other{{count} items}} ready…",
+  "@itemsPreparing": {
+    "description": "Items are files or folders shared by another app",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "itemsReady": "{count, plural, one{1 item} other{{count} items}} ready to send",
+  "@itemsReady": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareNoFilesTitle": "No files in that share",
+  "@shareNoFilesTitle": {
+    "description": "Another app shared something that is not a file"
+  },
+  "shareFailedTitle": "The shared files could not be read",
+  "shareNoFilesBody": "Way2Go sends files. To send text or a link, save it as a file first.",
+  "shareUnreadableBody": "The other app did not let Way2Go read them. Save the files to this phone, then share them from the Files app.",
+  "shareNoSpaceBody": "This phone needs free space for a temporary copy of shared files. Free some space, or pick a device below and choose the files there.",
+  "chooseDeviceBelow": "Choose a device below. {names}",
+  "@chooseDeviceBelow": {
+    "description": "names lists up to three files",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "chooseDeviceBelowMore": "Choose a device below. {names} and {count} more",
+  "@chooseDeviceBelowMore": {
+    "description": "names lists the first three files",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "itemsSkipped": "{count, plural, one{1 item could not be read and is left out.} other{{count} items could not be read and are left out.}}",
+  "@itemsSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dontSend": "Don't send",
+  "@dontSend": {
+    "description": "Button that drops files shared to Way2Go"
+  },
+  "dropToSend": "Drop to send with Way2Go",
+  "@dropToSend": {
+    "description": "Shown while files are dragged over the window"
+  },
+  "dropThenChoose": "You choose the device next.",
+  "sendToDevice": "Send to {name}",
+  "@sendToDevice": {
+    "description": "Title of the page of one transfer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "receiverDoesNotKnow": "{name} does not know what you are sending yet. It finds out once you confirm that the codes match.",
+  "@receiverDoesNotKnow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "moreFiles": "…and {count} more",
+  "@moreFiles": {
+    "description": "Below a list of 200 files",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "removeFromQueue": "Remove from queue",
+  "@removeFromQueue": {
+    "description": "Button for a transfer that has not started"
+  },
+  "removeFromList": "Remove from list",
+  "@removeFromList": {
+    "description": "Button for a transfer that ended"
+  },
+  "codesMatchSend": "Codes match, send",
+  "@codesMatchSend": {
+    "description": "Button. Named in guideCodesSame"
+  },
+  "enterPin": "Enter PIN",
+  "@enterPin": {
+    "description": "Button"
+  },
+  "sendQueued": "Waiting for its turn",
+  "sendPreparing": "Getting files ready…",
+  "sendConnecting": "Connecting securely…",
+  "sendConfirming": "Compare the code with the one on {name}",
+  "@sendConfirming": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sendWaiting": "Waiting for {name} to accept…",
+  "@sendWaiting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sendReconnecting": "Reconnecting…",
+  "sendSending": "Sending…",
+  "sendDone": "Sent {count, plural, one{1 file} other{{count} files}} ({size})",
+  "@sendDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "transferCancelled": "Transfer cancelled",
+  "transferFailed": "Transfer failed",
+  "pinFor": "PIN for {name}",
+  "@pinFor": {
+    "description": "Dialog title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pin": "PIN",
+  "sendWithPin": "Send with PIN",
+  "@sendWithPin": {
+    "description": "Button"
+  },
+  "failDeclined": "{name} declined, or did not answer within 2 minutes.",
+  "@failDeclined": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "failBusy": "{name} is receiving another transfer. Try again when it finishes.",
+  "@failBusy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "failPinRequired": "{name} needs a PIN to receive files. Enter the PIN set on {name}.",
+  "@failPinRequired": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "failRateLimited": "Too many tries. Wait a minute, then try again.",
+  "failWrongDevice": "The device at {address} is not {name}. It may have changed address, or another device may be pretending to be it. Refresh the list and try again.",
+  "@failWrongDevice": {
+    "description": "Security warning",
+    "placeholders": {
+      "address": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "failIncompatible": "{name} runs a Way2Go version this one cannot talk to. Update both apps.",
+  "@failIncompatible": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "failOutdated": "The other device runs an older Way2Go. Update both devices to 0.2 or later.",
+  "failCannotVerify": "{name} runs Way2Go 0.2.0, which cannot show a code to compare before it knows what you are sending. Update Way2Go on {name}, or pair with its QR code to send now.",
+  "@failCannotVerify": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "failNoSpace": "The other device doesn't have enough free space.",
+  "failUnreachable": "Could not reach {name} at {address}. Check that both devices are on the same Wi-Fi or hotspot and that Way2Go is open on {name}. If it is a Windows PC, its Windows Firewall may be blocking Way2Go: its home screen shows how to allow it.",
+  "@failUnreachable": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "failFileError": "A file could not be read on this device.",
+  "failOwnDevice": "That is this device. Pick another device to send to.",
+  "failOther": "Something went wrong.",
+  "failNoReason": "The transfer stopped without a reason.",
+  "fileFailed": "Failed: {error}",
+  "@fileFailed": {
+    "description": "error is a technical detail in English",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "sendingTitle": "Sending",
+  "@sendingTitle": {
+    "description": "Title of the list of outgoing transfers"
+  },
+  "clearFinished": "Clear finished",
+  "@clearFinished": {
+    "description": "Button that takes finished transfers off the list"
+  },
+  "tryCountAgain": "Try {count} again",
+  "@tryCountAgain": {
+    "description": "Button that repeats every failed transfer. There are at least 2",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nothingToSendTitle": "Nothing to send",
+  "nothingToSendBody": "Pick a device on the home screen. If a transfer is already running, the next one waits here for its turn.",
+  "chooseDevice": "Choose a device",
+  "@chooseDevice": {
+    "description": "Button that goes back to the list of devices"
+  },
+  "toDevice": "To {name}",
+  "@toDevice": {
+    "description": "Which device files are, or were, sent to",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fromDevice": "From {name}",
+  "@fromDevice": {
+    "description": "Which device files come, or came, from",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "compare": "Compare",
+  "@compare": {
+    "description": "Button that opens the page with the code to compare"
+  },
+  "wantsToSend": "{name} wants to send you {count, plural, one{1 file} other{{count} files}} ({size})",
+  "@wantsToSend": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "waitingForSender": "Waiting for the sender to reconnect…",
+  "receiving": "Receiving {count, plural, one{1 file} other{{count} files}} ({size})",
+  "@receiving": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "received": "Received {count, plural, one{1 file} other{{count} files}} ({size})",
+  "@received": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "receivedSomeFailed": "Received {saved} of {total, plural, one{1 file} other{{total} files}}; {failed} failed",
+  "@receivedSomeFailed": {
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "cancelledBySender": "{name} cancelled the transfer",
+  "@cancelledBySender": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notVerified": "Not verified yet · Fingerprint {fingerprint}",
+  "@notVerified": {
+    "placeholders": {
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "notEnoughSpaceTitle": "Not enough free space for these files",
+  "notEnoughSpaceBody": "Free up some space, then ask {name} to send them again.",
+  "@notEnoughSpaceBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "savedIn": "Saved in",
+  "@savedIn": {
+    "description": "Label above the path of a folder"
+  },
+  "accept": "Accept",
+  "@accept": {
+    "description": "Button that starts receiving files. Named in guideNothingSaved and guideReceive"
+  },
+  "decline": "Decline",
+  "@decline": {
+    "description": "Button that turns files down. Named in guideReceive"
+  },
+  "verificationCode": "Verification code",
+  "@verificationCode": {
+    "description": "Heading above a 12-character code"
+  },
+  "verificationCodeHelp": "Check that {name} shows the same code. If it does not, someone may be in between: cancel.",
+  "@verificationCodeHelp": {
+    "description": "Security warning",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "identityChangedText": "This device's identity changed. It may be a different device or someone impersonating it.",
+  "@identityChangedText": {
+    "description": "Security warning"
+  },
+  "identityChangedAdvice": "It is not the {name} you verified. Do not send or accept files unless you are sure. If {name} was reset or reinstalled, remove it from trusted devices, then compare the codes again.",
+  "@identityChangedAdvice": {
+    "description": "Security warning",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "openTrustedDevices": "Open trusted devices",
+  "@openTrustedDevices": {
+    "description": "Button"
+  },
+  "trusted": "Trusted",
+  "@trusted": {
+    "description": "Small label on a device the user verified. Named in trustedExplained"
+  },
+  "trustListFull": "You trust {limit} devices already. Remove one you no longer use, then try again.",
+  "@trustListFull": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "trustNotSaved": "Way2Go could not save the trusted device. Try again.",
+  "verifiedBefore": "You verified {name} before. Way2Go checked its identity.",
+  "@verifiedBefore": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hideCode": "Hide verification code",
+  "@hideCode": {
+    "description": "Button"
+  },
+  "showCode": "Show verification code",
+  "@showCode": {
+    "description": "Button"
+  },
+  "trustOnlyIf": "Trust {name} only if its screen shows exactly this code. Next time, Way2Go checks its identity for you.",
+  "@trustOnlyIf": {
+    "description": "Security advice",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "codesMatchTrust": "Codes match, trust this device",
+  "@codesMatchTrust": {
+    "description": "Button. Named in noTrustedDevicesBody, repairBody and guideSkipCode"
+  },
+  "trustedDevices": "Trusted devices",
+  "@trustedDevices": {
+    "description": "Title of the list of devices the user verified"
+  },
+  "trustedExplained": "Way2Go only sends to a trusted device if it proves the same identity, and shows Trusted when one sends to you.",
+  "noTrustedDevicesTitle": "No trusted devices yet",
+  "noTrustedDevicesBody": "When you send or receive, check that both screens show the same verification code, then tap Codes match, trust this device.",
+  "callsItself": "Calls itself {name}",
+  "@callsItself": {
+    "description": "The name a device gives itself, shown when the user gave it a nickname",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "verifiedOn": "Verified {when}",
+  "@verifiedOn": {
+    "description": "when is for example: Yesterday, 9:12 AM",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "fingerprintValue": "Fingerprint {fingerprint}",
+  "@fingerprintValue": {
+    "placeholders": {
+      "fingerprint": {
+        "type": "String"
+      }
+    }
+  },
+  "optionsFor": "Options for {name}",
+  "@optionsFor": {
+    "description": "Tooltip of a menu button",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rename": "Rename",
+  "@rename": {
+    "description": "Button and menu entry"
+  },
+  "repair": "Re-pair",
+  "@repair": {
+    "description": "Menu entry: pair again. Not fixing"
+  },
+  "removeDevice": "Remove {name}",
+  "@removeDevice": {
+    "description": "Button and menu entry: stop trusting a device",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removeDeviceTitle": "Remove {name}?",
+  "@removeDeviceTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removeDeviceBody": "Way2Go will no longer recognise {name}. Before you trust it again, compare the verification code on both screens.",
+  "@removeDeviceBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceRemoved": "{name} removed from trusted devices",
+  "@deviceRemoved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "repairTitle": "Re-pair {name}?",
+  "@repairTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "repairBody": "This removes {name} from trusted devices. Then send files to it, or accept files from it, check that both screens show the same code, and tap Codes match, trust this device.",
+  "@repairBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "repairAction": "Remove and re-pair {name}",
+  "@repairAction": {
+    "description": "Button",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "repairNext": "Send to {name} or receive from it to verify it again",
+  "@repairNext": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "keepTrusting": "Keep trusting",
+  "@keepTrusting": {
+    "description": "Button that leaves a trusted device on the list"
+  },
+  "changeNotSaved": "Way2Go could not save the change. Try again.",
+  "renameDevice": "Rename {name}",
+  "@renameDevice": {
+    "description": "Dialog title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nickname": "Nickname",
+  "@nickname": {
+    "description": "Label of a text field"
+  },
+  "nicknameHelp": "Only on this device. Leave empty to use {name}.",
+  "@nicknameHelp": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "saveNickname": "Save nickname",
+  "@saveNickname": {
+    "description": "Button"
+  },
+  "clearHistory": "Clear history",
+  "@clearHistory": {
+    "description": "Button and tooltip"
+  },
+  "clearHistoryTitle": "Clear transfer history?",
+  "clearHistoryBody": "This removes the list of past transfers from this device. Received files stay where they are.",
+  "keepHistory": "Keep history",
+  "@keepHistory": {
+    "description": "Button that closes the question without clearing"
+  },
+  "noTransfersTitle": "No transfers yet",
+  "noTransfersBody": "Files and folders you send or receive are listed here.",
+  "historyOffBody": "History is turned off. Turn it on in Settings to list transfers here.",
+  "outcomeSent": "Sent",
+  "@outcomeSent": {
+    "description": "How a transfer ended. Little room"
+  },
+  "outcomeReceived": "Received",
+  "@outcomeReceived": {
+    "description": "How a transfer ended. Little room"
+  },
+  "outcomeIncomplete": "Incomplete",
+  "@outcomeIncomplete": {
+    "description": "How a transfer ended: some files did not arrive. Little room"
+  },
+  "outcomeDeclined": "Declined",
+  "@outcomeDeclined": {
+    "description": "How a transfer ended. Little room"
+  },
+  "outcomeCancelled": "Cancelled",
+  "@outcomeCancelled": {
+    "description": "How a transfer ended. Little room"
+  },
+  "outcomeFailed": "Failed",
+  "@outcomeFailed": {
+    "description": "How a transfer ended. Little room"
+  },
+  "deviceName": "Device name",
+  "@deviceName": {
+    "description": "Setting and dialog title"
+  },
+  "sectionReceiving": "Receiving",
+  "@sectionReceiving": {
+    "description": "Heading of the settings about receiving files"
+  },
+  "receiveFiles": "Receive files",
+  "@receiveFiles": {
+    "description": "Switch. Named in receivingOffNoCode"
+  },
+  "receiveFilesOn": "Other devices can find this one and offer you files",
+  "receiveFilesOff": "Off. Other devices cannot find this one or send to it. You can still send.",
+  "saveFolder": "Save received files to",
+  "@saveFolder": {
+    "description": "Setting: a folder, shown below"
+  },
+  "saveFolderPicker": "Choose where received files go",
+  "@saveFolderPicker": {
+    "description": "Title of the folder picker"
+  },
+  "askForPin": "Ask senders for a PIN",
+  "@askForPin": {
+    "description": "Switch"
+  },
+  "askForPinOff": "Anyone on your network can offer you files",
+  "askForPinOn": "Senders must enter your PIN first. It is kept in this device's secure storage.",
+  "changePin": "Change PIN",
+  "@changePin": {
+    "description": "Button and dialog title"
+  },
+  "setPinTitle": "Set a PIN",
+  "@setPinTitle": {
+    "description": "Dialog title"
+  },
+  "pinHelp": "4 to 8 digits. Tell it to people who send you files.",
+  "pinInvalid": "Enter 4 to 8 digits",
+  "savePin": "Save PIN",
+  "@savePin": {
+    "description": "Button"
+  },
+  "pinNotSaved": "Way2Go could not save the PIN in secure storage. Try again.",
+  "onlyTrusted": "Only accept from trusted devices",
+  "@onlyTrusted": {
+    "description": "Switch"
+  },
+  "onlyTrustedHelp": "Offers from other devices are declined without asking",
+  "trustedCount": "{count, plural, =0{None yet} one{1 device} other{{count} devices}}",
+  "@trustedCount": {
+    "description": "How many trusted devices there are",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sectionBackground": "In the background",
+  "@sectionBackground": {
+    "description": "Heading of the settings for Windows about what happens without a window"
+  },
+  "sectionAppearance": "Appearance",
+  "@sectionAppearance": {
+    "description": "Heading of the light and dark setting"
+  },
+  "themeSystem": "System",
+  "@themeSystem": {
+    "description": "Follow the light or dark mode of the system. Little room"
+  },
+  "themeLight": "Light",
+  "@themeLight": {
+    "description": "Light mode. Little room"
+  },
+  "themeDark": "Dark",
+  "@themeDark": {
+    "description": "Dark mode. Little room"
+  },
+  "language": "Language",
+  "@language": {
+    "description": "Setting and dialog title"
+  },
+  "languageSystem": "System default",
+  "@languageSystem": {
+    "description": "Use the language of the phone or PC. The languages themselves are not translated: each is shown in its own language"
+  },
+  "keepTransferHistory": "Keep a transfer history",
+  "@keepTransferHistory": {
+    "description": "Switch"
+  },
+  "keepTransferHistoryHelp": "Names of the first file or folder, the other device and how each transfer ended. Stays on this device.",
+  "keepEntriesFor": "Keep entries for",
+  "@keepEntriesFor": {
+    "description": "Label above Forever, 30 days and 7 days"
+  },
+  "keepForever": "Forever",
+  "@keepForever": {
+    "description": "Little room"
+  },
+  "keepDays": "{count, plural, one{1 day} other{{count} days}}",
+  "@keepDays": {
+    "description": "Little room",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sectionUpdates": "Updates",
+  "@sectionUpdates": {
+    "description": "Heading"
+  },
+  "sectionAbout": "About",
+  "@sectionAbout": {
+    "description": "Heading of the settings section about the app"
+  },
+  "guideSubtitle": "A short guide to connecting and sending",
+  "appLicence": "Free software under the GNU GPL v3",
+  "@appLicence": {
+    "description": "Free as in freedom"
+  },
+  "openSourceLicences": "Open-source licences",
+  "@openSourceLicences": {
+    "description": "Button"
+  },
+  "changesNextTransfer": "Changes apply to the next transfer.",
+  "deviceNameLabel": "Name",
+  "@deviceNameLabel": {
+    "description": "Label of the field for the device name"
+  },
+  "deviceNameHelp": "Other devices see this name",
+  "deviceNameEmpty": "Enter a name for this device",
+  "folderNotUsableAndroid": "Way2Go cannot save files in that folder. Choose a folder inside Download or Documents.",
+  "@folderNotUsableAndroid": {
+    "description": "Download and Documents are folder names, the same in every language"
+  },
+  "folderNotUsable": "Way2Go cannot save files in that folder. Choose a folder you can create files in.",
+  "settingNotApplied": "Way2Go could not use that setting. Check the folder exists and that you can create files in it.",
+  "whenClosed": "When I close the window",
+  "@whenClosed": {
+    "description": "Setting"
+  },
+  "whenClosedAsk": "Way2Go asks what to do",
+  "whenClosedKeep": "Way2Go stays in the notification area and can receive files",
+  "whenClosedQuit": "Way2Go stops, and receives nothing until you open it",
+  "askMe": "Ask me",
+  "@askMe": {
+    "description": "Choice. Little room"
+  },
+  "keepRunning": "Keep running",
+  "@keepRunning": {
+    "description": "Choice and button: Way2Go stays in the notification area. Little room"
+  },
+  "quit": "Quit",
+  "@quit": {
+    "description": "Choice and button: Way2Go ends. Little room"
+  },
+  "notifications": "Notifications",
+  "@notifications": {
+    "description": "Switch"
+  },
+  "notificationsHelp": "Tells you about incoming files and finished transfers when another window is in front",
+  "keepRunningTitle": "Keep Way2Go running?",
+  "keepRunningBody": "Way2Go can stay in the notification area, next to the clock, so this PC can still receive files. Or quit, and receive nothing until you open it again.\n\nYou can change this in Settings.",
+  "quitWhileBusyTitle": "Quit and stop the transfers?",
+  "quitWhileBusyBody": "Way2Go is still sending or receiving files. If you quit now, those transfers stop.",
+  "keepOpen": "Keep Way2Go open",
+  "@keepOpen": {
+    "description": "Button"
+  },
+  "quitAndStop": "Quit and stop",
+  "@quitAndStop": {
+    "description": "Button"
+  },
+  "trayOpen": "Open Way2Go",
+  "@trayOpen": {
+    "description": "Menu of the icon in the Windows notification area"
+  },
+  "trayQuit": "Quit Way2Go",
+  "@trayQuit": {
+    "description": "Menu of the icon in the Windows notification area"
+  },
+  "updateOut": "Way2Go {version} is out",
+  "@updateOut": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateOutBody": "You have {version}. Way2Go never installs updates by itself, so download the new version when you are ready.",
+  "@updateOutBody": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "seeWhatsNew": "See what's new",
+  "@seeWhatsNew": {
+    "description": "Button that opens the changelog on the website"
+  },
+  "browserFailed": "Way2Go could not open your browser. Visit {address} to see what is new.",
+  "@browserFailed": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "askingGitHub": "Asking GitHub…",
+  "gitHubUnreachable": "Way2Go could not reach GitHub. Check your internet connection and try again.",
+  "updateAvailable": "Way2Go {version} is out. Way2Go never installs updates by itself, so download the new version when you are ready.",
+  "@updateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "newestVersion": "You have the newest version",
+  "checkNowHelp": "Check now asks GitHub once",
+  "@checkNowHelp": {
+    "description": "Explains the checkNow button next to it"
+  },
+  "checkForVersions": "Check for new versions",
+  "@checkForVersions": {
+    "description": "Switch"
+  },
+  "checkForVersionsHelp": "About once a day, Way2Go asks GitHub whether there is a newer version. GitHub sees your IP address, but nothing about your files or devices.",
+  "versionInstalled": "Version {version} is installed",
+  "@versionInstalled": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "checkNow": "Check now",
+  "@checkNow": {
+    "description": "Button. Named in checkNowHelp"
+  },
+  "hintWindowsPublic": "Windows treats this network as Public, so other devices can't send to this PC. If it is your own Wi-Fi or hotspot, set it to Private:",
+  "@hintWindowsPublic": {
+    "description": "Followed by numbered steps"
+  },
+  "hintFirewallBlocks": "Windows Firewall is blocking Way2Go, so other devices can't send to this PC. To allow it:",
+  "@hintFirewallBlocks": {
+    "description": "Followed by numbered steps"
+  },
+  "hintFirewallBlocksAll": "Windows Firewall is set to block all incoming connections, so other devices can't send to this PC. To change that:",
+  "@hintFirewallBlocksAll": {
+    "description": "Followed by numbered steps"
+  },
+  "hintNoNetwork": "This device isn't connected to Wi-Fi or a hotspot. Join the same Wi-Fi as the other device, or turn on a hotspot on one of them.",
+  "hintCouldNotConnect": "Couldn't connect to that device. Your network may block devices from reaching each other (client isolation). Try a phone hotspot, or pair with the QR code. If the other device is a Windows PC, open Way2Go there: its home screen says if Windows Firewall is blocking it.",
+  "@hintCouldNotConnect": {
+    "description": "Client isolation is the name of a router setting; keep it in brackets so people can look it up"
+  },
+  "hintClientIsolation": "Your network may block devices from reaching each other (client isolation). Try a phone hotspot, or pair with the QR code.",
+  "@hintClientIsolation": {
+    "description": "Client isolation is the name of a router setting; keep it in brackets so people can look it up"
+  },
+  "stepNetworkProperties": "In Network & internet, open the properties of the network you are on.",
+  "@stepNetworkProperties": {
+    "description": "Uses the names Windows 11 shows in English"
+  },
+  "stepChoosePrivate": "Under Network profile type, choose Private network.",
+  "@stepChoosePrivate": {
+    "description": "Uses the names Windows 11 shows in English"
+  },
+  "stepOpenAllowApp": "In Windows Security, open Firewall & network protection, then Allow an app through firewall.",
+  "@stepOpenAllowApp": {
+    "description": "Uses the names Windows 11 shows in English"
+  },
+  "stepTickWay2Go": "Choose Change settings, then tick Way2Go and its {network} box. If Way2Go isn't listed, choose Allow another app and pick way2go.exe.",
+  "@stepTickWay2Go": {
+    "description": "Uses the names Windows 11 shows in English. network is Public, Private or Domain",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "stepComeBack": "Come back here. This message goes away once Way2Go is allowed. If you move way2go.exe to another folder later, allow it again.",
+  "stepOpenActiveNetwork": "In Windows Security, open Firewall & network protection, then the network marked as active.",
+  "@stepOpenActiveNetwork": {
+    "description": "Uses the names Windows 11 shows in English"
+  },
+  "stepUntickBlockAll": "Under Incoming connections, untick the box that blocks all incoming connections.",
+  "@stepUntickBlockAll": {
+    "description": "Uses the names Windows 11 shows in English"
+  },
+  "openNetworkSettings": "Open network settings",
+  "@openNetworkSettings": {
+    "description": "Button that opens Windows Settings"
+  },
+  "openWindowsSecurity": "Open Windows Security",
+  "@openWindowsSecurity": {
+    "description": "Button. Windows Security is the name of a Windows app"
+  },
+  "networkSettingsFailed": "Could not open Settings. Open it from the Start menu.",
+  "@networkSettingsFailed": {
+    "description": "Settings is the Windows Settings app"
+  },
+  "windowsSecurityFailed": "Could not open Windows Security. Open it from the Start menu.",
+  "hideTip": "Hide this tip",
+  "@hideTip": {
+    "description": "Tooltip of a close button"
+  },
+  "noticeOpenToCompare": "Open Way2Go to compare the code.",
+  "noticeOffer": "{count, plural, one{1 file} other{{count} files}}, {size}. Open Way2Go to check the code and accept.",
+  "@noticeOffer": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeCodeText": "Nothing is sent until you confirm it in Way2Go.",
+  "noticeReceived": "Received {count, plural, one{1 file} other{{count} files}}",
+  "@noticeReceived": {
+    "description": "Title of a notification: keep it under 36 characters without the name, because Windows cuts titles off",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeNotReceived": "The files from {name} did not arrive",
+  "@noticeNotReceived": {
+    "description": "Title of a notification: keep it under 36 characters without the name, because Windows cuts titles off",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeSeeWhatWentWrong": "Open Way2Go to see what went wrong.",
+  "noticeReceivedSome": "Received {saved} of {total, plural, one{1 file} other{{total} files}}",
+  "@noticeReceivedSome": {
+    "description": "Title of a notification: keep it under 36 characters without the name, because Windows cuts titles off",
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeRestMissing": "The rest from {name} did not arrive. Open Way2Go to see why.",
+  "@noticeRestMissing": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeStoppedEarly": "The transfer from {name} stopped early",
+  "@noticeStoppedEarly": {
+    "description": "Title of a notification: keep it under 36 characters without the name, because Windows cuts titles off",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeArrived": "{saved} of {total, plural, one{1 file} other{{total} files}} arrived.",
+  "@noticeArrived": {
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeSent": "Sent {count, plural, one{1 file} other{{count} files}}",
+  "@noticeSent": {
+    "description": "Title of a notification: keep it under 36 characters without the name, because Windows cuts titles off",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeAsksForPin": "{name} asks for a PIN",
+  "@noticeAsksForPin": {
+    "description": "Title of a notification: keep it under 36 characters without the name, because Windows cuts titles off",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeOpenToEnterPin": "Open Way2Go to enter it.",
+  "noticeNotAccepted": "{name} did not accept the files",
+  "@noticeNotAccepted": {
+    "description": "Title of a notification: keep it under 36 characters without the name, because Windows cuts titles off",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeOpenToRetry": "Open Way2Go to try again.",
+  "noticeNotSent": "The files were not sent to {name}",
+  "@noticeNotSent": {
+    "description": "Title of a notification: keep it under 36 characters without the name, because Windows cuts titles off",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ongoingBoth": "Sending and receiving files",
+  "ongoingBothCounts": "{received, plural, one{1 file} other{{received} files}} in, {sent, plural, one{1 file} other{{sent} files}} out",
+  "@ongoingBothCounts": {
+    "description": "How many files are being received and sent",
+    "placeholders": {
+      "received": {
+        "type": "int"
+      },
+      "sent": {
+        "type": "int"
+      }
+    }
+  },
+  "ongoingWaitingForSender": "Waiting for {name} to reconnect",
+  "@ongoingWaitingForSender": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ongoingReceiving": "Receiving from {name}",
+  "@ongoingReceiving": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ongoingReconnecting": "Reconnecting to {name}",
+  "@ongoingReconnecting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ongoingSending": "Sending to {name}",
+  "@ongoingSending": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ongoingCodeText": "Nothing is sent until you confirm it",
+  "ongoingWaiting": "Waiting for {name} to accept",
+  "@ongoingWaiting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ongoingConnecting": "Connecting to {name}",
+  "@ongoingConnecting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "guideSkip": "Skip",
+  "@guideSkip": {
+    "description": "Button"
+  },
+  "guideBack": "Back",
+  "@guideBack": {
+    "description": "Button: the page before"
+  },
+  "guideNext": "Next",
+  "@guideNext": {
+    "description": "Button"
+  },
+  "guideStart": "Start using Way2Go",
+  "@guideStart": {
+    "description": "Button on the last page"
+  },
+  "guidePage": "Page {page} of {count}",
+  "@guidePage": {
+    "description": "Read aloud by screen readers",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "guideWelcomeTitle": "Send files between your devices",
+  "guideWelcomeIntro": "Way2Go sends files straight from one device to the other, over the Wi-Fi or hotspot they share.",
+  "guideNoInternet": "You need no internet connection and no account.",
+  "guideEncrypted": "Every transfer is encrypted, and your files never leave your network.",
+  "guideNothingSaved": "Nothing is saved on a device until someone there chooses Accept.",
+  "guideConnectTitle": "Connect your devices",
+  "guideSameWifi": "Put both devices on the same Wi-Fi, or connect one to the other's hotspot.",
+  "guideOpenBoth": "Open Way2Go on both and keep it open. They find each other on their own.",
+  "guideNotFoundAndroid": "If a device does not show up, choose Pair with a QR code and scan the code on the other device, or choose Enter IP address.",
+  "guideNotFoundPc": "If a device does not show up, choose Pair with a QR code and scan the code on this screen with your phone, or choose Enter IP address.",
+  "guideGuestNetworks": "Some guest networks keep devices apart. A phone hotspot usually works there.",
+  "guideCodeTitle": "Check the code the first time",
+  "guideCodeIntro": "The first time you send to a device, both screens show a verification code. If they match, nobody is in between.",
+  "@guideCodeIntro": {
+    "description": "Security advice"
+  },
+  "guideCodesSame": "If both codes are the same, choose \"Codes match, send\" on the sending device.",
+  "guideCodesDiffer": "If they are different, choose \"Cancel transfer\". Nothing about your files has been sent yet.",
+  "guideSkipCode": "To skip the code next time, choose \"Codes match, trust this device\".",
+  "guidePermissionsTitle": "Two optional permissions",
+  "@guidePermissionsTitle": {
+    "description": "Android permissions"
+  },
+  "guidePermissionsIntro": "Android asks you about each one when Way2Go first needs it. Sending and receiving work without them.",
+  "guideCamera": "The camera is only for scanning QR codes. You can also paste the link or enter an IP address.",
+  "guideNotifications": "Notifications show progress, and tell you about an offer while Way2Go is not on screen.",
+  "guideChangeLater": "You can change your answers later in the Android settings for Way2Go.",
+  "guideFirewallTitle": "Let this PC receive files",
+  "guideFirewallAsks": "Windows Firewall may ask about Way2Go the first time it starts. Allow it.",
+  "guideFirewallRefused": "If you do not, this PC can send files but not receive them.",
+  "guideNewNetworksPublic": "Windows counts new networks as Public, hotspots too. If this PC cannot receive on your own network, set that network to Private.",
+  "@guideNewNetworksPublic": {
+    "description": "Public and Private are the names Windows shows in English"
+  },
+  "guideFirewallAllows": "Right now, Windows Firewall lets other devices send to this PC.",
+  "guideSendTitle": "Send your first files",
+  "guideChooseAndroid": "Choose a device on the home screen, then choose your files.",
+  "guideChoosePc": "Choose a device on the home screen, then choose files or a folder.",
+  "guideShare": "Or start in another app: share files to Way2Go, then choose a device.",
+  "guideDrag": "Or drag files onto the Way2Go window, then choose a device.",
+  "guideReceive": "To receive, keep Way2Go open. You see who is sending, then choose Accept or Decline.",
+  "guideOpenAgain": "You can open this guide again from Settings."
+}

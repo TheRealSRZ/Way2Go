@@ -19,7 +19,8 @@ import java.io.File
 /**
  * Hosts the Flutter app and answers the small platform channel in `lib/src/platform.dart`:
  * the Wi-Fi multicast lock discovery needs, the phone's name, the Downloads folder, the
- * background transfer service and its notifications, and media scanning of received files.
+ * background transfer service and its notifications, media scanning of received files, and the
+ * app's language.
  * Files shared from other apps go to [ShareReceiver], and [WebPages] opens the changelog.
  */
 class MainActivity : FlutterActivity() {
@@ -73,6 +74,17 @@ class MainActivity : FlutterActivity() {
                     "showFinishedTransfer" -> result.success(showFinishedTransfer(call))
                     "requestNotificationPermission" ->
                         result.success(requestNotificationPermission())
+                    "language" -> result.success(AppLanguage.chosen(this))
+                    "setLanguage" -> {
+                        AppLanguage.set(
+                            this,
+                            call.argument<String>("choice"),
+                            call.argument<String>("shown"),
+                        )
+                        // Android shows their names in the notification settings.
+                        TransferNotifications.createChannels(applicationContext)
+                        result.success(null)
+                    }
                     "scanMediaFile" -> result.success(scanMediaFile(call.argument<String>("path")))
                     else -> result.notImplemented()
                 }

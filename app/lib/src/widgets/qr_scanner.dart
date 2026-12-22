@@ -2,6 +2,8 @@ import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n.dart';
+
 /// Longest text accepted from a QR code. Way2Go's own links are far shorter.
 const maxScannedLength = 512;
 
@@ -21,28 +23,28 @@ class QrScanner extends StatefulWidget {
   State<QrScanner> createState() => _QrScannerState();
 }
 
-/// Why the camera is not showing, what to tell the user, and the button that helps.
+/// Why the camera is not showing. The names are those `QrScanner.kt` sends.
 enum _Problem {
-  denied(
-    'Way2Go needs the camera to scan a code. You can also paste the link below.',
-    'Allow camera',
-  ),
-  blocked(
-    'Way2Go may not use the camera. Allow it under Permissions in the phone\'s '
-        'settings, or paste the link below.',
-    'Open settings',
-  ),
-  missing('This device has no camera. Paste the link below instead.', null),
-  unavailable(
-    'The camera did not start. Another app may be using it. Close that app and '
-        'try again, or paste the link below.',
-    'Try again',
-  );
+  denied,
+  blocked,
+  missing,
+  unavailable;
 
-  const _Problem(this.message, this.action);
+  /// What to tell the user.
+  String message(AppLocalizations l10n) => switch (this) {
+    denied => l10n.cameraDenied,
+    blocked => l10n.cameraBlocked,
+    missing => l10n.cameraMissing,
+    unavailable => l10n.cameraUnavailable,
+  };
 
-  final String message;
-  final String? action;
+  /// The button that helps, if one can.
+  String? action(AppLocalizations l10n) => switch (this) {
+    denied => l10n.allowCamera,
+    blocked => l10n.openSettings,
+    missing => null,
+    unavailable => l10n.tryAgain,
+  };
 }
 
 class _QrScannerState extends State<QrScanner> {
@@ -99,7 +101,7 @@ class _QrScannerState extends State<QrScanner> {
           // Tickers stop while another screen covers this one. Close the camera then too.
           if (TickerMode.valuesOf(context).enabled)
             Semantics(
-              label: 'Camera view for scanning a QR code',
+              label: context.l10n.cameraView,
               child: AndroidView(
                 viewType: _viewType,
                 hitTestBehavior: PlatformViewHitTestBehavior.transparent,
@@ -117,11 +119,11 @@ class _QrScannerState extends State<QrScanner> {
                       Semantics(
                         liveRegion: true,
                         child: Text(
-                          problem.message,
+                          problem.message(context.l10n),
                           textAlign: TextAlign.center,
                         ),
                       ),
-                      if (problem.action case final action?) ...[
+                      if (problem.action(context.l10n) case final action?) ...[
                         const SizedBox(height: 16),
                         FilledButton.tonal(
                           onPressed: () => _invoke(

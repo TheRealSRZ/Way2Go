@@ -375,7 +375,8 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
           (update) => _onUpdate(t.run, update),
           onError: (Object e) => fail('$e'),
           // The last update ends the transfer; without one, do not hold up the line.
-          onDone: () => fail('The transfer stopped without a reason.'),
+          // The screen says so in the user's language.
+          onDone: () => fail(''),
         );
   }
 

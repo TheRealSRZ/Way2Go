@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../brand.dart';
 import '../format.dart';
+import '../l10n.dart';
 import '../network_help.dart';
 import '../rust/api/types.dart';
 import '../send_flow.dart';
@@ -33,33 +34,35 @@ class HomeScreen extends ConsumerWidget {
     final nearby = ref.watch(nearbyProvider);
     final devices = nearby.devices;
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Way2GoTitle(),
+        // Shrinks rather than being cut off next to the buttons in large text.
+        title: const FittedBox(fit: BoxFit.scaleDown, child: Way2GoTitle()),
         actions: [
           IconButton(
-            tooltip: 'Pair with a QR code',
+            tooltip: l10n.pairWithQrCode,
             icon: const Icon(Icons.qr_code_2),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const PairingScreen()),
             ),
           ),
           IconButton(
-            tooltip: 'Scan the network',
+            tooltip: l10n.scanNetwork,
             icon: const Icon(Icons.refresh),
             onPressed: nearby.scanning
                 ? null
                 : () => ref.read(nearbyProvider.notifier).scan(),
           ),
           IconButton(
-            tooltip: 'History',
+            tooltip: l10n.history,
             icon: const Icon(Icons.history),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const HistoryScreen()),
             ),
           ),
           IconButton(
-            tooltip: 'Settings',
+            tooltip: l10n.settings,
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
@@ -85,14 +88,16 @@ class HomeScreen extends ConsumerWidget {
               const NetworkHints(),
               const ReadyFilesCard(),
               const UpdateCard(),
-              Row(
+              // The button goes below the heading when both do not fit on one line.
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
                 children: [
-                  Expanded(
-                    child: Text('Send to', style: theme.textTheme.titleMedium),
-                  ),
+                  Text(l10n.sendTo, style: theme.textTheme.titleMedium),
                   TextButton.icon(
                     icon: const Icon(Icons.dialpad),
-                    label: const Text('Enter IP address'),
+                    label: Text(l10n.enterIpAddress),
                     onPressed: () => _enterAddress(context, ref),
                   ),
                 ],
@@ -113,8 +118,9 @@ class HomeScreen extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    '${entry.value.isEmpty ? entry.key : entry.value} uses another '
-                    'version of Way2Go. Update both apps to send between them.',
+                    l10n.incompatibleDevice(
+                      entry.value.isEmpty ? entry.key : entry.value,
+                    ),
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
@@ -175,7 +181,7 @@ class _DeviceTile extends ConsumerWidget {
       ),
       subtitle: impersonated != null
           ? Text(
-              'Identity changed · $address',
+              '${context.l10n.identityChanged} · $address',
               style: TextStyle(color: theme.colorScheme.error),
             )
           : Text(address),
@@ -193,14 +199,13 @@ class _ReceivingOffBanner extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     if (settings.receiving) return const SizedBox.shrink();
+    final l10n = context.l10n;
     return _Notice(
       key: const Key('receiving-off'),
       icon: Icons.do_not_disturb_on_outlined,
-      title: 'Receiving is off',
-      body:
-          'Other devices cannot find this one or send files to it. You can '
-          'still send.',
-      action: 'Turn on receiving',
+      title: l10n.receivingOffTitle,
+      body: l10n.receivingOffBody,
+      action: l10n.turnOnReceiving,
       onAction: () async {
         try {
           await ref
@@ -208,14 +213,8 @@ class _ReceivingOffBanner extends ConsumerWidget {
               .apply(settings.copyWith(receiving: true));
         } on Object {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Way2Go could not start receiving. Close other copies of '
-                  'Way2Go and try again.',
-                ),
-              ),
-            );
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(l10n.receivingFailed)));
           }
         }
       },
@@ -234,11 +233,9 @@ class _StartupNoticeBanner extends ConsumerWidget {
     return switch (notice) {
       StartupNotice.pinLost => _Notice(
         icon: Icons.pin_outlined,
-        title: 'Your receive PIN could not be read',
-        body:
-            'Receiving is off so nobody can send without it. Set a new PIN in '
-            'Settings, then turn receiving on.',
-        action: 'Open settings',
+        title: context.l10n.pinLostTitle,
+        body: context.l10n.pinLostBody,
+        action: context.l10n.openSettings,
         onAction: () {
           ref.read(startupNoticeProvider.notifier).dismiss();
           Navigator.of(context).push(
@@ -311,6 +308,7 @@ class _NoDevices extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -319,20 +317,20 @@ class _NoDevices extends ConsumerWidget {
             Icon(Icons.wifi_find, size: 40, color: theme.colorScheme.outline),
             const SizedBox(height: 12),
             Text(
-              scanning ? 'Looking for devices…' : 'No devices found yet',
+              scanning ? l10n.lookingForDevices : l10n.noDevicesTitle,
+              textAlign: TextAlign.center,
               style: theme.textTheme.titleSmall,
             ),
             const SizedBox(height: 4),
             Text(
-              'Open Way2Go on another device on the same Wi-Fi or hotspot. '
-              'If it does not appear, pair with a QR code or enter its IP address.',
+              l10n.noDevicesBody,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               icon: const Icon(Icons.qr_code_scanner),
-              label: const Text('Pair with a QR code'),
+              label: Text(l10n.pairWithQrCode),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const PairingScreen()),
               ),
@@ -340,7 +338,7 @@ class _NoDevices extends ConsumerWidget {
             const SizedBox(height: 4),
             TextButton(
               onPressed: () => openGuide(context),
-              child: const Text('How Way2Go works'),
+              child: Text(l10n.howWay2GoWorks),
             ),
           ],
         ),
@@ -360,15 +358,18 @@ class _ActiveTransfers extends ConsumerWidget {
     final outgoing = queue.where((t) => t.isActive).firstOrNull;
     final waiting = queue.where((t) => t.isQueued).length;
     final failed = queue.where((t) => t.status == SendStatus.failed).toList();
+    final l10n = context.l10n;
     final banners = <Widget>[
       if (incoming != null &&
           (incoming.isPrompt || incoming.status == IncomingStatus.receiving))
         _Banner(
           icon: Icons.download,
           text: incoming.isPrompt
-              ? '${incoming.senderName} wants to send you files'
-              : 'Receiving from ${incoming.senderName} · '
-                    '${(incoming.fraction * 100).round()}%',
+              ? l10n.wantsToSendFiles(incoming.senderName)
+              : l10n.receivingPercent(
+                  incoming.senderName,
+                  (incoming.fraction * 100).round(),
+                ),
           onTap: () =>
               ref.read(receiveRouteProvider).show(Navigator.of(context)),
         ),
@@ -376,10 +377,12 @@ class _ActiveTransfers extends ConsumerWidget {
         _Banner(
           icon: Icons.upload,
           text: outgoing.status == SendStatus.confirming
-              ? 'Compare the code with ${outgoing.device.name}'
-              : 'Sending to ${outgoing.device.name} · '
-                    '${(outgoing.fraction * 100).round()}%',
-          detail: waiting == 0 ? null : '$waiting more waiting',
+              ? l10n.compareCodeWith(outgoing.device.name)
+              : l10n.sendingPercent(
+                  outgoing.device.name,
+                  (outgoing.fraction * 100).round(),
+                ),
+          detail: waiting == 0 ? null : l10n.moreWaiting(waiting),
           onTap: () => _open(
             context,
             queue.length == 1
@@ -391,8 +394,8 @@ class _ActiveTransfers extends ConsumerWidget {
         _Banner(
           icon: Icons.error_outline,
           text: failed.length == 1
-              ? 'Sending to ${failed.single.device.name} failed'
-              : '${failed.length} transfers failed',
+              ? l10n.sendingFailed(failed.single.device.name)
+              : l10n.transfersFailed(failed.length),
           onTap: () => _open(
             context,
             queue.length == 1
@@ -454,11 +457,11 @@ class _ThisDeviceCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('This device', style: theme.textTheme.labelLarge),
+            Text(context.l10n.thisDevice, style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
             Text(name, style: theme.textTheme.titleLarge),
             const SizedBox(height: 12),
-            Text('Fingerprint', style: theme.textTheme.labelMedium),
+            Text(context.l10n.fingerprint, style: theme.textTheme.labelMedium),
             SelectableText(
               groupFingerprint(device.fingerprint),
               style: theme.textTheme.bodyMedium?.copyWith(
@@ -467,7 +470,10 @@ class _ThisDeviceCard extends ConsumerWidget {
             ),
             if (saveDir.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text('Received files go to', style: theme.textTheme.labelMedium),
+              Text(
+                context.l10n.receivedFilesGoTo,
+                style: theme.textTheme.labelMedium,
+              ),
               SelectableText(saveDir, style: theme.textTheme.bodyMedium),
             ],
             if (summary.isNotEmpty) ...[
@@ -513,9 +519,10 @@ class _EnterAddressDialogState extends ConsumerState<EnterAddressDialog> {
   }
 
   Future<void> _connect() async {
+    final l10n = context.l10n;
     final text = _controller.text.trim();
     if (text.isEmpty) {
-      setState(() => _error = 'Enter an address such as 192.168.1.20');
+      setState(() => _error = l10n.enterAddressEmpty);
       return;
     }
     setState(() {
@@ -529,18 +536,14 @@ class _EnterAddressDialogState extends ConsumerState<EnterAddressDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error =
-              'That is this device. Enter the address shown on the other '
-              'device, under Pair with a QR code.';
+          _error = l10n.ownAddressError;
         });
       }
     } on Object {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error =
-              'No Way2Go device answered at $text. Check the address, and that '
-              'Way2Go is open there.';
+          _error = l10n.noDeviceAtAddress(text);
         });
       }
     }
@@ -548,7 +551,7 @@ class _EnterAddressDialogState extends ConsumerState<EnterAddressDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Enter IP address'),
+    title: Text(context.l10n.enterIpAddress),
     content: TextField(
       controller: _controller,
       autofocus: true,
@@ -559,21 +562,22 @@ class _EnterAddressDialogState extends ConsumerState<EnterAddressDialog> {
       },
       onSubmitted: (_) => _connect(),
       decoration: InputDecoration(
-        labelText: 'IP address',
+        labelText: context.l10n.ipAddress,
         hintText: '192.168.1.20',
-        helperText: 'Shown on the other device under Pair with a QR code',
+        helperText: context.l10n.enterAddressHelp,
+        helperMaxLines: 3,
         errorText: _error,
-        errorMaxLines: 3,
+        errorMaxLines: 6,
       ),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: Text(context.l10n.cancel),
       ),
       FilledButton(
         onPressed: _busy ? null : _connect,
-        child: Text(_busy ? 'Connecting…' : 'Connect'),
+        child: Text(_busy ? context.l10n.connecting : context.l10n.connect),
       ),
     ],
   );

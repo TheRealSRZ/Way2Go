@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../brand.dart';
 import '../format.dart';
+import '../l10n.dart';
 import '../network_help.dart';
 import '../rust/api/network.dart' show WindowsFirewall;
 
@@ -26,31 +27,20 @@ class GuidePageView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final android = ref.watch(guideOnAndroidProvider);
+    final l10n = context.l10n;
     return switch (page) {
-      GuidePage.welcome => const _Page(
-        picture: [
+      GuidePage.welcome => _Page(
+        picture: const [
           _PictureIcon(Icons.computer),
           Way2GoLogo(size: 48),
           _PictureIcon(Icons.smartphone),
         ],
-        title: 'Send files between your devices',
-        intro:
-            'Way2Go sends files straight from one device to the other, over the '
-            'Wi-Fi or hotspot they share.',
+        title: l10n.guideWelcomeTitle,
+        intro: l10n.guideWelcomeIntro,
         points: [
-          _Point(
-            Icons.cloud_off_outlined,
-            'You need no internet connection and no account.',
-          ),
-          _Point(
-            Icons.lock_outline,
-            'Every transfer is encrypted, and your files never leave your '
-            'network.',
-          ),
-          _Point(
-            Icons.download_outlined,
-            'Nothing is saved on a device until someone there chooses Accept.',
-          ),
+          _Point(Icons.cloud_off_outlined, l10n.guideNoInternet),
+          _Point(Icons.lock_outline, l10n.guideEncrypted),
+          _Point(Icons.download_outlined, l10n.guideNothingSaved),
         ],
       ),
       GuidePage.connect => _Page(
@@ -59,109 +49,56 @@ class GuidePageView extends ConsumerWidget {
           _PictureIcon(Icons.wifi, small: true),
           _PictureIcon(Icons.smartphone),
         ],
-        title: 'Connect your devices',
+        title: l10n.guideConnectTitle,
         points: [
-          const _Point(
-            Icons.wifi,
-            "Put both devices on the same Wi-Fi, or connect one to the other's "
-            'hotspot.',
-          ),
-          const _Point(
-            Icons.devices,
-            'Open Way2Go on both and keep it open. They find each other on '
-            'their own.',
-          ),
+          _Point(Icons.wifi, l10n.guideSameWifi),
+          _Point(Icons.devices, l10n.guideOpenBoth),
           _Point(
             Icons.qr_code_2,
-            android
-                ? 'If a device does not show up, choose Pair with a QR code and '
-                      'scan the code on the other device, or choose Enter IP '
-                      'address.'
-                : 'If a device does not show up, choose Pair with a QR code and '
-                      'scan the code on this screen with your phone, or choose '
-                      'Enter IP address.',
+            android ? l10n.guideNotFoundAndroid : l10n.guideNotFoundPc,
           ),
-          const _Point(
-            Icons.wifi_tethering,
-            'Some guest networks keep devices apart. A phone hotspot usually '
-            'works there.',
-          ),
+          _Point(Icons.wifi_tethering, l10n.guideGuestNetworks),
         ],
       ),
-      GuidePage.code => const _Page(
-        picture: [
+      GuidePage.code => _Page(
+        picture: const [
           _PictureCode(Icons.computer),
           _PictureIcon(Icons.check_circle_outline, small: true),
           _PictureCode(Icons.smartphone),
         ],
-        title: 'Check the code the first time',
-        intro:
-            'The first time you send to a device, both screens show a '
-            'verification code. If they match, nobody is in between.',
+        title: l10n.guideCodeTitle,
+        intro: l10n.guideCodeIntro,
         points: [
-          _Point(
-            Icons.check_circle_outline,
-            'If both codes are the same, choose "Codes match, send" on the '
-            'sending device.',
-          ),
-          _Point(
-            Icons.cancel_outlined,
-            'If they are different, choose "Cancel transfer". Nothing about '
-            'your files has been sent yet.',
-          ),
-          _Point(
-            Icons.verified_user_outlined,
-            'To skip the code next time, choose "Codes match, trust this '
-            'device".',
-          ),
+          _Point(Icons.check_circle_outline, l10n.guideCodesSame),
+          _Point(Icons.cancel_outlined, l10n.guideCodesDiffer),
+          _Point(Icons.verified_user_outlined, l10n.guideSkipCode),
         ],
       ),
-      GuidePage.permissions when android => const _Page(
-        picture: [
+      GuidePage.permissions when android => _Page(
+        picture: const [
           _PictureIcon(Icons.photo_camera_outlined),
           _PictureIcon(Icons.notifications_outlined),
         ],
-        title: 'Two optional permissions',
-        intro:
-            'Android asks you about each one when Way2Go first needs it. '
-            'Sending and receiving work without them.',
+        title: l10n.guidePermissionsTitle,
+        intro: l10n.guidePermissionsIntro,
         points: [
-          _Point(
-            Icons.photo_camera_outlined,
-            'The camera is only for scanning QR codes. You can also paste the '
-            'link or enter an IP address.',
-          ),
-          _Point(
-            Icons.notifications_outlined,
-            'Notifications show progress, and tell you about an offer while '
-            'Way2Go is not on screen.',
-          ),
-          _Point(
-            Icons.settings_outlined,
-            'You can change your answers later in the Android settings for '
-            'Way2Go.',
-          ),
+          _Point(Icons.photo_camera_outlined, l10n.guideCamera),
+          _Point(Icons.notifications_outlined, l10n.guideNotifications),
+          _Point(Icons.settings_outlined, l10n.guideChangeLater),
         ],
       ),
-      GuidePage.permissions => const _Page(
-        picture: [
+      GuidePage.permissions => _Page(
+        picture: const [
           _PictureIcon(Icons.smartphone),
           _PictureIcon(Icons.shield_outlined, small: true),
           _PictureIcon(Icons.computer),
         ],
-        title: 'Let this PC receive files',
+        title: l10n.guideFirewallTitle,
         points: [
-          _Point(
-            Icons.shield_outlined,
-            'Windows Firewall may ask about Way2Go the first time it starts. '
-            'Allow it.',
-          ),
-          _Point(
-            Icons.block,
-            'If you do not, this PC can send files but not receive them.',
-          ),
+          _Point(Icons.shield_outlined, l10n.guideFirewallAsks),
+          _Point(Icons.block, l10n.guideFirewallRefused),
         ],
-        below: _FirewallStatus(),
+        below: const _FirewallStatus(),
       ),
       GuidePage.send => _Page(
         picture: [
@@ -169,31 +106,18 @@ class GuidePageView extends ConsumerWidget {
           const _PictureIcon(Icons.arrow_forward, small: true),
           _PictureIcon(android ? Icons.computer : Icons.smartphone),
         ],
-        title: 'Send your first files',
+        title: l10n.guideSendTitle,
         points: [
           _Point(
             Icons.touch_app_outlined,
-            android
-                ? 'Choose a device on the home screen, then choose your files.'
-                : 'Choose a device on the home screen, then choose files or a '
-                      'folder.',
+            android ? l10n.guideChooseAndroid : l10n.guideChoosePc,
           ),
           _Point(
             android ? Icons.share_outlined : Icons.upload_file,
-            android
-                ? 'Or start in another app: share files to Way2Go, then choose '
-                      'a device.'
-                : 'Or drag files onto the Way2Go window, then choose a device.',
+            android ? l10n.guideShare : l10n.guideDrag,
           ),
-          const _Point(
-            Icons.download_outlined,
-            'To receive, keep Way2Go open. You see who is sending, then choose '
-            'Accept or Decline.',
-          ),
-          const _Point(
-            Icons.help_outline,
-            'You can open this guide again from Settings.',
-          ),
+          _Point(Icons.download_outlined, l10n.guideReceive),
+          _Point(Icons.help_outline, l10n.guideOpenAgain),
         ],
       ),
     };
@@ -373,11 +297,7 @@ class _FirewallStatusState extends ConsumerState<_FirewallStatus> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (blocked.isEmpty)
-          const _Point(
-            Icons.wifi_tethering,
-            'Windows counts new networks as Public, hotspots too. If this PC '
-            'cannot receive on your own network, set that network to Private.',
-          )
+          _Point(Icons.wifi_tethering, context.l10n.guideNewNetworksPublic)
         else
           for (final hint in blocked)
             Padding(
@@ -385,10 +305,7 @@ class _FirewallStatusState extends ConsumerState<_FirewallStatus> {
               child: NetworkHintCard(hint: hint),
             ),
         if (_status?.windowsFirewall == WindowsFirewall.allows)
-          const _Point(
-            Icons.check_circle_outline,
-            'Right now, Windows Firewall lets other devices send to this PC.',
-          ),
+          _Point(Icons.check_circle_outline, context.l10n.guideFirewallAllows),
       ],
     );
   }

@@ -14,6 +14,7 @@ import 'helpers.dart';
 class FakeShell implements DesktopShell {
   final calls = <String>[];
   final notices = <({String title, String text})>[];
+  late TrayLabels labels;
   late CloseAnswer Function() close;
   late void Function() pickQuit;
 
@@ -24,9 +25,13 @@ class FakeShell implements DesktopShell {
     required void Function() onQuit,
   }) async {
     calls.add('start');
+    this.labels = labels;
     close = onClose;
     pickQuit = onQuit;
   }
+
+  @override
+  Future<void> setLabels(TrayLabels labels) async => this.labels = labels;
 
   @override
   Future<void> stop() async => calls.add('stop');
@@ -373,7 +378,16 @@ void main() {
     final (_, shell) = await open(tester);
     await tester.tap(find.byTooltip('Settings'));
     await settle(tester);
-    await tapVisible(tester, find.text('Keep running'));
+    final keep = find.text('Keep running');
+    await tester.scrollUntilVisible(
+      keep,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    // The wide test font stacks the choices, and only the edge of this one may show.
+    await tester.ensureVisible(keep);
+    await tester.pump();
+    await tester.tap(keep);
     await settle(tester);
     expect(shell.close(), CloseAnswer.hide);
   });

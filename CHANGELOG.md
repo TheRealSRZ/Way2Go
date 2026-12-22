@@ -23,6 +23,8 @@ All notable changes are documented here. This file is updated from Conventional 
   versions** in Settings. It then asks GitHub about once a day, which shows GitHub your IP address but
   nothing about your files or devices. **Check now** asks once. Way2Go never downloads or installs
   updates itself.
+- Way2Go speaks Bahasa Melayu. It follows the language of your phone or PC, or choose one in Settings
+  under **Language**. On Android 13 and newer, Android's own language setting for the app works too.
 
 ### Changed
 
@@ -42,6 +44,7 @@ All notable changes are documented here. This file is updated from Conventional 
 ### Fixed
 
 - Settings showed version 0.1.0 under About.
+- Long texts and large text are no longer cut off on small phones.
 
 ## 0.2.1
 

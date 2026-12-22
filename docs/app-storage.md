@@ -19,15 +19,23 @@ lists everything the Flutter app (Windows and Android) stores, where, and how it
 | Identity keys | Secure storage, `way2go.identity.v1` | The device's Ed25519 and ML-DSA-65 secret keys, as one opaque blob. | Secure storage. Never written anywhere else, never logged. |
 | Receive PIN | Secure storage, `way2go.receive-pin.v1` | The PIN senders must enter, if one is set. | Secure storage. Never in `settings.json`, never shown on screen after it is set, never logged. |
 | Identity record | `<app>/identity.json` | This device's fingerprint (public). | App folder. Lets Way2Go notice that an identity existed but can no longer be read. |
-| Settings | `<app>/settings.json` | Device name, folder for received files, whether a PIN is set (not the PIN), theme, history on/off and how long to keep it, receiving on/off, "Only accept from trusted devices", whether the first-time guide was seen, "Check for new versions" (off unless turned on). Used on Windows only: what closing the window does (ask, keep running, quit) and notifications on/off. | App folder. |
+| Settings | `<app>/settings.json` | Device name, folder for received files, whether a PIN is set (not the PIN), theme, language (`system`, `en` or `ms`), history on/off and how long to keep it, receiving on/off, "Only accept from trusted devices", whether the first-time guide was seen, "Check for new versions" (off unless turned on). Used on Windows only: what closing the window does (ask, keep running, quit) and notifications on/off. | App folder. |
 | Update checks | `<app>/updates.json` | When Way2Go last asked GitHub for the newest version, the version number it got, and the version whose card you dismissed. Does not exist until the first check. | App folder. |
 | Trusted devices | `<app>/trusted.json` | For each device the user verified: its fingerprint (public), the name it last gave, a nickname if the user set one, its kind (phone, tablet, PC) and when it was verified. At most 100. | App folder. Verification codes are never stored. |
-| History | `<app>/history.json` | For each finished transfer: time, sent or received, the other device's name and kind, the name of the first file or folder ("Trip and 3 more"), number of files, total size and how it ended. At most 200 entries, kept forever, 30 days or 7 days as the user chooses. | App folder. Never file paths, IP addresses or fingerprints. Can be turned off and cleared. |
+| History | `<app>/history.json` | For each finished transfer: time, sent or received, the other device's name and kind, the name of the first file or folder and how many others there were ("Trip and 3 more"), number of files, total size and how it ended. At most 200 entries, kept forever, 30 days or 7 days as the user chooses. | App folder. Never file paths, IP addresses or fingerprints. Can be turned off and cleared. |
 | Shared files (Android) | The app's private cache, `cache/shared` | Copies of files another app shared to Way2Go, needed because Android gives only short-lived access to the originals. | Other apps cannot read it. Deleted when the transfer is over or turned down; anything left is deleted the next time Way2Go starts. |
 | Received files | The folder chosen in Settings (default `Downloads/Way2Go`) | The files. While a file is arriving it is named `*.way2go-part`; partial files are deleted if the transfer fails or is cancelled. | Ordinary files, readable like any download. |
 
 Held in memory only, never saved: the list of nearby devices and their IP addresses, verification
 codes, the queue of transfers with the paths of files being sent, and where each received file was saved.
+
+## Language
+
+Way2Go starts in the language of the phone or PC if that is English or Bahasa Melayu, and in English
+otherwise; Settings can fix one of the two. The choice is in `settings.json`. Android 13 and newer
+have a language setting for each app as well, so there Android also keeps the choice, and the two are
+kept the same: a choice made in Android's settings counts when you return to Way2Go. History entries
+hold names and numbers, not sentences, so they follow the language too.
 
 ## Notifications
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The languages Android 13 and newer offer for Way2Go in their own settings. AppLanguage.kt keeps
+     that choice and the one inside Way2Go the same. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="ms" />
+</locale-config>

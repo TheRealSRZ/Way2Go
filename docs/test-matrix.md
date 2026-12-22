@@ -263,6 +263,15 @@ These are covered by automated tests; on devices, check the cases a user can act
 | K2 NV | Deny the camera, then **Allow camera**; block it, then **Open settings** | Clear text each time. Pasting the link always works | | |
 | K3 NV | Rotate the phone, switch apps, and open the scanner while another app uses the camera | The preview recovers. The camera indicator goes off after leaving the page | | |
 
+## 19. English and Bahasa Melayu (v0.3)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| M1 NV | Choose Bahasa Melayu in Settings | Every screen changes at once and stays Malay after a restart | | |
+| M2 NV | PC: then open the menu next to the clock, and receive an offer with the window hidden | Menu and notification are in Malay | | |
+| M3 NV | Phone: change Way2Go's language in Android's settings and return | Way2Go follows. Changing it in Way2Go shows up in Android too | | |
+| M4 NV | Largest text size on the phone, in Malay | Nothing is cut off | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

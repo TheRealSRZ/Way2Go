@@ -1,15 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n.dart';
 import '../rust/api/types.dart';
 import '../screens/trusted_devices_screen.dart';
 import '../state/trusted.dart';
 import 'common.dart';
-
-/// The words of the identity-change warning, the same everywhere it appears.
-const identityChangedText =
-    "This device's identity changed. It may be a different device or someone "
-    'impersonating it.';
 
 /// A small "Trusted" label for devices the user has verified.
 class TrustedBadge extends StatelessWidget {
@@ -24,7 +20,7 @@ class TrustedBadge extends StatelessWidget {
         Icon(Icons.verified_user, size: 16, color: theme.colorScheme.primary),
         const SizedBox(width: 4),
         Text(
-          'Trusted',
+          context.l10n.trusted,
           key: const Key('trusted-badge'),
           style: theme.textTheme.labelMedium?.copyWith(
             color: theme.colorScheme.primary,
@@ -61,7 +57,7 @@ class IdentityChangedCard extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    identityChangedText,
+                    context.l10n.identityChangedText,
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: colors.onErrorContainer,
                     ),
@@ -71,7 +67,7 @@ class IdentityChangedCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              _advice(trusted),
+              context.l10n.identityChangedAdvice(trusted.displayName),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onErrorContainer,
               ),
@@ -84,7 +80,7 @@ class IdentityChangedCard extends StatelessWidget {
                   foregroundColor: colors.onErrorContainer,
                 ),
                 onPressed: () => openTrustedDevices(context),
-                child: const Text('Open trusted devices'),
+                child: Text(context.l10n.openTrustedDevices),
               ),
             ),
           ],
@@ -93,11 +89,6 @@ class IdentityChangedCard extends StatelessWidget {
     );
   }
 }
-
-String _advice(TrustedDevice trusted) =>
-    'It is not the ${trusted.displayName} you verified. Do not send or accept '
-    'files unless you are sure. If ${trusted.displayName} was reset or '
-    'reinstalled, remove it from trusted devices, then compare the codes again.';
 
 /// Asks before sending to a device that uses a trusted device's name with another identity.
 /// Way2Go does not send to it from here: the user removes the old entry first.
@@ -108,19 +99,24 @@ Future<void> showIdentityChangedDialog(
   context: context,
   builder: (context) => AlertDialog(
     icon: const Icon(Icons.gpp_bad_outlined),
-    title: const Text('Identity changed'),
-    content: Text('$identityChangedText\n\n${_advice(trusted)}'),
+    title: Text(context.l10n.identityChanged),
+    content: SingleChildScrollView(
+      child: Text(
+        '${context.l10n.identityChangedText}\n\n'
+        '${context.l10n.identityChangedAdvice(trusted.displayName)}',
+      ),
+    ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Close'),
+        child: Text(context.l10n.close),
       ),
       FilledButton(
         onPressed: () {
           Navigator.pop(context);
           openTrustedDevices(context);
         },
-        child: const Text('Open trusted devices'),
+        child: Text(context.l10n.openTrustedDevices),
       ),
     ],
   ),
@@ -175,6 +171,7 @@ class _VerificationPanelState extends ConsumerState<VerificationPanel> {
   bool _saving = false;
 
   Future<void> _trust() async {
+    final l10n = context.l10n;
     setState(() => _saving = true);
     String? problem;
     try {
@@ -186,11 +183,9 @@ class _VerificationPanelState extends ConsumerState<VerificationPanel> {
             kind: widget.kind,
           );
     } on TrustListFull {
-      problem =
-          'You trust ${TrustedDevicesNotifier.limit} devices already. Remove one '
-          'you no longer use, then try again.';
+      problem = l10n.trustListFull(TrustedDevicesNotifier.limit);
     } on Object {
-      problem = 'Way2Go could not save the trusted device. Try again.';
+      problem = l10n.trustNotSaved;
     }
     if (!mounted) return;
     setState(() => _saving = false);
@@ -208,6 +203,7 @@ class _VerificationPanelState extends ConsumerState<VerificationPanel> {
     final notifier = ref.read(trustedProvider.notifier);
     final impersonated = notifier.impersonated(widget.fingerprint, widget.name);
     final theme = Theme.of(context);
+    final l10n = context.l10n;
 
     if (trusted != null && !widget.comparing) {
       return Column(
@@ -219,8 +215,7 @@ class _VerificationPanelState extends ConsumerState<VerificationPanel> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'You verified ${trusted.displayName} before. Way2Go checked '
-                  'its identity.',
+                  l10n.verifiedBefore(trusted.displayName),
                   style: theme.textTheme.bodySmall,
                 ),
               ),
@@ -228,9 +223,7 @@ class _VerificationPanelState extends ConsumerState<VerificationPanel> {
           ),
           TextButton(
             onPressed: () => setState(() => _showCode = !_showCode),
-            child: Text(
-              _showCode ? 'Hide verification code' : 'Show verification code',
-            ),
+            child: Text(_showCode ? l10n.hideCode : l10n.showCode),
           ),
           if (_showCode)
             VerificationCodeCard(code: widget.code, otherName: widget.name),
@@ -249,8 +242,7 @@ class _VerificationPanelState extends ConsumerState<VerificationPanel> {
         if (impersonated == null && !widget.comparing) ...[
           const SizedBox(height: 8),
           Text(
-            'Trust ${widget.name} only if its screen shows exactly this code. '
-            'Next time, Way2Go checks its identity for you.',
+            l10n.trustOnlyIf(widget.name),
             style: theme.textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),
@@ -258,7 +250,7 @@ class _VerificationPanelState extends ConsumerState<VerificationPanel> {
           Center(
             child: FilledButton.tonalIcon(
               icon: const Icon(Icons.verified_user_outlined),
-              label: const Text('Codes match, trust this device'),
+              label: Text(l10n.codesMatchTrust),
               onPressed: _saving ? null : _trust,
             ),
           ),

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bahasa Melayu. The words to use are in docs/translation.md. -->
+<resources>
+    <string name="channel_transfers_name">Pemindahan sedang berjalan</string>
+    <string name="channel_transfers_description">Menunjukkan kemajuan semasa Way2Go menghantar atau menerima fail, supaya pemindahan terus berjalan apabila skrin dimatikan.</string>
+    <string name="channel_offers_name">Fail masuk</string>
+    <string name="channel_offers_description">Memberitahu anda apabila peranti berdekatan mahu menghantar fail kepada anda semasa Way2Go berada di latar belakang.</string>
+    <string name="channel_finished_name">Pemindahan selesai</string>
+    <string name="channel_finished_description">Memberitahu anda apabila pemindahan telah tamat semasa Way2Go berada di latar belakang.</string>
+    <string name="offer_public_title">Fail masuk</string>
+    <string name="offer_public_text">Buka kunci untuk melihat siapa yang menghantar dan menyemak kod.</string>
+    <string name="finished_public_title">Pemindahan Way2Go telah tamat</string>
+    <string name="transfer_public_title">Pemindahan Way2Go sedang berjalan</string>
+</resources>

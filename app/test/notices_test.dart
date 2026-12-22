@@ -41,12 +41,12 @@ OutgoingTransfer outgoing(SendStatus status, {int run = 1, SendFailure? why}) =>
     );
 
 (String, String)? received(IncomingTransfer t, {bool accepted = true}) =>
-    switch (describeReceived(t, accepted: accepted)) {
+    switch (describeReceived(en, t, accepted: accepted)) {
       null => null,
       final n => (n.title, n.text),
     };
 
-(String, String)? sent(OutgoingTransfer t) => switch (describeSent(t)) {
+(String, String)? sent(OutgoingTransfer t) => switch (describeSent(en, t)) {
   null => null,
   final n => (n.title, n.text),
 };
@@ -130,15 +130,20 @@ void main() {
     final long = '\u202E${'W' * 200}';
     final notices = [
       describeReceived(
+        en,
         incoming(IncomingStatus.finished, sender: long, failed: {'1': 'x'}),
         accepted: true,
       )!,
       describeReceived(
+        en,
         incoming(IncomingStatus.cancelled, sender: long, byPeer: true),
         accepted: true,
       )!,
     ];
-    final offer = describeOffer(incoming(IncomingStatus.asking, sender: long))!;
+    final offer = describeOffer(
+      en,
+      incoming(IncomingStatus.asking, sender: long),
+    )!;
     for (final (title, text) in [
       for (final n in notices) (n.title, n.text),
       (offer.title, offer.text),
@@ -156,7 +161,7 @@ void main() {
       NoticeFeed feed,
       IncomingTransfer? incoming, [
       List<OutgoingTransfer> queue = const [],
-    ]) => [for (final n in feed.next(incoming, queue)) n.kind];
+    ]) => [for (final n in feed.next(en, incoming, queue)) n.kind];
 
     test('announces an offer and its end once', () {
       final feed = NoticeFeed();

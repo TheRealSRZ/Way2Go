@@ -9,12 +9,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'src/android/app_language.dart';
 import 'src/android/background_transfers.dart';
 import 'src/backend.dart';
 import 'src/brand.dart';
 import 'src/desktop/desktop_window.dart';
 import 'src/identity_store.dart';
 import 'src/json_store.dart';
+import 'src/l10n.dart';
 import 'src/network_help.dart';
 import 'src/screens/identity_problem_screen.dart';
 import 'src/secure_store.dart';
@@ -29,6 +31,7 @@ import 'src/screens/home_screen.dart';
 import 'src/screens/receive_screen.dart';
 import 'src/state/history.dart';
 import 'src/state/incoming.dart';
+import 'src/state/language.dart';
 import 'src/state/providers.dart';
 import 'src/state/settings.dart';
 import 'src/state/trusted.dart';
@@ -63,14 +66,18 @@ bool _rustReady = false;
 /// With `resetIdentity`, which only the user's explicit choice on [IdentityProblemApp] sets,
 /// this device's identity is replaced first.
 Future<void> _start({bool resetIdentity = false}) async {
+  var language = AppLanguage.system;
   try {
+    final support = await getApplicationSupportDirectory();
+    File file(String name) =>
+        File('${support.path}${Platform.pathSeparator}$name');
+    final settingsStore = FileJsonStore(file('settings.json'));
+    // First, so that whatever goes wrong next is explained in the user's language.
+    language = await _loadLanguage(settingsStore);
     if (!_rustReady) {
       await RustLib.init();
       _rustReady = true;
     }
-    final support = await getApplicationSupportDirectory();
-    File file(String name) =>
-        File('${support.path}${Platform.pathSeparator}$name');
     final secrets = PlatformSecretStore();
     final identities = IdentityStore(
       secrets: secrets,
@@ -85,13 +92,13 @@ Future<void> _start({bool resetIdentity = false}) async {
       runApp(
         IdentityProblemApp(
           problem: e.problem,
+          language: language,
           onRetry: _start,
           onReset: () => _start(resetIdentity: true),
         ),
       );
       return;
     }
-    final settingsStore = FileJsonStore(file('settings.json'));
     final historyStore = FileJsonStore(file('history.json'));
     final trustedStore = FileJsonStore(file('trusted.json'));
     final pins = ReceivePinStore(secrets);
@@ -99,6 +106,7 @@ Future<void> _start({bool resetIdentity = false}) async {
       settingsStore,
       pins,
       newInstall: identity.isNew && !resetIdentity,
+      language: language,
     );
     final history = await loadHistory(historyStore);
     final trusted = await loadTrusted(trustedStore);
@@ -154,9 +162,15 @@ Future<void> _start({bool resetIdentity = false}) async {
       ),
     );
   } on Object catch (e) {
-    runApp(StartupErrorApp(error: '$e'));
+    runApp(StartupErrorApp(error: '$e', language: language));
   }
 }
+
+/// The language setting. Where Android has one for each app, that one counts.
+Future<AppLanguage> _loadLanguage(JsonStore settings) async =>
+    AppLanguage.byCode(await const AndroidPlatform().language()) ??
+    savedLanguage(await settings.read()) ??
+    AppLanguage.system;
 
 /// Saved settings, with defaults for anything not set yet. Falls back to the default save
 /// folder if the saved one can no longer be written to (for example a removed USB drive).
@@ -164,14 +178,19 @@ Future<(AppSettings, StartupNotice?)> _loadSettings(
   JsonStore store,
   ReceivePinStore pins, {
   required bool newInstall,
+  required AppLanguage language,
 }) async {
   final defaultDir = await defaultSaveDir();
+  final l10n = lookupAppLocalizations(
+    resolveLocale(language, PlatformDispatcher.instance.locales),
+  );
   final defaults = AppSettings(
-    deviceName: await defaultDeviceName(),
+    deviceName: await defaultDeviceName(fallback: l10n.defaultDeviceName),
     saveDir: defaultDir,
     guideSeen: !newInstall,
   );
-  final (saved, notice) = await loadSettings(store, pins, defaults);
+  final (read, notice) = await loadSettings(store, pins, defaults);
+  final saved = read.copyWith(language: language);
   if (saved.saveDir != defaultDir &&
       !await isWritableDir(Directory(saved.saveDir))) {
     return (saved.copyWith(saveDir: defaultDir), notice);
@@ -197,15 +216,21 @@ class Way2GoApp extends ConsumerWidget {
     theme: way2goTheme(Brightness.light),
     darkTheme: way2goTheme(Brightness.dark),
     themeMode: ref.watch(settingsProvider.select((s) => s.themeMode)),
+    locale: ref.watch(localeProvider),
+    localeListResolutionCallback: keepLocale,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
     builder: (context, child) =>
         DropOverlay(child: child ?? const SizedBox.shrink()),
     home: const _Lifecycle(
       child: IncomingWatcher(
         child: HandoffWatcher(
-          child: BackgroundTransfers(
-            child: DesktopWindow(
-              child: UpdateWatcher(
-                child: GuideOnFirstStart(child: HomeScreen()),
+          child: AndroidLanguage(
+            child: BackgroundTransfers(
+              child: DesktopWindow(
+                child: UpdateWatcher(
+                  child: GuideOnFirstStart(child: HomeScreen()),
+                ),
               ),
             ),
           ),
@@ -277,26 +302,28 @@ class IncomingWatcher extends ConsumerWidget {
 
 /// Shown when the app cannot start, for example when the network port cannot be opened.
 class StartupErrorApp extends StatelessWidget {
-  const StartupErrorApp({required this.error, super.key});
+  const StartupErrorApp({
+    required this.error,
+    this.language = AppLanguage.system,
+    super.key,
+  });
 
   final String error;
 
+  /// The saved language setting, if it could be read.
+  final AppLanguage language;
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Way2Go',
-    theme: way2goTheme(Brightness.light),
-    darkTheme: way2goTheme(Brightness.dark),
+  Widget build(BuildContext context) => EarlyApp(
+    language: language,
     home: Scaffold(
       appBar: AppBar(title: const Text('Way2Go')),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Way2Go could not start. Close other copies of Way2Go and open it '
-              'again. If this keeps happening, report the details below.',
-            ),
+            Builder(builder: (context) => Text(context.l10n.startupError)),
             const SizedBox(height: 16),
             SelectableText(error),
           ],

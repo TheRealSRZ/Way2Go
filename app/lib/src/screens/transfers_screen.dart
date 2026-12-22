@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../rust/api/types.dart';
 import '../state/history.dart';
 import '../state/outgoing.dart';
@@ -21,14 +22,17 @@ class TransfersScreen extends ConsumerWidget {
       (t) => t.isOver && t.status != SendStatus.failed,
     );
     final retriable = queue.where((t) => t.canRetry).length;
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sending'),
+        title: Text(l10n.sendingTitle),
         actions: [
           if (canClear)
-            TextButton(
+            // An icon, because the words would leave no room for the title on a phone.
+            IconButton(
+              tooltip: l10n.clearFinished,
+              icon: const Icon(Icons.playlist_remove),
               onPressed: notifier.clearFinished,
-              child: const Text('Clear finished'),
             ),
           const SizedBox(width: 8),
         ],
@@ -58,7 +62,7 @@ class TransfersScreen extends ConsumerWidget {
                   children: [
                     FilledButton.icon(
                       icon: const Icon(Icons.refresh),
-                      label: Text('Try $retriable again'),
+                      label: Text(l10n.tryCountAgain(retriable)),
                       onPressed: notifier.retryAll,
                     ),
                   ],
@@ -75,6 +79,7 @@ class _NothingHere extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -83,18 +88,21 @@ class _NothingHere extends StatelessWidget {
           children: [
             const Icon(Icons.upload_file, size: 48),
             const SizedBox(height: 16),
-            Text('Nothing to send', style: theme.textTheme.titleMedium),
+            Text(
+              l10n.nothingToSendTitle,
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 4),
             Text(
-              'Pick a device on the home screen. If a transfer is already '
-              'running, the next one waits here for its turn.',
+              l10n.nothingToSendBody,
               style: theme.textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Choose a device'),
+              child: Text(l10n.chooseDevice),
             ),
           ],
         ),
@@ -109,22 +117,35 @@ class _TransferTile extends ConsumerWidget {
 
   final OutgoingTransfer transfer;
 
+  /// Below this width a button beside the text would squeeze the text, so it goes under it.
+  static const _narrow = 480.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = transfer;
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final trusted = ref.watch(trustedProvider)[t.device.fingerprint];
     final name = trusted?.displayName ?? t.device.name;
     final failed = t.status == SendStatus.failed;
     final running = t.status == SendStatus.sending;
     final status = running && !t.isReconnecting
         ? [
-            '${formatBytes(t.sentBytes)} of ${formatBytes(t.totalSize)}',
-            if (t.meter.bytesPerSecond case final speed?) formatSpeed(speed),
+            l10n.sizeProgress(
+              formatBytes(l10n, t.sentBytes),
+              formatBytes(l10n, t.totalSize),
+            ),
+            if (t.meter.bytesPerSecond case final speed?)
+              formatSpeed(l10n, speed),
           ].join(' · ')
         : failed
-        ? failureText(t)
-        : sendStatusText(t);
+        ? failureText(l10n, t)
+        : sendStatusText(l10n, t);
+    final button = _button(context, ref);
+    final below =
+        button != null &&
+        MediaQuery.sizeOf(context).width <
+            MediaQuery.textScalerOf(context).scale(_narrow);
     return Card.outlined(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -140,20 +161,33 @@ class _TransferTile extends ConsumerWidget {
                 color: failed ? theme.colorScheme.error : null,
               ),
               title: Text(
-                t.files.isEmpty
-                    ? describePaths(t.paths)
-                    : describeItems(t.files),
+                (t.files.isEmpty
+                        ? ItemSummary.ofPaths(t.paths)
+                        : ItemSummary.ofFiles(t.files))
+                    .text(l10n),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: Text(
-                'To $name\n$status',
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.toDevice(name),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  // Long enough for the reason a transfer failed; the details have the rest.
+                  Text(status, maxLines: 4, overflow: TextOverflow.ellipsis),
+                ],
               ),
               isThreeLine: true,
-              trailing: _action(context, ref),
+              trailing: below ? null : button ?? _close(context, ref),
             ),
+            if (below)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Align(alignment: Alignment.centerRight, child: button),
+              ),
             if (running)
               LinearProgressIndicator(
                 value: t.isReconnecting ? null : t.fraction,
@@ -176,7 +210,8 @@ class _TransferTile extends ConsumerWidget {
     SendStatus.failed => Icons.error_outline,
   };
 
-  Widget _action(BuildContext context, WidgetRef ref) {
+  /// The next step for this transfer, or null if there is none.
+  Widget? _button(BuildContext context, WidgetRef ref) {
     final t = transfer;
     final notifier = ref.read(sendQueueProvider.notifier);
     if (t.status == SendStatus.confirming) {
@@ -184,26 +219,32 @@ class _TransferTile extends ConsumerWidget {
         onPressed: () => Navigator.of(
           context,
         ).push(MaterialPageRoute<void>(builder: (_) => SendScreen(id: t.id))),
-        child: const Text('Compare'),
+        child: Text(context.l10n.compare),
       );
     }
     if (t.failure == SendFailure.pinRequired) {
       return FilledButton(
         onPressed: () => askPinAndRetry(context, ref, t),
-        child: const Text('Enter PIN'),
+        child: Text(context.l10n.enterPin),
       );
     }
     if (t.canRetry) {
       return FilledButton.tonal(
         onPressed: () => notifier.retry(t.id),
-        child: const Text('Try again'),
+        child: Text(context.l10n.tryAgain),
       );
     }
+    return null;
+  }
+
+  Widget _close(BuildContext context, WidgetRef ref) {
+    final t = transfer;
+    final notifier = ref.read(sendQueueProvider.notifier);
     return IconButton(
       tooltip: switch (t) {
-        OutgoingTransfer(isQueued: true) => 'Remove from queue',
-        OutgoingTransfer(isOver: true) => 'Remove from list',
-        _ => 'Cancel transfer',
+        OutgoingTransfer(isQueued: true) => context.l10n.removeFromQueue,
+        OutgoingTransfer(isOver: true) => context.l10n.removeFromList,
+        _ => context.l10n.cancelTransfer,
       },
       icon: const Icon(Icons.close),
       onPressed: () =>

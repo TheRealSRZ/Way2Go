@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:way2go/src/json_store.dart';
 import 'package:way2go/src/rust/api/types.dart';
 import 'package:way2go/src/state/trusted.dart';
-import 'package:way2go/src/widgets/trust.dart';
 
 import 'fake_backend.dart';
 import 'helpers.dart';
@@ -200,7 +199,7 @@ void main() {
 
       await tester.tap(find.text('pixel '));
       await settle(tester);
-      expect(find.textContaining(identityChangedText), findsOneWidget);
+      expect(find.textContaining(en.identityChangedText), findsOneWidget);
       // Nothing is sent, and the trusted entry is left alone.
       expect(backend.sendCalls, isEmpty);
       await tester.tap(find.text('Close'));
@@ -225,7 +224,7 @@ void main() {
       );
       await settle(tester);
       expect(find.byKey(const Key('identity-changed')), findsOneWidget);
-      expect(find.textContaining(identityChangedText), findsOneWidget);
+      expect(find.textContaining(en.identityChangedText), findsOneWidget);
     });
 
     testWidgets('an offer from an impostor warns and cannot be trusted', (

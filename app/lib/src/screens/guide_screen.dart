@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n.dart';
 import '../state/ready_files.dart';
 import '../state/settings.dart';
 import '../widgets/common.dart';
@@ -183,12 +184,12 @@ class _GuideScreenState extends ConsumerState<GuideScreen> {
         appBar: AppBar(
           automaticallyImplyLeading: false,
           // Shrinks rather than being cut off next to Skip in large text.
-          title: const FittedBox(
+          title: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text('How Way2Go works'),
+            child: Text(context.l10n.howWay2GoWorks),
           ),
           actions: [
-            TextButton(onPressed: _leave, child: const Text('Skip')),
+            TextButton(onPressed: _leave, child: Text(context.l10n.guideSkip)),
             const SizedBox(width: 8),
           ],
         ),
@@ -221,7 +222,7 @@ class _GuideScreenState extends ConsumerState<GuideScreen> {
                       if (_page > 0) ...[
                         TextButton(
                           onPressed: () => _go(_page - 1),
-                          child: const Text('Back'),
+                          child: Text(context.l10n.guideBack),
                         ),
                         const SizedBox(width: 8),
                       ],
@@ -233,10 +234,10 @@ class _GuideScreenState extends ConsumerState<GuideScreen> {
                           onPressed: _isLast ? _leave : () => _go(_page + 1),
                           child: Text(
                             !_isLast
-                                ? 'Next'
+                                ? context.l10n.guideNext
                                 : widget.firstRun
-                                ? 'Start using Way2Go'
-                                : 'Done',
+                                ? context.l10n.guideStart
+                                : context.l10n.done,
                             textAlign: TextAlign.center,
                           ),
                         ),
@@ -265,7 +266,7 @@ class _PageIndicator extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       liveRegion: true,
-      label: 'Page ${page + 1} of $count',
+      label: context.l10n.guidePage(page + 1, count),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

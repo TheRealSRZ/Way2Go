@@ -1,6 +1,10 @@
 /// Text formatting shared by the screens.
 library;
 
+import 'package:intl/intl.dart' show NumberFormat;
+
+import '../l10n/app_localizations.dart';
+
 /// Shows the first 32 hex digits in groups of four, for reading aloud.
 String groupFingerprint(String hex) {
   final head = hex.length > 32 ? hex.substring(0, 32) : hex;
@@ -30,7 +34,7 @@ String baseName(String path) => path
     .lastWhere((part) => part.isNotEmpty, orElse: () => path);
 
 /// Bytes as B, KB, MB, GB or TB (powers of 1024), with one decimal above KB.
-String formatBytes(int bytes) {
+String formatBytes(AppLocalizations l10n, int bytes) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   if (bytes < 1024) {
     return '$bytes B';
@@ -41,31 +45,31 @@ String formatBytes(int bytes) {
     value /= 1024;
     unit++;
   }
-  final digits = unit == 1 || value >= 100 ? 0 : 1;
-  return '${value.toStringAsFixed(digits)} ${units[unit]}';
+  // Decimal sign as the language writes it. No grouping: only terabytes could need it.
+  final number = NumberFormat.decimalPatternDigits(
+    locale: l10n.localeName,
+    decimalDigits: unit == 1 || value >= 100 ? 0 : 1,
+  )..turnOffGrouping();
+  return '${number.format(value)} ${units[unit]}';
 }
 
 /// Bytes per second as a speed.
-String formatSpeed(double bytesPerSecond) =>
-    '${formatBytes(bytesPerSecond.round())}/s';
+String formatSpeed(AppLocalizations l10n, double bytesPerSecond) =>
+    l10n.speed(formatBytes(l10n, bytesPerSecond.round()));
 
 /// A duration as "5 s", "3 min" or "1 h 20 min".
-String formatDuration(Duration d) {
+String formatDuration(AppLocalizations l10n, Duration d) {
   final seconds = d.inSeconds;
   if (seconds < 60) {
-    return '${seconds < 1 ? 1 : seconds} s';
+    return l10n.durationSeconds(seconds < 1 ? 1 : seconds);
   }
   final minutes = (seconds / 60).round();
   if (minutes < 60) {
-    return '$minutes min';
+    return l10n.durationMinutes(minutes);
   }
   final hours = minutes ~/ 60;
   final rest = minutes % 60;
-  return rest == 0 ? '$hours h' : '$hours h $rest min';
+  return rest == 0
+      ? l10n.durationHours(hours)
+      : l10n.durationHoursMinutes(hours, rest);
 }
-
-/// "1 file" or "3 files".
-String fileCount(int n) => n == 1 ? '1 file' : '$n files';
-
-/// "1 item" or "3 items", where they may be files or folders.
-String itemCount(int n) => n == 1 ? '1 item' : '$n items';

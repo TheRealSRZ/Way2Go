@@ -74,6 +74,8 @@ firewall rule).
   machine, mobile data and VPN adapters are skipped.
 - **Settings:** device name, where received files go, receiving on or off, an optional receive PIN
   (kept in secure storage), light or dark theme, and transfer history on or off.
+- **English and Bahasa Melayu:** follows your device or your choice in Settings. See
+  [docs/translation.md](docs/translation.md) to improve or add a language.
 - **History:** a short summary of what was sent and received, kept only on the device for as long
   as you choose (forever, 30 or 7 days), which you can clear.
 

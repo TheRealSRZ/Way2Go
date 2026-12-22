@@ -74,6 +74,22 @@ class FakeHost extends Fake implements AndroidPlatform {
     return true;
   }
 
+  /// The language Android has for Way2Go, or null as before Android 13.
+  String? androidLanguage;
+  final languages = <({String choice, String shown})>[];
+
+  @override
+  Future<String?> language() async => androidLanguage;
+
+  @override
+  Future<void> setLanguage({
+    required String choice,
+    required String shown,
+  }) async {
+    languages.add((choice: choice, shown: shown));
+    if (androidLanguage != null) androidLanguage = choice;
+  }
+
   @override
   Future<void> scanMediaFile(String path) async => scanned.add(path);
 }
@@ -126,47 +142,51 @@ void main() {
   group('noticeName', () {
     test('drops control and invisible formatting characters', () {
       // U+202E (right-to-left override) could make "exe.jpg" read as "gpj.exe".
-      expect(noticeName('Evil\u202Egpj.exe'), 'Evilgpj.exe');
-      expect(noticeName('Line\nbreak\r\tname'), 'Line break name');
-      expect(noticeName('zero\u200Bwidth\u2066x\u2069'), 'zerowidthx');
-      expect(noticeName('a\u0000b\u007Fc'), 'abc');
+      expect(noticeName(en, 'Evil\u202Egpj.exe'), 'Evilgpj.exe');
+      expect(noticeName(en, 'Line\nbreak\r\tname'), 'Line break name');
+      expect(noticeName(en, 'zero\u200Bwidth\u2066x\u2069'), 'zerowidthx');
+      expect(noticeName(en, 'a\u0000b\u007Fc'), 'abc');
     });
 
     test('caps the length', () {
       final long = 'x' * 500;
-      final name = noticeName(long);
+      final name = noticeName(en, long);
       expect(name.runes.length, 40);
       expect(name.endsWith('\u2026'), isTrue);
-      expect(noticeName('😀' * 50).runes.length, 40);
+      expect(noticeName(en, '😀' * 50).runes.length, 40);
     });
 
     test('names an empty or invisible name', () {
-      expect(noticeName(''), 'A nearby device');
-      expect(noticeName('\u202E\u200B  '), 'A nearby device');
+      expect(noticeName(en, ''), 'A nearby device');
+      expect(noticeName(en, '\u202E\u200B  '), 'A nearby device');
     });
   });
 
   group('describeTransfers', () {
     test('is null with nothing running, and for an offer not answered yet', () {
-      expect(describeTransfers(null, null), isNull);
+      expect(describeTransfers(en, null, null), isNull);
       expect(
-        describeTransfers(incoming(status: IncomingStatus.asking), null),
+        describeTransfers(en, incoming(status: IncomingStatus.asking), null),
         isNull,
       );
       expect(
         describeTransfers(
+          en,
           incoming(status: IncomingStatus.finished),
           outgoing(SendStatus.done),
         ),
         isNull,
       );
-      expect(describeTransfers(null, outgoing(SendStatus.failed)), isNull);
-      expect(describeTransfers(null, outgoing(SendStatus.cancelled)), isNull);
+      expect(describeTransfers(en, null, outgoing(SendStatus.failed)), isNull);
+      expect(
+        describeTransfers(en, null, outgoing(SendStatus.cancelled)),
+        isNull,
+      );
     });
 
     test('shows receiving progress', () {
       expect(
-        describeTransfers(incoming(received: {'1': 1000, '2': 500}), null),
+        describeTransfers(en, incoming(received: {'1': 1000, '2': 500}), null),
         const TransferNotice(
           title: 'Receiving from Pixel',
           text: '2 files · 75%',
@@ -177,11 +197,11 @@ void main() {
 
     test('follows a send from connecting to sending', () {
       expect(
-        describeTransfers(null, outgoing(SendStatus.connecting)),
+        describeTransfers(en, null, outgoing(SendStatus.connecting)),
         const TransferNotice(title: 'Connecting to Pixel', text: '1 file'),
       );
       expect(
-        describeTransfers(null, outgoing(SendStatus.waiting)),
+        describeTransfers(en, null, outgoing(SendStatus.waiting)),
         const TransferNotice(
           title: 'Waiting for Pixel to accept',
           text: '1 file',
@@ -189,6 +209,7 @@ void main() {
       );
       expect(
         describeTransfers(
+          en,
           null,
           outgoing(SendStatus.sending, sent: {'1': 1000}),
         ),
@@ -203,6 +224,7 @@ void main() {
     test('keeps the service running while a connection comes back', () {
       expect(
         describeTransfers(
+          en,
           incoming(received: {'1': 500}, interrupted: {'1'}),
           null,
         ),
@@ -214,6 +236,7 @@ void main() {
       );
       expect(
         describeTransfers(
+          en,
           null,
           outgoing(SendStatus.sending, sent: {'1': 1000}, reconnecting: {'1'}),
         ),
@@ -228,6 +251,7 @@ void main() {
     test('combines a send and a receive', () {
       expect(
         describeTransfers(
+          en,
           incoming(received: {'1': 1000}),
           outgoing(SendStatus.sending, sent: {'1': 2000}),
         ),
@@ -241,6 +265,7 @@ void main() {
 
     test('cleans the sender name', () {
       final notice = describeTransfers(
+        en,
         incoming(sender: 'Pixel\u202E\nfake'),
         null,
       );
@@ -250,16 +275,16 @@ void main() {
 
   group('describeOffer', () {
     test('only for an offer waiting for an answer', () {
-      expect(describeOffer(null), isNull);
-      expect(describeOffer(incoming()), isNull);
-      final offer = describeOffer(incoming(status: IncomingStatus.asking))!;
+      expect(describeOffer(en, null), isNull);
+      expect(describeOffer(en, incoming()), isNull);
+      final offer = describeOffer(en, incoming(status: IncomingStatus.asking))!;
       expect(offer.session, 's1');
       expect(offer.title, 'Pixel wants to send you files');
     });
 
     test('never shows the verification code', () {
       // Accepting needs the code, which must only be compared inside the app.
-      final offer = describeOffer(incoming(status: IncomingStatus.asking))!;
+      final offer = describeOffer(en, incoming(status: IncomingStatus.asking))!;
       for (final text in [offer.title, offer.text]) {
         expect(text, isNot(contains('QWER')));
         expect(text, isNot(contains('5678')));
