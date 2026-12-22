@@ -63,6 +63,10 @@ PrivilegesRequiredOverridesAllowed=dialog commandline
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; Setup closes a running Way2Go through the Windows Restart Manager, also when it is only in the
+; notification area. There is no AppMutex here on purpose: with it, Setup would stop at the start
+; and tell the user to close Way2Go by hand, before it gets to offer this. The uninstaller has no
+; such help, so InitializeUninstall below looks for the mutex instead.
 CloseApplications=yes
 
 [Tasks]
@@ -150,6 +154,16 @@ begin
     if WizardIsTaskSelected('firewall') then
       AddFirewallRule();
   end;
+end;
+
+// Way2Go can be running with only an icon next to the clock, and Windows cannot delete the files of
+// a running program. The name is the one in runner\single_instance.cpp.
+function InitializeUninstall(): Boolean;
+begin
+  Result := True;
+  while Result and CheckForMutexes('Local\fyi.way2go.app.running') do
+    Result := SuppressibleMsgBox('Way2Go is still running. Right-click its icon in the notification area, next to the clock, and choose Quit Way2Go. Then choose Retry.',
+      mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

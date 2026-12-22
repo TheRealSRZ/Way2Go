@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:way2go/src/android/background_transfers.dart';
+import 'package:way2go/src/notices.dart';
 import 'package:way2go/src/platform.dart';
 import 'package:way2go/src/rust/api/types.dart';
 import 'package:way2go/src/state/incoming.dart';
@@ -16,6 +17,7 @@ class FakeHost extends Fake implements AndroidPlatform {
   final calls = <String>[];
   final notices = <TransferNotice>[];
   final offers = <({String title, String text})>[];
+  final finished = <({String title, String text})>[];
   final scanned = <String>[];
   bool startResult = true;
 
@@ -55,6 +57,16 @@ class FakeHost extends Fake implements AndroidPlatform {
 
   @override
   Future<void> cancelIncomingOffer() async => calls.add('cancelOffer');
+
+  @override
+  Future<bool> showFinishedTransfer({
+    required String title,
+    required String text,
+  }) async {
+    calls.add('finished');
+    finished.add((title: title, text: text));
+    return true;
+  }
 
   @override
   Future<bool> requestNotificationPermission() async {
@@ -385,7 +397,14 @@ void main() {
         '/storage/emulated/0/Download/Way2Go/a.jpg',
         '/storage/emulated/0/Download/Way2Go/b.jpg',
       ], reason: 'each file is indexed once');
-      expect(host.calls.last, 'stop');
+      expect(host.calls.skip(4), [
+        'finished',
+        'stop',
+      ], reason: 'announced once, while the service still keeps the app awake');
+      expect(host.finished.single, (
+        title: 'Received 2 files',
+        text: 'From Pixel',
+      ));
 
       await tester.pumpWidget(const SizedBox());
       expect(host.calls.where((c) => c == 'stop'), hasLength(1));
@@ -448,6 +467,16 @@ void main() {
       );
       await tester.pump();
       expect(host.calls.last, 'stop');
+      expect(host.finished.single.title, 'The files were not sent to Pixel');
+    });
+
+    testWidgets('a cancelled send is not announced', (tester) async {
+      final (_, host, container) = await pump(tester);
+      final queue = container.read(sendQueueProvider.notifier);
+      final id = queue.add(phone(), const ['/tmp/photo.jpg']);
+      queue.cancel(id);
+      await tester.pump();
+      expect(host.calls, ['permission', 'start', 'stop']);
     });
   });
 }

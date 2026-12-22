@@ -7,6 +7,10 @@
 #include <memory>
 #include <string>
 
+// The class of Way2Go's main window. Not the name Flutter's template gives every
+// app, so that a second copy finds this window and no other app's.
+inline constexpr wchar_t kMainWindowClass[] = L"Way2GoMainWindow";
+
 // A class abstraction for a high DPI-aware Win32 Window. Intended to be
 // inherited from by classes that wish to specialize with custom
 // rendering and input handling

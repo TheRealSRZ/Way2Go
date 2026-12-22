@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Scrollable;
 import 'package:way2go/main.dart';
+import 'package:way2go/src/desktop/desktop_shell.dart';
 import 'package:way2go/src/handoff.dart';
 import 'package:way2go/src/identity_store.dart';
 import 'package:way2go/src/json_store.dart';
@@ -61,6 +62,7 @@ Future<FakeBackend> pumpApp(
   StartupNotice? notice,
   DateTime Function()? clock,
   FileHandoff? handoff,
+  DesktopShell? shell,
 }) async {
   final backend = FakeBackend(fingerprint: myFingerprint)
     ..receiving = settings.receiving;
@@ -93,6 +95,7 @@ Future<FakeBackend> pumpApp(
         canScanProvider.overrideWithValue(false),
         pathPickerProvider.overrideWithValue((_) async => pick),
         fileHandoffProvider.overrideWithValue(handoff),
+        desktopShellProvider.overrideWithValue(shell),
         if (folderPicker != null)
           folderPickerProvider.overrideWithValue(folderPicker),
       ],

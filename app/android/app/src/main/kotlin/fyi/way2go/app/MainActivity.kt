@@ -68,6 +68,7 @@ class MainActivity : FlutterActivity() {
                         TransferNotifications.cancel(this, TransferNotifications.OFFER_ID)
                         result.success(null)
                     }
+                    "showFinishedTransfer" -> result.success(showFinishedTransfer(call))
                     "requestNotificationPermission" ->
                         result.success(requestNotificationPermission())
                     "scanMediaFile" -> result.success(scanMediaFile(call.argument<String>("path")))
@@ -98,6 +99,7 @@ class MainActivity : FlutterActivity() {
         resumed = true
         // The accept prompt is on screen now; the notification has done its job.
         TransferNotifications.cancel(this, TransferNotifications.OFFER_ID)
+        TransferNotifications.cancelFinished(this)
     }
 
     override fun onPause() {
@@ -158,6 +160,17 @@ class MainActivity : FlutterActivity() {
                 call.argument<String>("title").orEmpty(),
                 call.argument<String>("text").orEmpty(),
             ),
+        )
+        return true
+    }
+
+    /** Tells the user how a transfer ended, only while the app is not on screen. */
+    private fun showFinishedTransfer(call: MethodCall): Boolean {
+        if (resumed) return false
+        TransferNotifications.showFinished(
+            applicationContext,
+            call.argument<String>("title").orEmpty(),
+            call.argument<String>("text").orEmpty(),
         )
         return true
     }

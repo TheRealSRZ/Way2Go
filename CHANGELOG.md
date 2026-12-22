@@ -12,16 +12,24 @@ All notable changes are documented here. This file is updated from Conventional 
   The new **Sending** page shows every transfer with its progress. A failed one does not hold up the
   rest, and can be tried again on its own or together with the others.
 - Trying again uses the address the other device has now, if it changed.
+- Windows: Way2Go can keep running in the notification area, next to the clock, when you close its
+  window, so the PC can still receive files. It asks the first time; change it in Settings.
+- Windows: notifications for incoming files, codes to compare and finished transfers while another
+  window is in front. Settings has a switch for them.
+- Android: a notification tells you when a transfer has ended while Way2Go is in the background.
 
 ### Changed
 
 - Starting a second transfer no longer cancels the one that is running.
+- Windows: opening Way2Go while it is already running shows the running window.
 
 ### Security
 
 - Way2Go treats what other Android apps share as untrusted: it reads only content the other app
   hands over, never its own private files, cleans the names, and sends nothing until you pick a
   device.
+- The **Accept** button waits half a second each time Way2Go comes to the front, so a stray click
+  cannot accept an offer.
 
 ## 0.2.1
 

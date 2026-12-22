@@ -208,7 +208,9 @@ class ReceiveScreen extends ConsumerWidget {
 }
 
 /// Accept, which does nothing for the first moment: a tap meant for what was on screen just
-/// before must not accept an offer the user has not seen.
+/// before must not accept an offer the user has not seen. The moment starts again whenever the
+/// app comes back to the front, for example when a click on a notification or the tray icon
+/// opens the window with the button right under the pointer.
 class _AcceptButton extends StatefulWidget {
   const _AcceptButton({required this.onPressed, super.key});
 
@@ -221,18 +223,27 @@ class _AcceptButton extends StatefulWidget {
 class _AcceptButtonState extends State<_AcceptButton> {
   static const _delay = Duration(milliseconds: 500);
 
-  late final Timer _timer;
+  late final AppLifecycleListener _lifecycle;
+  Timer? _timer;
   bool _ready = false;
 
   @override
   void initState() {
     super.initState();
+    _wait();
+    _lifecycle = AppLifecycleListener(onShow: _wait, onResume: _wait);
+  }
+
+  void _wait() {
+    _timer?.cancel();
     _timer = Timer(_delay, () => setState(() => _ready = true));
+    if (_ready) setState(() => _ready = false);
   }
 
   @override
   void dispose() {
-    _timer.cancel();
+    _lifecycle.dispose();
+    _timer?.cancel();
     super.dispose();
   }
 

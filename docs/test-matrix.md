@@ -221,6 +221,21 @@ These are covered by automated tests; on devices, check the cases a user can act
 | U4 NV | Remove one from the queue, then cancel the running one | The removed one never starts; the next one starts after the cancel | | |
 | U5 NV | Phone: queue three files, lock the screen after the first starts | All three arrive (receiver trusted and accepting). The notification says how many wait | | |
 
+## 15. Notification area and notifications (v0.3)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| B1 NV | PC: close the window for the first time | Asks "Keep Way2Go running?". The answer is remembered and shown in Settings | | |
+| B2 NV | PC: keep it running, then send from the phone | A notification without file names. Clicking it opens the accept prompt; **Accept** works after half a second | | |
+| B3 NV | PC: click the icon next to the clock, then right-click it | The window opens. The menu shows Open and Quit | | |
+| B4 NV | PC: hide a maximised window, then open it | It comes back in front, still maximised | | |
+| B5 NV | PC: quit from the menu during a transfer | Asks once. **Quit and stop** ends it and the phone shows it was cancelled | | |
+| B6 NV | PC: start Way2Go again while it is hidden | The running window comes to the front. No error about the port | | |
+| B7 NV | PC: restart File Explorer in Task Manager | The icon comes back | | |
+| B8 NV | PC: sign out, or run the installer, while it is hidden | Sign-out is not held up. Setup offers to close Way2Go, and it ends | | |
+| B9 NV | PC: uninstall while it is hidden | Asks you to quit Way2Go first; **Retry** then works | | |
+| B10 NV | Phone: a transfer ends with the screen off | "Finished transfers" notification. The lock screen does not show the device name. Gone after opening Way2Go | | |
+
 ## Sign-off
 
 | Item | Result | Notes |
