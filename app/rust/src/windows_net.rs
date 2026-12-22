@@ -6,6 +6,7 @@ use std::path::Path;
 
 use way2go_core::firewall::{FirewallProfile, FirewallProfiles, FirewallRule, expand_variables};
 use way2go_core::net::{ConnectedNetwork, NetworkCategory};
+use windows::Win32::Foundation::E_FAIL;
 use windows::Win32::NetworkManagement::WindowsFirewall::{
     INetFwPolicy2, INetFwRule3, NET_FW_ACTION_ALLOW, NET_FW_PROFILE_TYPE2, NET_FW_PROFILE2_DOMAIN,
     NET_FW_PROFILE2_PRIVATE, NET_FW_PROFILE2_PUBLIC, NET_FW_RULE_DIR_IN, NetFwPolicy2,
@@ -17,13 +18,13 @@ use windows::Win32::Networking::NetworkListManager::{
 };
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER, COINIT, COINIT_APARTMENTTHREADED,
-    COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
+    COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize, IDispatch,
 };
 use windows::Win32::System::Ole::IEnumVARIANT;
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{BSTR, GUID, IUnknown, Interface, PCWSTR, w};
+use windows::core::{BSTR, GUID, Interface, PCWSTR, w};
 
 /// Most connected networks read. A PC has a few; the cap bounds the work regardless.
 const MAX_NETWORKS: usize = 32;
@@ -180,6 +181,7 @@ fn read_firewall(exe: &Path) -> windows::core::Result<FirewallPolicy> {
         };
         let all: IEnumVARIANT = policy.Rules()?._NewEnum()?.cast()?;
         let mut rules = Vec::new();
+        let mut any_read = false;
         for _ in 0..MAX_RULES {
             let mut slot = [VARIANT::default()];
             let mut fetched = 0u32;
@@ -187,11 +189,18 @@ fn read_firewall(exe: &Path) -> windows::core::Result<FirewallPolicy> {
             if fetched != 1 {
                 break;
             }
-            // A rule that cannot be read is skipped; the others still count.
-            let rule = IUnknown::try_from(&slot[0]).and_then(|r| r.cast::<INetFwRule3>());
-            if let Ok(Some(rule)) = rule.and_then(|r| read_rule(&r, exe)) {
-                rules.push(rule);
+            // Rules arrive as `VT_DISPATCH`. One that cannot be read is skipped; the others
+            // still count.
+            let rule = IDispatch::try_from(&slot[0]).and_then(|r| r.cast::<INetFwRule3>());
+            if let Ok(rule) = rule.and_then(|r| read_rule(&r, exe)) {
+                any_read = true;
+                rules.extend(rule);
             }
+        }
+        // Windows always has rules. Reading none means the check failed, and must not look like
+        // "nothing allows Way2Go".
+        if !any_read {
+            return Err(E_FAIL.into());
         }
         Ok(FirewallPolicy { profiles, rules })
     }
