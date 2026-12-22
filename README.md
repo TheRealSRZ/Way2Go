@@ -7,10 +7,10 @@ protected with **post-quantum encryption**.
 Website: [way2go.fyi](https://way2go.fyi)
 
 > **Status:** Way2Go is an early release, so please
-> [report problems](https://github.com/TheRealSRZ/Way2Go/issues). Version 0.2 is about security and
-> reliability; see the [changelog](CHANGELOG.md) and the [roadmap](#roadmap).
+> [report problems](https://github.com/TheRealSRZ/Way2Go/issues). Version 0.3 is about quicker
+> sending and easier use; see the [changelog](CHANGELOG.md) and the [roadmap](#roadmap).
 
-> **Upgrading from 0.1:** Way2Go 0.2 does not connect to 0.1, in either direction, because 0.1's
+> **Upgrading from 0.1:** Way2Go 0.2 and later do not connect to 0.1, in either direction, because 0.1's
 > verification code was too weak ([threat model](docs/threat-model.md), finding W2G-01). A 0.1
 > device still shows up in the list, but transfers with it stop with a message to update. Update
 > both devices.
@@ -55,9 +55,9 @@ firewall rule).
   connection or a phone hotspot with mobile data turned off is enough. See
   [Offline and hotspots](#offline-and-hotspots) for the details.
 - **Fast:** files go straight from device to device at local network speed, several at once, with
-  no size limit. Pick more while something is sending and it waits in the queue. Interrupted transfers between 0.2 devices resume where they stopped, and Android
-  keeps transfers running in the background. On Windows, Way2Go can stay in the notification
-  area when you close its window, and tells you when files arrive.
+  no size limit. Pick more while something is sending and it waits in the queue. Interrupted transfers
+  resume where they stopped, and Android keeps transfers running in the background. On Windows,
+  Way2Go can stay in the notification area when you close its window, and tells you when files arrive.
 - **Private:** your files never leave your network, and nothing is saved until the receiver taps Accept.
   Each file is checked with SHA-256 before it is saved, existing files are never overwritten, and
   disguised or unsafe file names and links are refused. What the app stores is listed in
@@ -183,9 +183,10 @@ cd app && flutter_rust_bridge_codegen generate
 | 1. Transfer core | Discovery and encrypted transfers, tested PC to PC (done) |
 | 2. Apps | Device list, send and receive screens, QR pairing (done) |
 | 3. Release v0.1 | New look, settings, history, installer, portable .zip and APKs on GitHub Releases (done) |
-| 4. Go live | Website live on way2go.fyi (done); signed Windows builds, winget and F-Droid (next) |
+| 4. Go live | Website live on way2go.fyi (done); WinGet, F-Droid and signed Windows builds (next) |
 | 5. v0.2 | Security and reliability: per-session codes, trusted devices, resumable transfers, background transfers on Android (done) |
-| 6. Next | Android share menu, Windows drag and drop |
+| 6. v0.3 | Quicker sending and easier use: share and drag and drop, transfer queue, Windows notification area, first-time guide, English and Bahasa Melayu, update notices (done) |
+| 7. Next | Sharing text, sending to several devices at once |
 
 ## Contributing
 
