@@ -194,8 +194,7 @@ NetworkHint? _firewallHint(WindowsFirewall? firewall) => switch (firewall) {
 
 /// Whether `transfer` failed before the secure channel came up because the device could not
 /// be reached: the signature of client isolation (or of a firewall on the receiver).
-bool sendCouldNotConnect(OutgoingTransfer? transfer) =>
-    transfer != null &&
+bool sendCouldNotConnect(OutgoingTransfer transfer) =>
     transfer.status == SendStatus.failed &&
     transfer.failure == SendFailure.unreachable &&
     transfer.verificationCode == null;
@@ -268,7 +267,9 @@ class _NetworkHintsState extends ConsumerState<NetworkHints> {
 
   @override
   Widget build(BuildContext context) {
-    final failedToConnect = sendCouldNotConnect(ref.watch(outgoingProvider));
+    final failedToConnect = ref.watch(
+      sendQueueProvider.select((queue) => queue.any(sendCouldNotConnect)),
+    );
     if (!failedToConnect) _dismissed.remove(NetworkHint.couldNotConnect);
     final hints = chooseNetworkHints(
       status: _status,

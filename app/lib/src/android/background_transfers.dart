@@ -47,10 +47,12 @@ class _BackgroundTransfersState extends ConsumerState<BackgroundTransfers> {
     _controller = controller;
     void update() {
       final incoming = ref.read(incomingProvider);
-      final outgoing = ref.read(outgoingProvider);
+      final queue = ref.read(sendQueueProvider);
+      final outgoing = queue.where((t) => t.isActive).firstOrNull;
+      final waiting = queue.where((t) => t.isQueued).length;
       controller
         ..onOffer(describeOffer(incoming))
-        ..onTransfers(describeTransfers(incoming, outgoing));
+        ..onTransfers(describeTransfers(incoming, outgoing, waiting: waiting));
       final receiving = incoming?.running ?? incoming;
       if (receiving != null) {
         controller.onSaved(receiving.session, receiving.saved.values);
@@ -59,7 +61,7 @@ class _BackgroundTransfersState extends ConsumerState<BackgroundTransfers> {
 
     ref
       ..listenManual(incomingProvider, (_, _) => update())
-      ..listenManual(outgoingProvider, (_, _) => update());
+      ..listenManual(sendQueueProvider, (_, _) => update());
     update();
   }
 
@@ -121,10 +123,12 @@ class OfferNotice {
 /// while the app is in the background.
 TransferNotice? describeTransfers(
   IncomingTransfer? incoming,
-  OutgoingTransfer? outgoing,
-) {
+  OutgoingTransfer? outgoing, {
+  int waiting = 0,
+}) {
   final receiving = incoming?.running;
-  final sending = outgoing != null && !outgoing.isOver ? outgoing : null;
+  final sending = outgoing != null && outgoing.isActive ? outgoing : null;
+  final more = waiting == 0 ? '' : ' · $waiting more waiting';
 
   if (receiving != null && sending != null) {
     final total = receiving.totalSize + sending.totalSize;
@@ -160,7 +164,7 @@ TransferNotice? describeTransfers(
           title: sending.isReconnecting
               ? 'Reconnecting to $name'
               : 'Sending to $name',
-          text: '$files · $percent%',
+          text: '$files · $percent%$more',
           percent: percent,
         );
       case SendStatus.confirming:
@@ -171,8 +175,9 @@ TransferNotice? describeTransfers(
       case SendStatus.waiting:
         return TransferNotice(
           title: 'Waiting for $name to accept',
-          text: files,
+          text: '$files$more',
         );
+      case SendStatus.queued:
       case SendStatus.preparing:
       case SendStatus.connecting:
       case SendStatus.done:

@@ -26,7 +26,7 @@ Flutter app (Windows and Android) stores, where, and how it is protected.
 | Received files | The folder chosen in Settings (default `Downloads/Way2Go`) | The files. While a file is arriving it is named `*.way2go-part`; partial files are deleted if the transfer fails or is cancelled. | Ordinary files, readable like any download. |
 
 Held in memory only, never saved: the list of nearby devices and their IP addresses, verification
-codes, the paths of files being sent, and where each received file was saved.
+codes, the queue of transfers with the paths of files being sent, and where each received file was saved.
 
 ## How secure storage is protected
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../rust/api/types.dart';
+import 'nearby.dart';
 import 'progress.dart';
 import 'providers.dart';
 import 'ready_files.dart';
@@ -10,6 +11,9 @@ import 'trusted.dart';
 
 /// Where an outgoing transfer stands.
 enum SendStatus {
+  /// In line behind another transfer. Nothing was started yet.
+  queued,
+
   /// Reading the file list.
   preparing,
 
@@ -42,10 +46,11 @@ class OutgoingTransfer {
     required this.id,
     required this.device,
     required this.paths,
+    this.run = 0,
     this.pin,
     this.verified = false,
     this.shareId,
-    this.status = SendStatus.preparing,
+    this.status = SendStatus.queued,
     this.files = const [],
     this.totalSize = 0,
     this.verificationCode,
@@ -58,7 +63,11 @@ class OutgoingTransfer {
     RateMeter? meter,
   }) : meter = meter ?? RateMeter();
 
+  /// Stays the same when the transfer is tried again.
   final int id;
+
+  /// The id the core knows the latest attempt by; 0 before the first one.
+  final int run;
 
   /// Who the files go to.
   final NearbyDevice device;
@@ -107,12 +116,60 @@ class OutgoingTransfer {
 
   double get fraction => totalSize == 0 ? 0 : sentBytes / totalSize;
 
+  bool get isQueued => status == SendStatus.queued;
+
+  /// Whether this is the transfer being worked on. There is at most one.
+  bool get isActive => !isQueued && !isOver;
+
   bool get isOver =>
       status == SendStatus.done ||
       status == SendStatus.cancelled ||
       status == SendStatus.failed;
 
+  /// Whether trying again as it is could help. A PIN has to be entered first, and an outdated
+  /// device updated.
+  bool get canRetry =>
+      status == SendStatus.failed &&
+      switch (failure) {
+        SendFailure.pinRequired ||
+        SendFailure.outdated ||
+        SendFailure.cannotVerify => false,
+        _ => true,
+      };
+
+  /// The same transfer, back in line with nothing sent yet.
+  OutgoingTransfer again({String? pin}) => OutgoingTransfer(
+    id: id,
+    run: run,
+    device: device,
+    paths: paths,
+    pin: pin ?? this.pin,
+    verified: verified,
+    shareId: shareId,
+  );
+
+  /// The first step of attempt number `run`. The device may have a new address by now; it still
+  /// has to prove the same fingerprint, and keeps the name the user picked it by.
+  OutgoingTransfer started(int run, {String? ip, int? port}) =>
+      OutgoingTransfer(
+        id: id,
+        run: run,
+        device: NearbyDevice(
+          fingerprint: device.fingerprint,
+          name: device.name,
+          kind: device.kind,
+          ip: ip ?? device.ip,
+          port: port ?? device.port,
+        ),
+        paths: paths,
+        pin: pin,
+        verified: verified,
+        shareId: shareId,
+        status: SendStatus.preparing,
+      );
+
   OutgoingTransfer copyWith({
+    String? pin,
     bool? verified,
     SendStatus? status,
     List<TransferFile>? files,
@@ -126,9 +183,10 @@ class OutgoingTransfer {
     String? failureMessage,
   }) => OutgoingTransfer(
     id: id,
+    run: run,
     device: device,
     paths: paths,
-    pin: pin,
+    pin: pin ?? this.pin,
     verified: verified ?? this.verified,
     shareId: shareId,
     status: status ?? this.status,
@@ -145,154 +203,247 @@ class OutgoingTransfer {
   );
 }
 
-/// Runs the current outgoing transfer.
-class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
+/// The outgoing transfers, in the order they were added, and what runs them.
+///
+/// One transfer runs at a time. When it ends, however it ends, the next one in line starts, so
+/// one failure never holds up the rest. Finished ones stay in the list until they are dismissed.
+/// Nothing here is saved: closing Way2Go forgets the queue.
+class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
+  /// The most sent or cancelled transfers kept in the list; older ones drop off.
+  static const _maxFinished = 20;
+
   StreamSubscription<SendUpdate>? _sub;
   int _nextId = 1;
+  int _nextRun = 1;
 
   @override
-  OutgoingTransfer? build() {
+  List<OutgoingTransfer> build() {
     ref.onDispose(() => _sub?.cancel());
-    return null;
+    return const [];
   }
 
-  /// Sends `paths` to `device`, replacing any finished transfer.
-  ///
-  /// The core is always told which fingerprint must answer, so a different device at the
-  /// same address is refused. For a trusted device that is the fingerprint the user verified.
+  /// Puts `paths` for `device` in line, and starts at once if nothing else is running. Returns
+  /// the transfer's id.
   ///
   /// `verified` says that the user has just checked `device`'s fingerprint some other way, by
   /// scanning its QR code or link. Without that or a trusted entry, nothing about the files is
   /// sent until [confirmCode]: anyone on the network can announce a device.
-  void start(
+  int add(
     NearbyDevice device,
     List<String> paths, {
     String? pin,
     bool verified = false,
     int? shareId,
   }) {
-    final current = state;
-    if (current != null && !current.isOver) {
-      ref.read(backendProvider).cancelSend(current.id);
-    }
-    _sub?.cancel();
-    // A retry goes on with the same copies.
-    if (current != null && current.shareId != shareId) _discardShare(current);
     final id = _nextId++;
-    state = OutgoingTransfer(
-      id: id,
-      device: device,
-      paths: paths,
-      pin: pin,
-      verified: verified,
-      shareId: shareId,
-    );
-    final trusted = ref
-        .read(trustedProvider.notifier)
-        .lookup(device.fingerprint);
-    final target = SendTarget(
-      ip: device.ip,
-      port: device.port,
-      fingerprint: trusted?.fingerprint ?? device.fingerprint,
-      verified: verified || trusted != null,
-    );
-    _sub = ref
-        .read(backendProvider)
-        .send(id, target, paths, pin: pin)
-        .listen(
-          (update) => _onUpdate(id, update),
-          onError: (Object e) => _onUpdate(
-            id,
-            SendUpdate.failed(reason: SendFailure.other, message: '$e'),
-          ),
-        );
+    _update([
+      ...state,
+      OutgoingTransfer(
+        id: id,
+        device: device,
+        paths: paths,
+        pin: pin,
+        verified: verified,
+        shareId: shareId,
+      ),
+    ]);
+    return id;
   }
 
   /// Records that the user compared the codes and they match, which lets the files go out.
-  void confirmCode() {
-    final current = state;
+  ///
+  /// This proved the other device's fingerprint, so transfers already in line for that same
+  /// fingerprint need no comparing of their own.
+  void confirmCode(int id) {
+    final current = _find(id);
     if (current == null || current.status != SendStatus.confirming) return;
-    ref.read(backendProvider).confirmSend(current.id);
-    state = current.copyWith(verified: true, status: SendStatus.waiting);
+    ref.read(backendProvider).confirmSend(current.run);
+    final proven = current.peerFingerprint;
+    _update([
+      for (final t in state)
+        if (t.id == id)
+          t.copyWith(verified: true, status: SendStatus.waiting)
+        else if (t.isQueued && t.device.fingerprint == proven)
+          t.copyWith(verified: true)
+        else
+          t,
+    ]);
   }
 
-  /// Sends the same files again, for example with a PIN. A code the user has confirmed counts
-  /// for this too: it proved the fingerprint that must answer again.
-  void retry({String? pin}) {
-    final current = state;
-    if (current == null) return;
-    start(
-      current.device,
-      current.paths,
-      pin: pin ?? current.pin,
-      verified: current.verified,
-      shareId: current.shareId,
+  /// Puts a failed transfer back in line, for example with a PIN. A code the user has confirmed
+  /// counts for this too: it proved the fingerprint that must answer again.
+  ///
+  /// The PIN is also used for transfers in line for the same device.
+  void retry(int id, {String? pin}) {
+    final failed = _find(id);
+    if (failed == null || failed.status != SendStatus.failed) return;
+    _update([
+      for (final t in state)
+        if (t.id == id)
+          t.again(pin: pin)
+        else if (pin != null &&
+            t.isQueued &&
+            t.device.fingerprint == failed.device.fingerprint)
+          t.copyWith(pin: pin)
+        else
+          t,
+    ]);
+  }
+
+  /// Puts every transfer that may work this time back in line.
+  void retryAll() =>
+      _update([for (final t in state) t.canRetry ? t.again() : t]);
+
+  /// Stops the transfer, or takes it out of the line if it has not started.
+  void cancel(int id) {
+    final t = _find(id);
+    if (t == null || t.isOver) return;
+    if (t.isQueued) {
+      _remove((other) => other.id == id);
+    } else {
+      ref.read(backendProvider).cancelSend(t.run);
+    }
+  }
+
+  /// Forgets a transfer that is over.
+  void dismiss(int id) => _remove((t) => t.id == id && t.isOver);
+
+  /// Forgets every transfer that was sent or cancelled. Failed ones stay, to be tried again.
+  void clearFinished() =>
+      _remove((t) => t.isOver && t.status != SendStatus.failed);
+
+  OutgoingTransfer? _find(int id) => state.where((t) => t.id == id).firstOrNull;
+
+  void _remove(bool Function(OutgoingTransfer) test) {
+    // A transfer that was sent or cancelled gave up its copies already.
+    state
+        .where((t) => test(t) && (t.isQueued || t.status == SendStatus.failed))
+        .forEach(_discardShare);
+    _update([
+      for (final t in state)
+        if (!test(t)) t,
+    ]);
+  }
+
+  /// Takes over `next`, starting the first transfer in line if none is running.
+  void _update(List<OutgoingTransfer> next) {
+    OutgoingTransfer? starting;
+    if (!next.any((t) => t.isActive)) {
+      final at = next.indexWhere((t) => t.isQueued);
+      if (at >= 0) {
+        final waiting = next[at];
+        final heard = ref
+            .read(nearbyProvider)
+            .discovered[waiting.device.fingerprint];
+        starting = waiting.started(
+          _nextRun++,
+          ip: heard?.ip,
+          port: heard?.port,
+        );
+        next = [...next]..[at] = starting;
+      }
+    }
+    // One change of state, so that listeners never see a pause between two transfers: Android
+    // would not let a service that stopped then start again in the background.
+    state = next;
+    if (starting != null) _run(starting);
+  }
+
+  /// Hands `t` to the core.
+  ///
+  /// The core is always told which fingerprint must answer, so a different device at the
+  /// same address is refused. For a trusted device that is the fingerprint the user verified.
+  void _run(OutgoingTransfer t) {
+    _sub?.cancel();
+    final trusted = ref
+        .read(trustedProvider.notifier)
+        .lookup(t.device.fingerprint);
+    final target = SendTarget(
+      ip: t.device.ip,
+      port: t.device.port,
+      fingerprint: trusted?.fingerprint ?? t.device.fingerprint,
+      verified: t.verified || trusted != null,
     );
+    void fail(String message) => _onUpdate(
+      t.run,
+      SendUpdate.failed(reason: SendFailure.other, message: message),
+    );
+    _sub = ref
+        .read(backendProvider)
+        .send(t.run, target, t.paths, pin: t.pin)
+        .listen(
+          (update) => _onUpdate(t.run, update),
+          onError: (Object e) => fail('$e'),
+          // The last update ends the transfer; without one, do not hold up the line.
+          onDone: () => fail('The transfer stopped without a reason.'),
+        );
   }
 
-  void _discardShare(OutgoingTransfer t) {
-    final shareId = t.shareId;
-    if (shareId != null) {
-      ref.read(readyFilesProvider.notifier).discardShare(shareId);
+  void _onUpdate(int run, SendUpdate update) {
+    final current = state.where((t) => t.run == run && t.isActive).firstOrNull;
+    if (current == null) return;
+    final next = _applied(current, update);
+    // Only a failed transfer can be tried again, so only that one needs its files.
+    if (next.isOver && next.status != SendStatus.failed) _discardShare(next);
+    final list = [for (final t in state) t.id == next.id ? next : t];
+    if (next.isOver) {
+      final finished = [
+        for (final t in list)
+          if (t.isOver && t.status != SendStatus.failed) t,
+      ];
+      if (finished.length > _maxFinished) list.remove(finished.first);
     }
+    _update(list);
   }
 
-  void _onUpdate(int id, SendUpdate update) {
-    final current = state;
-    if (current == null || current.id != id) return;
-    state = switch (update) {
-      SendUpdate_Prepared(:final files, :final totalSize) => current.copyWith(
-        status: SendStatus.connecting,
-        files: files,
-        totalSize: totalSize.toInt(),
-      ),
-      SendUpdate_ConfirmCode(:final fingerprint, :final verificationCode) =>
-        current.copyWith(
-          status: SendStatus.confirming,
-          verificationCode: verificationCode,
-          peerFingerprint: fingerprint,
+  OutgoingTransfer _applied(OutgoingTransfer current, SendUpdate update) =>
+      switch (update) {
+        SendUpdate_Prepared(:final files, :final totalSize) => current.copyWith(
+          status: SendStatus.connecting,
+          files: files,
+          totalSize: totalSize.toInt(),
         ),
-      SendUpdate_Connected(:final fingerprint, :final verificationCode) =>
-        current.copyWith(
-          status: SendStatus.waiting,
-          verificationCode: verificationCode,
-          peerFingerprint: fingerprint,
+        SendUpdate_ConfirmCode(:final fingerprint, :final verificationCode) =>
+          current.copyWith(
+            status: SendStatus.confirming,
+            verificationCode: verificationCode,
+            peerFingerprint: fingerprint,
+          ),
+        SendUpdate_Connected(:final fingerprint, :final verificationCode) =>
+          current.copyWith(
+            status: SendStatus.waiting,
+            verificationCode: verificationCode,
+            peerFingerprint: fingerprint,
+          ),
+        SendUpdate_Accepted() => current.copyWith(status: SendStatus.sending),
+        SendUpdate_Progress(:final fileId, :final sent) => _progress(
+          current,
+          fileId,
+          sent.toInt(),
         ),
-      SendUpdate_Accepted() => current.copyWith(status: SendStatus.sending),
-      SendUpdate_Progress(:final fileId, :final sent) => _progress(
-        current,
-        fileId,
-        sent.toInt(),
-      ),
-      SendUpdate_Reconnecting(:final fileId) => current.copyWith(
-        reconnecting: {...current.reconnecting, fileId},
-      ),
-      SendUpdate_FileSent(:final fileId) => current.copyWith(
-        confirmed: {...current.confirmed, fileId},
-        reconnecting: current.reconnecting.difference({fileId}),
-      ),
-      SendUpdate_Done() => current.copyWith(
-        status: SendStatus.done,
-        sent: {for (final f in current.files) f.id: f.size.toInt()},
-        reconnecting: const {},
-      ),
-      SendUpdate_Cancelled() => current.copyWith(
-        status: SendStatus.cancelled,
-        reconnecting: const {},
-      ),
-      SendUpdate_Failed(:final reason, :final message) => current.copyWith(
-        status: SendStatus.failed,
-        failure: reason,
-        failureMessage: message,
-        reconnecting: const {},
-      ),
-    };
-    // Only a failed transfer can be tried again.
-    if (state?.status == SendStatus.done ||
-        state?.status == SendStatus.cancelled) {
-      _discardShare(current);
-    }
-  }
+        SendUpdate_Reconnecting(:final fileId) => current.copyWith(
+          reconnecting: {...current.reconnecting, fileId},
+        ),
+        SendUpdate_FileSent(:final fileId) => current.copyWith(
+          confirmed: {...current.confirmed, fileId},
+          reconnecting: current.reconnecting.difference({fileId}),
+        ),
+        SendUpdate_Done() => current.copyWith(
+          status: SendStatus.done,
+          sent: {for (final f in current.files) f.id: f.size.toInt()},
+          reconnecting: const {},
+        ),
+        SendUpdate_Cancelled() => current.copyWith(
+          status: SendStatus.cancelled,
+          reconnecting: const {},
+        ),
+        SendUpdate_Failed(:final reason, :final message) => current.copyWith(
+          status: SendStatus.failed,
+          failure: reason,
+          failureMessage: message,
+          reconnecting: const {},
+        ),
+      };
 
   OutgoingTransfer _progress(OutgoingTransfer t, String fileId, int bytes) {
     final sent = {...t.sent, fileId: bytes};
@@ -305,24 +456,15 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
     );
   }
 
-  /// Cancels the running transfer.
-  void cancel() {
-    final current = state;
-    if (current == null || current.isOver) return;
-    ref.read(backendProvider).cancelSend(current.id);
-  }
-
-  /// Forgets a finished transfer.
-  void dismiss() {
-    final current = state;
-    if (current != null && current.isOver) {
-      _sub?.cancel();
-      if (current.status == SendStatus.failed) _discardShare(current);
-      state = null;
+  void _discardShare(OutgoingTransfer t) {
+    final shareId = t.shareId;
+    if (shareId != null) {
+      ref.read(readyFilesProvider.notifier).discardShare(shareId);
     }
   }
 }
 
-final outgoingProvider = NotifierProvider<OutgoingNotifier, OutgoingTransfer?>(
-  OutgoingNotifier.new,
-);
+final sendQueueProvider =
+    NotifierProvider<SendQueueNotifier, List<OutgoingTransfer>>(
+      SendQueueNotifier.new,
+    );

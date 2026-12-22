@@ -83,7 +83,10 @@ void main() {
       final id = await startUnverified(tester, backend);
       expect(backend.sendCalls.single.target.verified, isFalse);
       expect(find.text('ABCD 1234 WXYZ'), findsOneWidget);
-      expect(find.textContaining('Compare the code below'), findsOneWidget);
+      expect(
+        find.textContaining('Compare the code with the one on Pixel'),
+        findsOneWidget,
+      );
       expect(backend.confirmedSends, isEmpty);
 
       await tester.tap(find.text('Codes match, send'));
@@ -173,6 +176,9 @@ void main() {
     await settle(tester);
     expect(backend.sendCalls.single.target.verified, isTrue);
 
+    backend.update(1, const SendUpdate.done());
+    await settle(tester);
+
     final laptop = NearbyDevice(
       fingerprint: laptopFingerprint,
       name: 'Laptop',
@@ -181,8 +187,8 @@ void main() {
       port: 52020,
     );
     containerOf(tester)
-        .read(outgoingProvider.notifier)
-        .start(laptop, const ['/tmp/a'], verified: true);
+        .read(sendQueueProvider.notifier)
+        .add(laptop, const ['/tmp/a'], verified: true);
     expect(backend.sendCalls.last.target.verified, isTrue);
     expect(backend.sendCalls.last.target.fingerprint, laptopFingerprint);
   });

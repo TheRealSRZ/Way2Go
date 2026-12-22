@@ -8,17 +8,24 @@ import '../state/trusted.dart';
 import '../widgets/common.dart';
 import '../widgets/trust.dart';
 
-/// Progress of the current outgoing transfer.
+/// Progress of one outgoing transfer.
 class SendScreen extends ConsumerWidget {
-  const SendScreen({super.key});
+  const SendScreen({required this.id, super.key});
+
+  /// Which one, see [OutgoingTransfer.id].
+  final int id;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(outgoingProvider);
+    final t = ref.watch(
+      sendQueueProvider.select(
+        (queue) => queue.where((t) => t.id == id).firstOrNull,
+      ),
+    );
     if (t == null) {
       return Scaffold(appBar: AppBar(), body: const SizedBox.shrink());
     }
-    final notifier = ref.read(outgoingProvider.notifier);
+    final notifier = ref.read(sendQueueProvider.notifier);
     final theme = Theme.of(context);
     final trusted = ref.watch(trustedProvider)[t.device.fingerprint];
     final name = trusted?.displayName ?? t.device.name;
@@ -26,7 +33,7 @@ class SendScreen extends ConsumerWidget {
     final proven = t.peerFingerprint;
 
     void close() {
-      notifier.dismiss();
+      notifier.dismiss(id);
       Navigator.of(context).pop();
     }
 
@@ -47,7 +54,7 @@ class SendScreen extends ConsumerWidget {
                       Text(name, style: theme.textTheme.titleMedium),
                       if (trusted != null) const TrustedBadge(),
                       Text(
-                        _statusText(t),
+                        sendStatusText(t),
                         key: const Key('send-status'),
                         style: theme.textTheme.bodyMedium,
                       ),
@@ -130,13 +137,19 @@ class SendScreen extends ConsumerWidget {
             children: [
               if (!t.isOver)
                 OutlinedButton(
-                  onPressed: notifier.cancel,
-                  child: const Text('Cancel transfer'),
+                  onPressed: () {
+                    notifier.cancel(id);
+                    // One that had not started is gone from the list now.
+                    if (t.isQueued) Navigator.of(context).pop();
+                  },
+                  child: Text(
+                    t.isQueued ? 'Remove from queue' : 'Cancel transfer',
+                  ),
                 ),
               if (t.status == SendStatus.confirming) ...[
                 const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: notifier.confirmCode,
+                  onPressed: () => notifier.confirmCode(id),
                   child: const Text('Codes match, send'),
                 ),
               ],
@@ -145,14 +158,12 @@ class SendScreen extends ConsumerWidget {
                 const SizedBox(width: 8),
                 if (t.failure == SendFailure.pinRequired)
                   FilledButton(
-                    onPressed: () => _askPin(context, ref, name),
+                    onPressed: () => askPinAndRetry(context, ref, t),
                     child: const Text('Enter PIN'),
                   )
-                // Trying again cannot help until the other device is updated.
-                else if (t.failure != SendFailure.outdated &&
-                    t.failure != SendFailure.cannotVerify)
+                else if (t.canRetry)
                   FilledButton(
-                    onPressed: notifier.retry,
+                    onPressed: () => notifier.retry(id),
                     child: const Text('Try again'),
                   ),
               ],
@@ -165,30 +176,35 @@ class SendScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  String _statusText(OutgoingTransfer t) => switch (t.status) {
-    SendStatus.preparing => 'Getting files ready…',
-    SendStatus.connecting => 'Connecting securely…',
-    SendStatus.confirming =>
-      'Compare the code below with the one on ${t.device.name}',
-    SendStatus.waiting => 'Waiting for ${t.device.name} to accept…',
-    SendStatus.sending when t.isReconnecting => 'Reconnecting…',
-    SendStatus.sending => 'Sending…',
-    SendStatus.done =>
-      'Sent ${fileCount(t.files.length)} (${formatBytes(t.totalSize)})',
-    SendStatus.cancelled => 'Transfer cancelled',
-    SendStatus.failed => 'Transfer failed',
-  };
+/// Where a transfer stands, in a few words.
+String sendStatusText(OutgoingTransfer t) => switch (t.status) {
+  SendStatus.queued => 'Waiting for its turn',
+  SendStatus.preparing => 'Getting files ready…',
+  SendStatus.connecting => 'Connecting securely…',
+  SendStatus.confirming => 'Compare the code with the one on ${t.device.name}',
+  SendStatus.waiting => 'Waiting for ${t.device.name} to accept…',
+  SendStatus.sending when t.isReconnecting => 'Reconnecting…',
+  SendStatus.sending => 'Sending…',
+  SendStatus.done =>
+    'Sent ${fileCount(t.files.length)} (${formatBytes(t.totalSize)})',
+  SendStatus.cancelled => 'Transfer cancelled',
+  SendStatus.failed => 'Transfer failed',
+};
 
-  Future<void> _askPin(BuildContext context, WidgetRef ref, String name) async {
-    final pin = await showDialog<String>(
-      context: context,
-      builder: (_) => _PinDialog(name: name),
-    );
-    if (pin != null && pin.isNotEmpty) {
-      ref.read(outgoingProvider.notifier).retry(pin: pin);
-    }
-  }
+/// Asks for the receiver's PIN, then tries `t` again with it.
+Future<void> askPinAndRetry(
+  BuildContext context,
+  WidgetRef ref,
+  OutgoingTransfer t,
+) async {
+  final queue = ref.read(sendQueueProvider.notifier);
+  final pin = await showDialog<String>(
+    context: context,
+    builder: (_) => _PinDialog(name: t.device.name),
+  );
+  if (pin != null && pin.isNotEmpty) queue.retry(t.id, pin: pin);
 }
 
 class _PinDialog extends StatefulWidget {
