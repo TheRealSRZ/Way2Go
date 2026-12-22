@@ -30,6 +30,7 @@ NodeEvent offerFrom({String? fingerprint, String name = 'Pixel'}) =>
       verificationCode: code,
       files: [file('1', 'a.jpg', 1024)],
       totalSize: BigInt.from(1024),
+      enoughSpace: true,
     );
 
 /// Taps the Pixel in the list and reports the channel as up with [code].

@@ -89,21 +89,50 @@ device" error instead of hanging. There is no fallback to the 0.1 exchange
 | Method and path | Purpose |
 | --- | --- |
 | `GET /api/v1/info` | Name, type, versions, fingerprint |
+| `POST /api/v1/verify` | Show the verification code on the receiver ([comparing codes first](#comparing-codes-first), after v0.2.0) |
 | `POST /api/v1/transfers` | Offer files; returns a session id and per-file tokens |
 | `PUT /api/v1/transfers/{id}/files/{fileId}?token=...` | Upload one file's bytes |
 | `POST /api/v1/transfers/{id}/files/{fileId}/complete` | Send the file's SHA-256 |
 | `HEAD /api/v1/transfers/{id}/files/{fileId}?token=...` | Bytes received so far ([resume](#resume), v0.2) |
 | `DELETE /api/v1/transfers/{id}` | Cancel from either side |
 
-Error responses carry `{ "error": "<short English text>" }`.
+Error responses carry `{ "error": "<short English text>" }`. The sender reads at most 16 KiB of one
+and removes control characters before showing it.
+
+A JSON request body must arrive completely within 15 seconds (`408` otherwise). Bodies are limited
+to 4 MiB for an offer and 4 KiB for everything else (`413`).
 
 ### Info and features
 
 `GET /api/v1/info` answers with the device's name and type, `v`, `suite`, `fingerprint`,
 `version` (app version) and, from v0.2, `features`: a list of optional protocol features the
-device supports. The only feature so far is `"resume"`. A missing list means none (v0.1).
+device supports: `"resume"` (v0.2) and `"verify"` (after v0.2.0). A missing list means none (v0.1).
 Unknown features and unknown JSON fields are ignored, which is what lets v0.1 and v0.2 devices
 talk to each other.
+
+### Comparing codes first
+
+A sender that does not know the receiver yet (no QR code or link scanned, not a trusted device)
+sends nothing about its files, and no PIN, until its own user has confirmed that both screens show
+the same verification code. The offer alone cannot do that: it carries the file names and the PIN,
+and only the receiver's user is asked about it.
+
+1. The sender connects and reads `GET /api/v1/info`. Without `"verify"` in `features` it stops and
+   says that the receiver must be updated (or its QR code scanned). There is no fallback: a device
+   in the middle could otherwise claim to be old to skip the comparison.
+2. It sends `POST /api/v1/verify` with `{ "sender": { "name": "Sarvez's PC", "type": "desktop" } }`.
+   The receiver shows the code of this connection and answers `204`.
+3. While its user compares, the sender repeats the request on the same connection every 2 seconds.
+   `204` means the receiver still shows the code; `403` means its user declined, or nobody answered
+   within 120 seconds.
+4. When the sender's user has confirmed, the offer follows on the same connection, so under the
+   same code, and the receiver's code screen turns into the usual question.
+
+The other answers are those of an offer: `409` if the receiver is busy and `429` after too many
+requests. If the connection closes, the receiver takes the code off its screen. A sender that has
+the receiver's fingerprint from a QR code, a link or its trusted devices skips all this, since
+channel binding has already proven who the receiver is. v0.2.0 senders skip it too, and still work
+with newer receivers.
 
 ### Offer
 
@@ -125,6 +154,7 @@ talk to each other.
   Names are used exactly as sent: nothing is percent-decoded or otherwise unescaped. Receivers
   reject the whole offer (`400`) if any name or folder:
   - is empty, `.` or `..`, longer than 255 bytes, or nests deeper than 32 folders;
+  - makes a path (folders and name together) longer than 4,096 bytes;
   - contains a control character or any of `/ \ : * ? " < > |` (so also NTFS alternate data
     streams such as `a:b` or `a::$DATA`);
   - contains a look-alike of a path separator (U+2044, U+2215, U+2216, U+29F5, U+29F8, U+29F9) or
@@ -148,8 +178,10 @@ talk to each other.
   than renamed, since no real folder contains them.
 - Before asking its user, the receiver checks the free space on the save folder's volume (and
   recreates the folder if it went missing). It needs the total size plus 64 KiB per file plus
-  32 MiB to spare, and otherwise answers `507` with
-  `{ "error": "the receiver does not have enough free space" }`.
+  32 MiB to spare. If that is missing it shows its user the offer with a note that it does not fit,
+  and once the user has answered or the time is up it sends `507` with
+  `{ "error": "the receiver does not have enough free space" }`. (v0.2.0 answered at once, which
+  told any device how much space is free.)
 - `pin` is present only if the receiver requires one.
 - `features` (v0.2, optional) lists what the sender supports; `"resume"` asks the receiver to keep
   interrupted uploads.
@@ -159,13 +191,15 @@ The receiver asks its user, who has 120 seconds to answer. Responses:
 - `200` with `{ "session": "<id>", "tokens": { "1": "<token>" }, "features": ["resume"] }` once
   the user taps Accept. `features` (v0.2, optional) lists the features the receiver will use for
   this session: those the sender offered that it also supports.
-- `403` if declined or unanswered, `401` for a missing or wrong PIN, `429` after 5 wrong PINs
+- `403` if declined or unanswered, or at once, before the offer is read, if the receiver only
+  accepts trusted devices and the sender is not one of them; `401` for a missing or wrong PIN, `429` after 5 wrong PINs
   from one address (for 60 seconds) or after 20 wrong PINs from all addresses within a minute
-  (for the rest of that minute), `409` if the receiver is busy with another offer or transfer,
+  (for the rest of that minute), `429` too after 5 questions to the receiver's user from one
+  address, or 20 from all addresses, that did not end in Accept (same times), `409` if the receiver is busy with another offer or transfer,
   `410` if the receiver cancelled while asking, `400` for an unsafe offer, `507` if it does not
   fit.
 
-A receiver handles one session at a time. If the sender disconnects before the user answers, the
+A receiver handles one session and shows one question at a time. If the sender disconnects before the user answers, the
 offer is withdrawn. An accepted session with no upload activity for 120 seconds is dropped, unless
 it is resumable (see [Resume](#resume)).
 
@@ -226,8 +260,9 @@ came from the proven sender, in order. The file waits in that state until:
 - the session has had no activity for **10 minutes** (the resume window): the session is
   cancelled and the part files are deleted. Ten minutes covers roaming, a hotspot restart or a
   briefly paused app, while bounding how long an abandoned session holds disk space;
-- another device makes an offer after the session has been idle for 120 seconds: as before, the
-  receiver is busy (`409`) for others only that long.
+- the receiver's user accepts an offer from another device after the session has been idle for 120
+  seconds: as before, the receiver is busy (`409`) for others only that long. An offer that is
+  not accepted leaves the interrupted session as it is.
 
 **Resume check.** The sender connects again (pinned to the receiver's fingerprint, with its own
 identity) and asks:

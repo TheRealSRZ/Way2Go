@@ -139,12 +139,16 @@ void openTrustedDevices(BuildContext context) {
 /// device". For a trusted device: the Trusted label, and the code on request. When the
 /// device uses a trusted device's name with another identity, no trust button: the user must
 /// remove the old entry first.
+///
+/// While the sender's user compares codes ([comparing]) both screens show the code, trusted or
+/// not, and nothing else to decide.
 class VerificationPanel extends ConsumerStatefulWidget {
   const VerificationPanel({
     required this.code,
     required this.fingerprint,
     required this.name,
     required this.kind,
+    this.comparing = false,
     super.key,
   });
 
@@ -158,6 +162,9 @@ class VerificationPanel extends ConsumerStatefulWidget {
   final String name;
 
   final DeviceKind kind;
+
+  /// Whether the transfer waits for the sender's user to compare this code.
+  final bool comparing;
 
   @override
   ConsumerState<VerificationPanel> createState() => _VerificationPanelState();
@@ -202,7 +209,7 @@ class _VerificationPanelState extends ConsumerState<VerificationPanel> {
     final impersonated = notifier.impersonated(widget.fingerprint, widget.name);
     final theme = Theme.of(context);
 
-    if (trusted != null) {
+    if (trusted != null && !widget.comparing) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -239,7 +246,7 @@ class _VerificationPanelState extends ConsumerState<VerificationPanel> {
           const SizedBox(height: 8),
         ],
         VerificationCodeCard(code: widget.code, otherName: widget.name),
-        if (impersonated == null) ...[
+        if (impersonated == null && !widget.comparing) ...[
           const SizedBox(height: 8),
           Text(
             'Trust ${widget.name} only if its screen shows exactly this code. '

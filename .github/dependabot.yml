@@ -16,6 +16,8 @@ updates:
     directory: /app
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
   - package-ecosystem: npm
     directory: /website
     schedule:

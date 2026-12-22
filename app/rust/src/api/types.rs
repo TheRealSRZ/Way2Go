@@ -52,6 +52,9 @@ pub struct NodeConfig {
     pub port: u16,
     /// If set, senders must know this PIN.
     pub pin: Option<String>,
+    /// If set, only the devices with these fingerprints may ask to send files; others are
+    /// refused without asking. See `Way2GoNode::set_allowed_senders`.
+    pub allowed_senders: Option<Vec<String>>,
     /// Whether to start receiving: accept connections and announce this device. When `false`
     /// the device can still find others and send; see `Way2GoNode::set_receiving`.
     pub receiving: bool,
@@ -143,6 +146,21 @@ pub enum NodeEvent {
         /// Its protocol version.
         version: u32,
     },
+    /// Someone wants to send files, and their user compares codes first. Show the code. The
+    /// offer follows with the same session id once they confirm, or `IncomingCancelled` if they
+    /// do not. `respond_to_offer` can decline already.
+    IncomingVerifying {
+        /// Session id.
+        session: String,
+        /// The sender's proven fingerprint.
+        fingerprint: String,
+        /// Name the sender gave.
+        sender_name: String,
+        /// Kind of device the sender says it is.
+        sender_kind: DeviceKind,
+        /// The code both screens show.
+        verification_code: String,
+    },
     /// Someone wants to send files. Answer with `respond_to_offer`.
     IncomingOffer {
         /// Session id.
@@ -159,6 +177,9 @@ pub enum NodeEvent {
         files: Vec<TransferFile>,
         /// Sum of the file sizes.
         total_size: u64,
+        /// Whether the save folder has room for the files. If not, the offer can only be
+        /// declined, which tells the sender why.
+        enough_space: bool,
     },
     /// Bytes arrived for a file.
     IncomingProgress {
@@ -227,6 +248,10 @@ pub struct SendTarget {
     pub port: u16,
     /// The fingerprint the receiver must prove, when known (discovered or scanned device).
     pub fingerprint: Option<String>,
+    /// Whether the user has checked that fingerprint: a trusted device, a scanned QR code or
+    /// link, or a code they already confirmed for this transfer. Otherwise nothing is sent
+    /// until `Way2GoNode::confirm_send`. Never `true` for a device that was only discovered.
+    pub verified: bool,
 }
 
 /// Why a send failed, so the app can say what to do next.
@@ -238,7 +263,7 @@ pub enum SendFailure {
     Busy,
     /// The receiver needs a PIN, or the PIN was wrong.
     PinRequired,
-    /// Too many wrong PINs.
+    /// Too many wrong PINs, or too many offers nobody accepted.
     RateLimited,
     /// The device at that address is not the one expected.
     WrongDevice,
@@ -247,6 +272,9 @@ pub enum SendFailure {
     /// The device runs Way2Go 0.1, whose first-contact check is too weak to trust. Both
     /// devices need 0.2 or later.
     Outdated,
+    /// The device runs Way2Go 0.2.0, which cannot show the code before it knows the file list.
+    /// It needs an update, unless the user scans its QR code.
+    CannotVerify,
     /// The receiver does not have enough free space for the files.
     NoSpace,
     /// Could not reach the device, or the connection dropped.
@@ -269,7 +297,16 @@ pub enum SendUpdate {
         /// Sum of the file sizes.
         total_size: u64,
     },
-    /// The secure channel is up; show the code while the receiver decides.
+    /// The secure channel is up and both screens show the code. Nothing about the files has been
+    /// sent: ask the user whether the codes match, then call `confirm_send` or `cancel_send`.
+    /// Only for a target that is not `verified`.
+    ConfirmCode {
+        /// The receiver's proven fingerprint.
+        fingerprint: String,
+        /// The code both screens show.
+        verification_code: String,
+    },
+    /// The offer is on its way; show the code while the receiver decides.
     Connected {
         /// The receiver's proven fingerprint.
         fingerprint: String,

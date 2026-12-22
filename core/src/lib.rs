@@ -36,7 +36,10 @@ pub use device::{DeviceInfo, DeviceType};
 pub use discovery::{Discovery, DiscoveryConfig, DiscoveryEvent, Peer};
 pub use error::{Error, Result};
 pub use identity::{Fingerprint, HybridSignature, Identity, PublicIdentity};
-pub use transfer::{Receiver, ReceiverConfig, ReceiverEvent, SendEvent, SendOptions, send_files};
+pub use transfer::{
+    CodeConfirmation, Receiver, ReceiverConfig, ReceiverEvent, Recipient, SendEvent, SendOptions,
+    send_files,
+};
 
 /// Version of the discovery and HTTP API messages spoken by this build. The channel-binding
 /// exchange is versioned separately, by ALPN ([`tls::ALPN`]), so 0.1 and 0.2 devices still see

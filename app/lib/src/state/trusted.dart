@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../json_store.dart';
 import '../rust/api/types.dart';
+import 'name_key.dart';
 
 /// A device the user has verified by comparing the verification code on both screens.
 ///
@@ -198,20 +199,22 @@ class TrustedDevicesNotifier extends Notifier<Map<String, TrustedDevice>> {
     await _save({...state}..remove(fingerprint));
   }
 
-  /// The trusted device whose name `name` is, when `fingerprint` is not that device: a sign
-  /// that its identity changed, or that another device is pretending to be it.
+  /// The trusted device whose name `name` is, or looks like, when `fingerprint` is not that
+  /// device: a sign that its identity changed, or that another device is pretending to be it.
+  /// Both the name the device gave and the user's own name for it count.
   TrustedDevice? impersonated(String fingerprint, String name) {
     if (state.containsKey(fingerprint)) return null;
-    final wanted = _normalize(name);
+    final wanted = nameKey(name);
     if (wanted.isEmpty) return null;
     for (final device in state.values) {
-      if (_normalize(device.name) == wanted) return device;
+      final nickname = device.nickname;
+      if (nameKey(device.name) == wanted ||
+          (nickname != null && nameKey(nickname) == wanted)) {
+        return device;
+      }
     }
     return null;
   }
-
-  static String _normalize(String name) =>
-      name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
   /// Saves `next`, then shows it. If saving fails nothing changes and the error is thrown.
   Future<void> _save(Map<String, TrustedDevice> next) async {

@@ -325,6 +325,7 @@ void main() {
           verificationCode: 'QWER5678TYUI',
           files: [file('1', 'a.jpg', 1)],
           totalSize: BigInt.one,
+          enoughSpace: true,
         ),
       );
       await settle(tester);
@@ -341,6 +342,7 @@ void main() {
           verificationCode: 'QWER5678TYUI',
           files: [file('1', 'a.jpg', 1)],
           totalSize: BigInt.one,
+          enoughSpace: true,
         ),
       );
       await settle(tester);

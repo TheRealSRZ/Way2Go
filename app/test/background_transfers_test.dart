@@ -107,6 +107,7 @@ NodeEvent offerEvent({String sender = 'Pixel'}) => NodeEvent.incomingOffer(
   verificationCode: 'QWER5678TYUI',
   files: [file('1', 'a.jpg', 1000), file('2', 'b.jpg', 1000)],
   totalSize: BigInt.from(2000),
+  enoughSpace: true,
 );
 
 void main() {
@@ -358,7 +359,7 @@ void main() {
       expect(host.calls, ['offer']);
       expect(host.offers.single.title, 'Pixel wants to send you files');
 
-      container.read(incomingProvider.notifier).accept();
+      container.read(incomingProvider.notifier).accept('s1');
       await tester.pump();
       expect(host.calls, ['offer', 'cancelOffer', 'permission', 'start']);
       expect(host.notices.last.title, 'Receiving from Pixel');
@@ -396,7 +397,7 @@ void main() {
       final (backend, host, container) = await pump(tester);
       backend.emit(offerEvent());
       await tester.pump();
-      container.read(incomingProvider.notifier).decline();
+      container.read(incomingProvider.notifier).decline('s1');
       await tester.pump();
       expect(host.calls, ['offer', 'cancelOffer']);
     });

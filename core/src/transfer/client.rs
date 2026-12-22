@@ -28,11 +28,11 @@ use tokio_util::sync::CancellationToken;
 
 use super::MAX_PARALLEL_UPLOADS;
 use super::protocol::{
-    CompleteRequest, ErrorBody, FEATURE_RESUME, FileOffer, InfoResponse, OfferRequest,
-    OfferResponse, UPLOAD_COMPLETE, UPLOAD_OFFSET, has_feature,
+    CompleteRequest, ErrorBody, FEATURE_RESUME, FEATURE_VERIFY, FileOffer, InfoResponse,
+    OfferRequest, OfferResponse, UPLOAD_COMPLETE, UPLOAD_OFFSET, VerifyRequest, has_feature,
 };
 use crate::channel::{Authenticated, authenticate_client};
-use crate::device::DeviceInfo;
+use crate::device::{DeviceInfo, clean_name, clean_text};
 use crate::error::{Error, Result};
 use crate::identity::{Fingerprint, Identity};
 use crate::tls::{SERVER_NAME, client_config, server_name};
@@ -43,6 +43,10 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const CHUNK: usize = 256 << 10;
 /// Largest response body the client reads.
 const MAX_RESPONSE: usize = 4 << 20;
+/// Largest body of an error response the client reads.
+const MAX_ERROR_RESPONSE: usize = 16 << 10;
+/// Most characters of the receiver's own error text that are passed on.
+const MAX_ERROR_CHARS: usize = 200;
 /// Default for [`SendOptions::stall_timeout`]. Generous, because the receiver flushes the whole
 /// file to disk after the last byte before it answers.
 pub const STALL_TIMEOUT: Duration = Duration::from_secs(60);
@@ -61,6 +65,11 @@ const REHASH_RATE: u64 = 50 << 20;
 const KEEPALIVE_PING: Duration = Duration::from_secs(5);
 /// Bytes hashed between two checks of the time since the last request.
 const KEEPALIVE_STEP: u64 = 16 << 20;
+/// While this device's user compares codes, the receiver is asked this often whether it still
+/// shows them. Keeps the connection open, and notices soon when its user declines.
+const VERIFY_POLL: Duration = Duration::from_secs(2);
+/// Longest wait for the answer to one such question.
+const VERIFY_TIMEOUT: Duration = Duration::from_secs(10);
 /// Longest wait for the receiver to confirm a file's hash and save it.
 const COMPLETE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Default for [`SendOptions::retries`]. With the backoff below, retries span about two
@@ -124,12 +133,28 @@ impl Connection {
         &self.peer
     }
 
-    /// `GET /api/v1/info`.
+    /// `GET /api/v1/info`. The device's name is cleaned like every other name.
     pub async fn info(&mut self) -> Result<InfoResponse> {
         let response = self
             .send(Method::GET, "/api/v1/info", empty(), None, None)
             .await?;
-        read_json(response).await
+        let mut info: InfoResponse = read_json(response).await?;
+        info.device.name = clean_name(&info.device.name);
+        Ok(info)
+    }
+
+    /// Asks the receiver to show this connection's verification code, so both users can compare
+    /// it before anything about the files is sent. Repeating it keeps the connection open and
+    /// fails with [`Error::Declined`] once the receiver's user has refused, or nobody has
+    /// answered in time. Needs a receiver with the `"verify"` feature.
+    pub async fn verify(&mut self, sender: &DeviceInfo) -> Result<()> {
+        let body = json_body(&VerifyRequest {
+            sender: sender.clone(),
+        })?;
+        let response = self
+            .send(Method::POST, "/api/v1/verify", body, None, None)
+            .await?;
+        expect_success(response).await
     }
 
     /// Offers files and waits until the receiver's user decides.
@@ -512,7 +537,12 @@ fn file_body(
 
 async fn read_body(response: Response<Incoming>) -> Result<(StatusCode, Bytes)> {
     let status = response.status();
-    let bytes = Limited::new(response.into_body(), MAX_RESPONSE)
+    let limit = if status.is_success() {
+        MAX_RESPONSE
+    } else {
+        MAX_ERROR_RESPONSE
+    };
+    let bytes = Limited::new(response.into_body(), limit)
         .collect()
         .await
         .map_err(|e| Error::Protocol(e.to_string()))?
@@ -532,7 +562,7 @@ fn status_error(status: StatusCode, body: &[u8]) -> Error {
         StatusCode::REQUEST_TIMEOUT => Error::Timeout,
         _ => {
             let message = serde_json::from_slice::<ErrorBody>(body)
-                .map(|b| b.error)
+                .map(|b| clean_text(&b.error, MAX_ERROR_CHARS))
                 .unwrap_or_default();
             Error::Protocol(format!("HTTP {status}: {message}"))
         }
@@ -656,10 +686,66 @@ impl SendOptions {
     }
 }
 
+/// The user's word that both screens show the same verification code. Clones share one answer.
+#[derive(Debug, Clone, Default)]
+pub struct CodeConfirmation(CancellationToken);
+
+impl CodeConfirmation {
+    /// Not confirmed yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Records that the user compared the codes and they match. Call it only for that: it is
+    /// what lets the file list, the PIN and the files go to a device nothing else vouches for.
+    pub fn confirm(&self) {
+        self.0.cancel();
+    }
+
+    async fn confirmed(&self) {
+        self.0.cancelled().await;
+    }
+}
+
+/// Who [`send_files`] sends to, and how this device knows that it is them.
+#[derive(Debug, Clone)]
+pub enum Recipient {
+    /// The user has checked this fingerprint before: a trusted device, or one whose QR code or
+    /// link they scanned. The receiver must prove it; no code needs comparing.
+    ///
+    /// Never use this for a fingerprint that came from discovery or a subnet scan alone. Those
+    /// show which device answered, not whose it is.
+    Verified(Fingerprint),
+    /// Anything else. Before the file list goes out, both screens show the verification code
+    /// ([`SendEvent::ConfirmCode`]) and `confirmation` must be given.
+    Unverified {
+        /// The fingerprint discovery listed, if any. The receiver must prove it too, so that a
+        /// device which changed address is not mixed up with another.
+        listed: Option<Fingerprint>,
+        /// Where the user's answer arrives.
+        confirmation: CodeConfirmation,
+    },
+}
+
+impl Recipient {
+    fn fingerprint(&self) -> Option<Fingerprint> {
+        match self {
+            Self::Verified(fingerprint) => Some(*fingerprint),
+            Self::Unverified { listed, .. } => *listed,
+        }
+    }
+}
+
 /// What the sending app shows.
 #[derive(Debug, Clone)]
 pub enum SendEvent {
-    /// The secure channel is up. Show the verification code while waiting for the receiver.
+    /// Only for [`Recipient::Unverified`]: the secure channel is up and both screens show the
+    /// verification code. Nothing about the files has been sent, and nothing will be until the
+    /// user confirms that the codes match.
+    ConfirmCode(Authenticated),
+    /// The receiver is the device the user meant, and the offer is on its way. Show the
+    /// verification code while waiting for the receiver.
     Connected(Authenticated),
     /// The receiver accepted; uploads are starting.
     Accepted {
@@ -689,16 +775,41 @@ pub enum SendEvent {
     },
 }
 
-/// Sends `files` to the receiver at `addr`: connect, offer, wait for Accept, upload with up to
-/// [`SendOptions::parallel`] connections, and confirm each file's hash. With `expected`, the
-/// receiver must prove that fingerprint (a pinned or QR-scanned device).
+/// Shows the code on both screens and waits for this device's user to confirm that it matches.
+async fn confirm_code(
+    conn: &mut Connection,
+    sender: &DeviceInfo,
+    confirmation: &CodeConfirmation,
+    events: &mpsc::UnboundedSender<SendEvent>,
+) -> Result<()> {
+    let info = tokio::time::timeout(VERIFY_TIMEOUT, conn.info()).await??;
+    if !has_feature(&info.features, FEATURE_VERIFY) {
+        // No fallback: a device in the middle could claim to be old to skip the check.
+        return Err(Error::CannotVerify);
+    }
+    tokio::time::timeout(VERIFY_TIMEOUT, conn.verify(sender)).await??;
+    let _ = events.send(SendEvent::ConfirmCode(conn.peer().clone()));
+    loop {
+        let confirmed = tokio::time::timeout(VERIFY_POLL, confirmation.confirmed()).await;
+        // Asked once more after the answer too, so a refusal in the last moment still counts.
+        tokio::time::timeout(VERIFY_TIMEOUT, conn.verify(sender)).await??;
+        if confirmed.is_ok() {
+            return Ok(());
+        }
+    }
+}
+
+/// Sends `files` to the receiver at `addr`: connect, check who it is, offer, wait for Accept,
+/// upload with up to [`SendOptions::parallel`] connections, and confirm each file's hash.
+/// `recipient` says how the receiver's identity is checked; until that has succeeded it learns
+/// nothing about the files or the PIN.
 ///
 /// Cancelling `cancel` stops the uploads and tells the receiver to delete partial files.
 /// Returns the receiver's proven identity.
 pub async fn send_files(
     identity: Arc<Identity>,
     addr: SocketAddr,
-    expected: Option<Fingerprint>,
+    recipient: Recipient,
     files: Vec<OutgoingFile>,
     options: SendOptions,
     events: mpsc::UnboundedSender<SendEvent>,
@@ -709,9 +820,15 @@ pub async fn send_files(
     }
     let mut first = tokio::select! {
         () = cancel.cancelled() => return Err(Error::Cancelled),
-        conn = connect(&identity, addr, expected) => conn?,
+        conn = connect(&identity, addr, recipient.fingerprint()) => conn?,
     };
     let peer = first.peer().clone();
+    if let Recipient::Unverified { confirmation, .. } = &recipient {
+        tokio::select! {
+            () = cancel.cancelled() => return Err(Error::Cancelled),
+            result = confirm_code(&mut first, &options.sender, confirmation, &events) => result?,
+        }
+    }
     let _ = events.send(SendEvent::Connected(peer.clone()));
 
     let offer = OfferRequest {

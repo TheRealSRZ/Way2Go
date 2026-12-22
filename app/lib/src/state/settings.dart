@@ -59,7 +59,7 @@ class AppSettings {
   /// Whether this device accepts transfers and lets others find it.
   final bool receiving;
 
-  /// Whether offers from devices that are not trusted are declined without asking.
+  /// Whether devices that are not trusted are turned away without asking.
   final bool onlyTrusted;
 
   /// Longest device name, in characters. The core shortens longer names anyway.
@@ -283,26 +283,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
       }
     }
     if (next.receiving != current.receiving) {
-      if (!next.receiving) _stopIncoming();
+      // Stops the server too, but the sender is told sooner this way.
+      if (!next.receiving) ref.read(incomingProvider.notifier).stopAll();
       await backend.setReceiving(on: next.receiving);
     }
     state = next;
     await ref.read(settingsStoreProvider).write(next.toJson());
-  }
-
-  /// Turning receiving off stops the server; cancel a transfer first so its partial files
-  /// are deleted and the sender is told.
-  void _stopIncoming() {
-    final incoming = ref.read(incomingProvider);
-    if (incoming == null) return;
-    switch (incoming.status) {
-      case IncomingStatus.asking:
-        ref.read(incomingProvider.notifier).decline();
-      case IncomingStatus.receiving:
-        ref.read(incomingProvider.notifier).cancel();
-      case IncomingStatus.finished || IncomingStatus.cancelled:
-        break;
-    }
   }
 }
 

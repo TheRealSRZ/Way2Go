@@ -13,6 +13,9 @@ pub const MAX_FILES_PER_OFFER: usize = 10_000;
 pub const MAX_FILE_ID_LEN: usize = 64;
 /// Feature name for resuming interrupted uploads (`docs/protocol.md`, "Resume").
 pub const FEATURE_RESUME: &str = "resume";
+/// Feature name for showing the verification code on the receiver before an offer
+/// (`docs/protocol.md`, "Comparing codes first"). Not in v0.2.0 and older.
+pub const FEATURE_VERIFY: &str = "verify";
 /// Header that carries the bytes a receiver holds (`HEAD`) and where an upload starts (`PUT`).
 /// The name follows the IETF resumable uploads draft.
 pub const UPLOAD_OFFSET: &str = "upload-offset";
@@ -61,6 +64,13 @@ pub struct FileOffer {
     /// Relative folder for folder transfers, such as `Trip/Day 1/`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+}
+
+/// `POST /api/v1/verify` body: who is asking, and nothing about the files.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerifyRequest {
+    /// Who wants to send, for the receiver's prompt.
+    pub sender: DeviceInfo,
 }
 
 /// `POST /api/v1/transfers` body.

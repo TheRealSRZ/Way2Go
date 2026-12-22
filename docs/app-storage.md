@@ -1,7 +1,8 @@
 # What the Way2Go app stores
 
-Way2Go keeps a small amount of data on the device it runs on. Nothing is sent to the internet:
-there are no accounts, servers, analytics, crash reports or ads. This page lists everything the
+Way2Go keeps a small amount of data on the device it runs on. Way2Go sends nothing to the internet:
+it has no accounts, servers, analytics, crash reports or ads. (On Android, the Google library that
+reads QR codes has its own usage reporting, see the [README](../README.md#offline-and-hotspots).) This page lists everything the
 Flutter app (Windows and Android) stores, where, and how it is protected.
 
 ## Where
@@ -81,7 +82,8 @@ Only on the local network (Wi-Fi or hotspot), never the internet:
   discovery messages. With receiving off, it still announces its name and fingerprint when
   looking for others, but marks itself as not receiving and accepts no connections.
 - When sending: the names, folders and sizes of the files on offer, then the files, over
-  post-quantum TLS; and the PIN, if the receiver asks for one.
+  post-quantum TLS; and the PIN, if the receiver asks for one. A receiver Way2Go does not know yet
+  gets only this device's name and kind until you have confirmed the verification code.
 
 ## Logs
 

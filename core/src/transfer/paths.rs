@@ -14,6 +14,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use aws_lc_rs::digest;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::error::{Error, Result};
@@ -22,6 +23,9 @@ use crate::error::{Error, Result};
 const MAX_COMPONENT_BYTES: usize = 255;
 /// Deepest folder nesting accepted in an offer.
 pub const MAX_DEPTH: usize = 32;
+/// Longest folder and file name of one entry together, in bytes: Linux and Android refuse longer
+/// paths anyway.
+pub const MAX_PATH_BYTES: usize = 4096;
 /// Characters Windows does not allow in names, plus both path separators.
 const FORBIDDEN: &[char] = &['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
 /// Characters that look like `/` or `\` but are not folded into them by Unicode normalisation.
@@ -62,6 +66,9 @@ pub struct SafePath {
 impl SafePath {
     /// Checks a file name and its optional relative folder (`Trip/Day 1/`).
     pub fn new(name: &str, folder: Option<&str>) -> Result<Self> {
+        if name.len() + folder.map_or(0, str::len) > MAX_PATH_BYTES {
+            return Err(Error::InvalidPath("path too long".into()));
+        }
         check_component(name)?;
         let mut dirs = Vec::new();
         if let Some(folder) = folder.filter(|f| !f.is_empty()) {
@@ -96,14 +103,35 @@ impl SafePath {
         parts.join("/")
     }
 
-    /// The path as a case-insensitive file system with Unicode normalisation would see it.
-    fn folded(&self) -> Vec<String> {
-        self.dirs
+    /// One key for each folder on the way, outermost first, and one for the file itself. Paths
+    /// that a case-insensitive file system with Unicode normalisation sees as the same get the
+    /// same key. Keys are hashes, so that they stay small however long the names are and
+    /// however much folding expands them (one character can become eighteen).
+    fn keys(&self) -> (Vec<PathKey>, PathKey) {
+        let mut hash = digest::Context::new(&digest::SHA256);
+        let folders = self
+            .dirs
             .iter()
-            .chain(std::iter::once(&self.name))
-            .map(|part| fold(part))
-            .collect()
+            .map(|part| {
+                hash.update(fold(part).as_bytes());
+                let key = path_key(hash.clone());
+                // Never part of a checked name, folded or not.
+                hash.update(b"/");
+                key
+            })
+            .collect();
+        hash.update(fold(&self.name).as_bytes());
+        (folders, path_key(hash))
     }
+}
+
+/// SHA-256 of a folded relative path.
+type PathKey = [u8; 32];
+
+fn path_key(hash: digest::Context) -> PathKey {
+    let mut key = [0u8; 32];
+    key.copy_from_slice(hash.finish().as_ref());
+    key
 }
 
 /// Folds a checked name so that names a file system may treat as equal get the same key:
@@ -132,12 +160,9 @@ pub fn check_collisions<'a>(paths: impl IntoIterator<Item = &'a SafePath>) -> Re
     };
     let mut keyed = Vec::new();
     for path in paths {
-        let parts = path.folded();
-        for depth in 1..parts.len() {
-            folders.insert(parts[..depth].join("/"));
-        }
-        let key = parts.join("/");
-        if !files.insert(key.clone()) {
+        let (parents, key) = path.keys();
+        folders.extend(parents);
+        if !files.insert(key) {
             return clashes(path);
         }
         keyed.push((key, path));
@@ -559,6 +584,10 @@ mod tests {
         let deep = "a/".repeat(MAX_DEPTH + 1);
         assert!(rejected("x", Some(&deep)));
         assert!(SafePath::new("x", Some(&"a/".repeat(MAX_DEPTH))).is_ok());
+
+        // Twenty folders with names of the full length are more than any system accepts.
+        let long = format!("{}/", "a".repeat(MAX_COMPONENT_BYTES)).repeat(20);
+        assert!(rejected("x", Some(&long)));
     }
 
     fn paths(list: &[(&str, Option<&str>)]) -> Vec<SafePath> {

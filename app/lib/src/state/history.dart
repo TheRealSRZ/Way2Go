@@ -151,7 +151,9 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
   static const limit = 200;
 
   int? _lastSend;
-  String? _lastSession;
+
+  /// Incoming sessions that have their entry.
+  final Set<String> _recorded = {};
 
   @override
   List<HistoryEntry> build() {
@@ -167,14 +169,20 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
       }
     });
     ref.listen(incomingProvider, (previous, next) {
-      if (next == null || next.session == _lastSession) return;
-      if (next.status == IncomingStatus.finished ||
-          next.status == IncomingStatus.cancelled) {
-        _lastSession = next.session;
+      for (final t in [next?.paused, next]) {
+        // Without files it never got as far as an offer.
+        if (t == null || t.files.isEmpty) continue;
+        if (t.status != IncomingStatus.finished &&
+            t.status != IncomingStatus.cancelled) {
+          continue;
+        }
+        if (!_recorded.add(t.session)) continue;
         add(
           _fromIncoming(
-            next,
-            wasAsking: previous?.status == IncomingStatus.asking,
+            t,
+            wasAsking:
+                previous?.session == t.session &&
+                previous?.status == IncomingStatus.asking,
           ),
         );
       }

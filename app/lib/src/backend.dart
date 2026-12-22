@@ -26,7 +26,7 @@ abstract interface class Way2GoBackend {
   /// Looks up a device by a typed address or a pasted link.
   Future<NearbyDevice> lookup(String address);
 
-  /// Accepts or declines an incoming offer.
+  /// Accepts or declines an incoming offer, or declines a sender still comparing codes.
   bool respondToOffer(String session, {required bool accept});
 
   /// Cancels an incoming transfer.
@@ -40,6 +40,9 @@ abstract interface class Way2GoBackend {
     String? pin,
   });
 
+  /// Records that the user compared the codes of a send and they match.
+  bool confirmSend(int id);
+
   /// Cancels a running send.
   bool cancelSend(int id);
 
@@ -52,6 +55,9 @@ abstract interface class Way2GoBackend {
   /// Turns receiving on or off. Off stops accepting connections and announcing this device;
   /// finding other devices and sending keep working.
   Future<void> setReceiving({required bool on});
+
+  /// Limits who may ask to send files to these fingerprints; null for everyone.
+  void setAllowedSenders(List<String>? fingerprints);
 
   /// Applies the settings screen: this device's name, where received files go, and the
   /// PIN senders must know (empty for none). Throws if the folder cannot be used.
@@ -105,6 +111,9 @@ class RustBackend implements Way2GoBackend {
   }) => _node.send(id: id, target: target, paths: paths, pin: pin);
 
   @override
+  bool confirmSend(int id) => _node.confirmSend(id: id);
+
+  @override
   bool cancelSend(int id) => _node.cancelSend(id: id);
 
   @override
@@ -116,6 +125,10 @@ class RustBackend implements Way2GoBackend {
   @override
   Future<void> setReceiving({required bool on}) =>
       _node.setReceiving(enabled: on);
+
+  @override
+  void setAllowedSenders(List<String>? fingerprints) =>
+      _node.setAllowedSenders(fingerprints: fingerprints);
 
   @override
   Future<void> updateSettings({

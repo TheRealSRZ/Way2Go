@@ -53,6 +53,9 @@ publishing.
 - Signed with Way2Go's own release key using APK Signature Scheme v2 and v3 (v3 allows rotating
   the key later). A tagged release fails if the key is missing or if an APK is signed with a
   debug key.
+- The key is not available where the app is built. The build job signs with a throwaway debug key,
+  and a separate job, which checks out no code and installs nothing, replaces that signature.
+- The Gradle version that builds the app is checked against its published SHA-256.
 - The build fails if an APK asks for any permission that is not on the reviewed list: local
   network access (`INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`,
   `CHANGE_WIFI_MULTICAST_STATE`), `CAMERA` (QR pairing, asked for when the scanner opens),

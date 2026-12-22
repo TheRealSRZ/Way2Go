@@ -3,13 +3,16 @@
 //! Every connection is TLS 1.3 with X25519MLKEM768, then hybrid channel binding
 //! ([`crate::channel`]), then HTTP/1.1 as described in `docs/protocol.md`:
 //!
-//! 1. The sender offers a file list (`POST /api/v1/transfers`).
-//! 2. The receiver's user accepts or declines; on accept the sender gets a session id and one
+//! 1. Unless the sender already knows the receiver's fingerprint (a trusted device, or a scanned
+//!    QR code), both screens show the verification code first (`POST /api/v1/verify`) and the
+//!    sender's user confirms that they match. Nothing about the files is sent before that.
+//! 2. The sender offers a file list (`POST /api/v1/transfers`).
+//! 3. The receiver's user accepts or declines; on accept the sender gets a session id and one
 //!    token per file. The session is bound to the sender's proven fingerprint.
-//! 3. The sender uploads each file (`PUT .../files/{id}`), up to 3 at once on separate
+//! 4. The sender uploads each file (`PUT .../files/{id}`), up to 3 at once on separate
 //!    connections pinned to the same receiver. The receiver writes to a `.part` file and hashes
 //!    it with SHA-256 while writing.
-//! 4. The sender reports the SHA-256 (`POST .../complete`); the receiver renames the file into
+//! 5. The sender reports the SHA-256 (`POST .../complete`); the receiver renames the file into
 //!    place only if it matches.
 //!
 //! Between v0.2 devices, an upload whose connection drops resumes on a new connection from the
@@ -24,13 +27,13 @@ pub mod protocol;
 mod server;
 
 pub use client::{
-    Connection, DEFAULT_RETRIES, OutgoingFile, SendEvent, SendOptions, UploadStatus, collect_files,
-    connect, send_files,
+    CodeConfirmation, Connection, DEFAULT_RETRIES, OutgoingFile, Recipient, SendEvent, SendOptions,
+    UploadStatus, collect_files, connect, send_files,
 };
-pub use protocol::{FileOffer, InfoResponse, OfferRequest, OfferResponse};
+pub use protocol::{FileOffer, InfoResponse, OfferRequest, OfferResponse, VerifyRequest};
 pub use server::{
-    HANDSHAKE_TIMEOUT, IDLE_TIMEOUT, IncomingOffer, MAX_CONNECTIONS_PER_IP, RESUME_WINDOW,
-    Receiver, ReceiverConfig, ReceiverEvent,
+    BODY_TIMEOUT, HANDSHAKE_TIMEOUT, IDLE_TIMEOUT, IncomingOffer, MAX_CONNECTIONS_PER_IP,
+    RESUME_WINDOW, Receiver, ReceiverConfig, ReceiverEvent,
 };
 
 /// Up to this many files upload at the same time.
