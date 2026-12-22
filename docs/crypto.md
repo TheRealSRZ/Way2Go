@@ -117,7 +117,7 @@ one of two ways:
 
   Both users compare it, because each side can only protect what it does itself. The sender's user
   confirms first, before anything about the files or the PIN leaves the device; then the
-  receiver's user decides about the offer (after v0.2.0, see
+  receiver's user decides about the offer (from v0.2.1, see
   [protocol.md](protocol.md#comparing-codes-first)).
 
 ### Why the code needs the nonces (fixed in v0.2)

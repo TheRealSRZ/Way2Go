@@ -2,10 +2,13 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
-## Unreleased
+## 0.2.1
 
-**Update both devices.** The first time this version sends to a device, that device needs this
-version too, or its QR code scanned. Devices you already trust keep working with 0.2.0.
+Version 0.2.1 fixes the problems found in a security review of 0.2.0, and explains when Windows
+Firewall blocks receiving.
+
+**Update both devices.** The first time this version sends to a device, that device needs 0.2.1
+too, or its QR code scanned. Devices you already trust keep working with 0.2.0.
 
 ### Security
 

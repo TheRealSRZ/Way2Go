@@ -1,6 +1,6 @@
 Way2Go sends files and folders between Windows and Android over your own Wi-Fi or phone hotspot, with post-quantum encryption and no cloud. This is an early release: please [report problems](https://github.com/TheRealSRZ/Way2Go/issues).
 
-> **Update every device.** Way2Go 0.2 and later do not connect to Way2Go 0.1, in either direction, because 0.1's verification code was too weak. A 0.1 device still shows up in the list, but transfers with it stop with a message to update. Install this version on both devices.
+> **Update every device.** Way2Go 0.2 and later do not connect to Way2Go 0.1, in either direction, because 0.1's verification code was too weak. A 0.1 device still shows up in the list, but transfers with it stop with a message to update. Sending to a device for the first time needs 0.2.1 or later on both devices, or a scan of the receiving device's QR code. Install this version on both.
 
 ### Download
 

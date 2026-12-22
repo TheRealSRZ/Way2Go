@@ -89,7 +89,7 @@ device" error instead of hanging. There is no fallback to the 0.1 exchange
 | Method and path | Purpose |
 | --- | --- |
 | `GET /api/v1/info` | Name, type, versions, fingerprint |
-| `POST /api/v1/verify` | Show the verification code on the receiver ([comparing codes first](#comparing-codes-first), after v0.2.0) |
+| `POST /api/v1/verify` | Show the verification code on the receiver ([comparing codes first](#comparing-codes-first), v0.2.1) |
 | `POST /api/v1/transfers` | Offer files; returns a session id and per-file tokens |
 | `PUT /api/v1/transfers/{id}/files/{fileId}?token=...` | Upload one file's bytes |
 | `POST /api/v1/transfers/{id}/files/{fileId}/complete` | Send the file's SHA-256 |
@@ -106,7 +106,7 @@ to 4 MiB for an offer and 4 KiB for everything else (`413`).
 
 `GET /api/v1/info` answers with the device's name and type, `v`, `suite`, `fingerprint`,
 `version` (app version) and, from v0.2, `features`: a list of optional protocol features the
-device supports: `"resume"` (v0.2) and `"verify"` (after v0.2.0). A missing list means none (v0.1).
+device supports: `"resume"` (v0.2) and `"verify"` (v0.2.1). A missing list means none (v0.1).
 Unknown features and unknown JSON fields are ignored, which is what lets v0.1 and v0.2 devices
 talk to each other.
 
