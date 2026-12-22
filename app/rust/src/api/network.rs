@@ -87,7 +87,7 @@ pub fn network_diagnostics() -> NetworkDiagnostics {
 pub fn open_windows_settings(page: WindowsSettingsPage) -> bool {
     #[cfg(windows)]
     {
-        crate::windows_net::open_settings(match page {
+        crate::windows_net::open_address(match page {
             WindowsSettingsPage::WindowsSecurity => {
                 windows::core::w!("ms-settings:windowsdefender")
             }

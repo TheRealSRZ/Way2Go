@@ -19,6 +19,10 @@ All notable changes are documented here. This file is updated from Conventional 
 - Android: a notification tells you when a transfer has ended while Way2Go is in the background.
 - A short guide on first start explains connecting, checking the code, permissions and Windows
   Firewall. Skip it if you like, and find it later in Settings under **How Way2Go works**.
+- Way2Go can tell you when a new version is out. This is off until you turn on **Check for new
+  versions** in Settings. It then asks GitHub about once a day, which shows GitHub your IP address but
+  nothing about your files or devices. **Check now** asks once. Way2Go never downloads or installs
+  updates itself.
 
 ### Changed
 
@@ -32,6 +36,10 @@ All notable changes are documented here. This file is updated from Conventional 
   device.
 - The **Accept** button waits half a second each time Way2Go comes to the front, so a stray click
   cannot accept an offer.
+
+### Fixed
+
+- Settings showed version 0.1.0 under About.
 
 ## 0.2.1
 

@@ -5,6 +5,11 @@ networks keep devices apart, and what to try when a device does not show up. The
 hellos and transfers is in [protocol.md](protocol.md); the cryptography is in
 [crypto.md](crypto.md).
 
+Everything on this page stays on the local network. Way2Go contacts the internet only to look up the
+newest version number, and only if you turn on **Check for new versions** or press **Check now**
+([details](app-storage.md#update-checks)). Without internet that check simply fails; nothing else
+depends on it.
+
 ## How discovery works
 
 1. **Hellos.** While the app is open, each device multicasts a small signed JSON hello to

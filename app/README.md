@@ -24,6 +24,12 @@ Regenerate bindings after changing `rust/src/api`: `flutter_rust_bridge_codegen 
 - `android/.../MainActivity.kt` answers a small platform channel: the Wi-Fi multicast lock
   discovery needs on Android, the phone's name and the shared Downloads folder.
 
+## Update check
+
+`lib/src/update_check.dart` asks GitHub for the newest version number, only if the user turned that
+on or pressed **Check now** ([details](../docs/app-storage.md#update-checks)). App stores deliver
+updates themselves; build for them without it: `flutter build apk --dart-define=WAY2GO_UPDATE_CHECK=false`.
+
 Received files go to `Downloads/Way2Go` (on Android 10 and older, the app's own folder until
 the MediaStore step lands).
 

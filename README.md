@@ -51,8 +51,8 @@ firewall rule).
 
 ## Features
 
-- **Works without internet:** Way2Go only talks to devices on your own network, so Wi-Fi without
-  an internet connection or a phone hotspot with mobile data turned off is enough. See
+- **Works without internet:** transfers only use your own network, so Wi-Fi without an internet
+  connection or a phone hotspot with mobile data turned off is enough. See
   [Offline and hotspots](#offline-and-hotspots) for the details.
 - **Fast:** files go straight from device to device at local network speed, several at once, with
   no size limit. Pick more while something is sending and it waits in the queue. Interrupted transfers between 0.2 devices resume where they stopped, and Android
@@ -79,8 +79,9 @@ firewall rule).
 
 ## Offline and hotspots
 
-Way2Go never contacts the internet itself: discovery, pairing and transfers all stay on the local
-network, and there is no server, relay or update check. One part of the Android app is not ours: QR
+Discovery, pairing and transfers all stay on the local network, with no server or relay. Way2Go
+itself contacts the internet only if you turn on **Check for new versions** or press **Check now** in
+Settings: it then asks GitHub for the newest version number. One part of the Android app is not ours: QR
 codes are read by Google's ML Kit library, which contains Google's own usage reporting and may
 contact Google when the phone is online. It never gets your files. A phone hotspot is a small local network
 of its own, so it works with mobile data off, either between the phone running the hotspot and a

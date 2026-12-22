@@ -245,6 +245,16 @@ These are covered by automated tests; on devices, check the cases a user can act
 | G3 NV | An offer arrives, or files are shared, during the guide | The offer opens on top. Shared files close the guide and wait on the home screen | | |
 | G4 NV | PC with Windows Firewall blocking Way2Go: the permissions page | Shows the steps and a button to the right settings page | | |
 
+## 17. Update notices (v0.3)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| N1 NV | New install, watch traffic for `api.github.com` for a while | No request | | |
+| N2 NV | Turn on **Check for new versions**, then restart Way2Go | One request at most; none again within 24 hours | | |
+| N3 NV | **Check now** with the switch off, online | Says it is up to date, or names the new version | | |
+| N4 NV | **Check now** on a hotspot without mobile data | Says it could not reach GitHub, within about 10 seconds | | |
+| N5 NV | **See what's new** on the phone and the PC, once a newer version is out | The browser opens way2go.fyi/changelog. **Dismiss** hides the card until the next version | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

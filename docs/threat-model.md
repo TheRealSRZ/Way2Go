@@ -57,6 +57,12 @@ to the table in section 5.
    received files are ordinary files readable by the user's account.
 4. **Source to release.** Dependencies, CI actions and toolchains run with access to signing
    material in the release workflow.
+5. **GitHub to app (optional).** Only if the user turned on **Check for new versions**, or pressed
+   **Check now**, the app asks `api.github.com` over HTTPS for the newest release
+   ([what is sent](app-storage.md#update-checks)). The answer is hostile input: 10 seconds and
+   256 KB at most, no redirects, and only a version number of the form `1.2.3` is taken from it. A
+   false answer can at worst name a version that does not exist, or hide one that does. Nothing is
+   downloaded or run, and the page that **See what's new** opens is fixed in the app.
 
 ## 3. Attackers
 
@@ -376,8 +382,9 @@ found after that release. Check the [changelog](../CHANGELOG.md) for what shippe
   Malware running as the user (A4) can read received files and, on Windows, ask DPAPI to decrypt
   the identity; Way2Go does not try to defend against that.
 - Both users actually compare the verification code, or scan the QR code, on first contact.
-- On Android, Google's ML Kit barcode library reads the QR codes. Way2Go's own code never contacts
-  the internet, but that library contains Google's usage reporting, which the app does not control.
+- On Android, Google's ML Kit barcode library reads the QR codes. That library contains Google's
+  usage reporting, which the app does not control. Way2Go's own code contacts the internet only for
+  the update check in section 2, if the user turned it on or pressed **Check now**.
 - AWS-LC, rustls and the platform random number generators are correct.
 - Out of scope: the safety of received file *contents* (Way2Go does not scan files), metadata
   visible on the network (that two devices run Way2Go, when, and roughly how much data), and

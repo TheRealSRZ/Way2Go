@@ -46,6 +46,8 @@ publishing.
 - Way2Go itself never changes the firewall. It reads the rules that apply to it, through the same
   API, to explain on its home screen why other devices cannot send to the PC, and its button only
   opens Windows' own settings.
+- Way2Go does not update itself: it never downloads or runs anything. If the user turns on update
+  checks, it reads the newest version number from GitHub and can open the changelog in the browser.
 - After setup, Way2Go starts as the signed-in user, never with administrator rights.
 
 **Android (APKs)**
@@ -57,7 +59,7 @@ publishing.
   and a separate job, which checks out no code and installs nothing, replaces that signature.
 - The Gradle version that builds the app is checked against its published SHA-256.
 - The build fails if an APK asks for any permission that is not on the reviewed list: local
-  network access (`INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`,
+  network access and the optional update check (`INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`,
   `CHANGE_WIFI_MULTICAST_STATE`), `CAMERA` (QR pairing, asked for when the scanner opens),
   `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_CONNECTED_DEVICE` with `WAKE_LOCK` (transfers keep
   running with the screen off, only while a transfer is active) and `POST_NOTIFICATIONS`

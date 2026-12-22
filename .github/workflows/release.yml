@@ -70,6 +70,14 @@ jobs:
             echo "::error::Tag ${GITHUB_REF_NAME} does not match app/pubspec.yaml version $version."
             exit 1
           fi
+          # The app compares its Cargo.toml version with the newest release, so a forgotten one
+          # would tell people to update to what they already have.
+          for crate in core cli app/rust; do
+            if ! grep -qxF "version = \"$version\"" "$crate/Cargo.toml"; then
+              echo "::error::$crate/Cargo.toml does not have version $version."
+              exit 1
+            fi
+          done
           if ! grep -q "^## $version\$" CHANGELOG.md; then
             echo "::error::CHANGELOG.md has no '## $version' section."
             exit 1

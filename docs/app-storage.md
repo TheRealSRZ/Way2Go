@@ -1,9 +1,11 @@
 # What the Way2Go app stores
 
-Way2Go keeps a small amount of data on the device it runs on. Way2Go sends nothing to the internet:
-it has no accounts, servers, analytics, crash reports or ads. (On Android, the Google library that
-reads QR codes has its own usage reporting, see the [README](../README.md#offline-and-hotspots).) This page lists everything the
-Flutter app (Windows and Android) stores, where, and how it is protected.
+Way2Go keeps a small amount of data on the device it runs on. It has no accounts, servers,
+analytics, crash reports or ads, and it contacts nothing on the internet unless you turn on
+**Check for new versions** or press **Check now**; see [Update checks](#update-checks). (On Android,
+the Google library that reads QR codes has its own usage reporting, see the
+[README](../README.md#offline-and-hotspots).) This page lists everything the Flutter app (Windows
+and Android) stores, where, and how it is protected.
 
 ## Where
 
@@ -19,7 +21,8 @@ Flutter app (Windows and Android) stores, where, and how it is protected.
 | Identity keys | Secure storage, `way2go.identity.v1` | The device's Ed25519 and ML-DSA-65 secret keys, as one opaque blob. | Secure storage. Never written anywhere else, never logged. |
 | Receive PIN | Secure storage, `way2go.receive-pin.v1` | The PIN senders must enter, if one is set. | Secure storage. Never in `settings.json`, never shown on screen after it is set, never logged. |
 | Identity record | `<app>/identity.json` | This device's fingerprint (public). | App folder. Lets Way2Go notice that an identity existed but can no longer be read. |
-| Settings | `<app>/settings.json` | Device name, folder for received files, whether a PIN is set (not the PIN), theme, history on/off and how long to keep it, receiving on/off, "Only accept from trusted devices", whether the first-time guide was seen. Used on Windows only: what closing the window does (ask, keep running, quit) and notifications on/off. | App folder. |
+| Settings | `<app>/settings.json` | Device name, folder for received files, whether a PIN is set (not the PIN), theme, history on/off and how long to keep it, receiving on/off, "Only accept from trusted devices", whether the first-time guide was seen, "Check for new versions" (off unless turned on). Used on Windows only: what closing the window does (ask, keep running, quit) and notifications on/off. | App folder. |
+| Update checks | `<app>/updates.json` | When Way2Go last asked GitHub for the newest version, the version number it got, and the version whose card you dismissed. Does not exist until the first check. | App folder. |
 | Trusted devices | `<app>/trusted.json` | For each device the user verified: its fingerprint (public), the name it last gave, a nickname if the user set one, its kind (phone, tablet, PC) and when it was verified. At most 100. | App folder. Verification codes are never stored. |
 | History | `<app>/history.json` | For each finished transfer: time, sent or received, the other device's name and kind, the name of the first file or folder ("Trip and 3 more"), number of files, total size and how it ended. At most 200 entries, kept forever, 30 days or 7 days as the user chooses. | App folder. Never file paths, IP addresses or fingerprints. Can be turned off and cleared. |
 | Shared files (Android) | The app's private cache, `cache/shared` | Copies of files another app shared to Way2Go, needed because Android gives only short-lived access to the originals. | Other apps cannot read it. Deleted when the transfer is over or turned down; anything left is deleted the next time Way2Go starts. |
@@ -93,7 +96,7 @@ entry is only replaced after the user removes it and verifies again.
 
 ## What other devices learn
 
-Only on the local network (Wi-Fi or hotspot), never the internet:
+This goes only to devices on the local network (Wi-Fi or hotspot), never to the internet:
 
 - While receiving is on: this device's name, kind, fingerprint and Ed25519 public key, in
   discovery messages. With receiving off, it still announces its name and fingerprint when
@@ -101,6 +104,27 @@ Only on the local network (Wi-Fi or hotspot), never the internet:
 - When sending: the names, folders and sizes of the files on offer, then the files, over
   post-quantum TLS; and the PIN, if the receiver asks for one. A receiver Way2Go does not know yet
   gets only this device's name and kind until you have confirmed the verification code.
+
+## Update checks
+
+Way2Go asks the internet one question, and only when you want it to: which version is the newest?
+
+- **When:** with **Check for new versions** on, when the app opens or comes back to the front, at
+  most once every 24 hours, whether or not the last try worked. It is off until you turn it on.
+  **Check now** asks once, right away, also while the switch is off. With the switch off and
+  **Check now** not pressed, no request is made.
+- **What is sent:** one HTTPS request to `api.github.com` for the description of Way2Go's newest
+  release. GitHub sees your IP address and that something called "Way2Go" asks. The request does not
+  include your version, your device, an identifier or anything about your files.
+- **What comes back:** Way2Go reads only the version number, and only if it is three plain numbers.
+  Texts and links in the answer are never shown or opened. Redirects are not followed, and an
+  answer that is slow (10 seconds) or long (256 KB) is dropped.
+- **What happens then:** if there is a newer version, the home screen and Settings say so. **See
+  what's new** opens <https://way2go.fyi/changelog> in your browser; that address is fixed in the
+  app. Way2Go never downloads or installs an update.
+
+Builds made with `--dart-define=WAY2GO_UPDATE_CHECK=false`, meant for app stores that deliver updates
+themselves, do not have this feature and never make the request.
 
 ## Logs
 
