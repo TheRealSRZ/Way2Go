@@ -486,8 +486,8 @@ mod tests {
 
         // Nothing matched: unknown, not "Public".
         let unknown = [network(Public, &["{CCCC}"])];
-        assert!(lan_categories(&unknown, &ifaces).is_empty());
-        assert!(lan_categories(&[], &ifaces).is_empty());
+        assert_eq!(lan_categories(&unknown, &ifaces), []);
+        assert_eq!(lan_categories(&[], &ifaces), []);
     }
 
     #[test]
