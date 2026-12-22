@@ -5,7 +5,7 @@
 > code in this repository. Nobody outside the project has checked it. Please read it as a map of
 > what we think the risks are, and tell us where it is wrong: see [SECURITY.md](../SECURITY.md).
 
-Last reviewed: December 2026, for v0.2.1. Design details: [crypto.md](crypto.md) and
+Last reviewed: December 2026, for v0.2.1, with what v0.3.0 adds described since. Design details: [crypto.md](crypto.md) and
 [protocol.md](protocol.md).
 
 ## Contents

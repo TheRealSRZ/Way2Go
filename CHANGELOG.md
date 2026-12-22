@@ -2,7 +2,12 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
-## Unreleased
+## 0.3.0
+
+Version 0.3.0 makes sending quicker and easier: share or drag files straight to Way2Go, queue several
+transfers, keep receiving on Windows with the window closed, and use the app in Bahasa Melayu.
+
+It works with devices that still have 0.2.1. With 0.2.0, the rule from 0.2.1 below still counts.
 
 ### Added
 
