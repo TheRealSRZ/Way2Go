@@ -1,0 +1,41 @@
+Way2Go menghantar fail dan folder terus dari satu peranti ke peranti lain, melalui rangkaian Wi-Fi atau hotspot telefon yang dikongsi. Tiada akaun, tiada awan dan tiada had saiz, dan ia berfungsi tanpa sambungan internet. Anda memerlukan Way2Go pada kedua-dua peranti: Android atau Windows.
+
+<b>Cara ia berfungsi</b>
+<ul>
+<li>Buka Way2Go pada kedua-dua peranti. Peranti berdekatan muncul dengan sendirinya.</li>
+<li>Pilih peranti dan fail anda, atau kongsi fail ke Way2Go dari mana-mana apl.</li>
+<li>Pada kali pertama, pastikan kedua-dua skrin menunjukkan kod yang sama.</li>
+<li>Penerima bersetuju, dan fail pun sampai.</li>
+</ul>
+Jika peranti tidak muncul, imbas kod QRnya, taip alamat IPnya atau biarkan Way2Go mengimbas rangkaian.
+
+<b>Peribadi</b>
+<ul>
+<li>Fail anda terus ke peranti lain, tidak pernah melalui pelayan.</li>
+<li>Tiada apa-apa disimpan sehingga penerima bersetuju.</li>
+<li>Tiada iklan, tiada penjejakan dan tiada laporan penggunaan.</li>
+</ul>
+
+<b>Selamat</b>
+<ul>
+<li>Disulitkan dengan TLS 1.3 dan pertukaran kunci yang turut melindungi daripada komputer kuantum masa depan.</li>
+<li>Percayai peranti sekali, dan Way2Go mengenalinya selepas itu serta memberi amaran jika identitinya berubah.</li>
+<li>Setiap fail disemak sebelum disimpan, dan fail sedia ada tidak pernah ditulis ganti.</li>
+<li>Anda boleh menetapkan PIN untuk menerima, atau terima fail hanya daripada peranti yang dipercayai.</li>
+</ul>
+
+<b>Memudahkan</b>
+<ul>
+<li>Pilih lebih banyak fail semasa penghantaran berjalan, dan fail itu menunggu giliran.</li>
+<li>Pemindahan yang terganggu disambung dari tempat ia berhenti.</li>
+<li>Pemindahan terus berjalan walaupun skrin dimatikan.</li>
+</ul>
+
+<b>Kebenaran</b>
+<ul>
+<li>Rangkaian: untuk mencari peranti lain dan menghantar fail kepadanya.</li>
+<li>Kamera: hanya untuk mengimbas kod QR, dan hanya apabila anda membuka pengimbas.</li>
+<li>Pemberitahuan: untuk menunjukkan kemajuan pemindahan dan fail yang sampai.</li>
+</ul>
+
+Way2Go masih keluaran awal dan belum menjalani audit keselamatan bebas. Kod sumber, reka bentuk keselamatan dan hadnya yang diketahui boleh dibaca di GitHub.

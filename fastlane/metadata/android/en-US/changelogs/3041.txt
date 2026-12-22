@@ -1,0 +1,6 @@
+- Share files to Way2Go from any app, then pick a device.
+- Pick more files while something is sending: they wait in a queue, and a failed transfer can be tried again.
+- QR codes are now read by an open-source scanner instead of Google's closed-source one.
+- A short guide explains connecting, codes and permissions the first time.
+- A notification tells you when a transfer in the background ends.
+- Way2Go now speaks Bahasa Melayu.

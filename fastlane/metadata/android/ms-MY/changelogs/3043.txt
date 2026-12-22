@@ -1,0 +1,6 @@
+- Kongsi fail ke Way2Go dari mana-mana apl, kemudian pilih peranti.
+- Pilih lebih banyak fail semasa menghantar: fail itu menunggu giliran, dan pemindahan yang gagal boleh dicuba semula.
+- Kod QR kini dibaca oleh pengimbas sumber terbuka, bukan lagi pengimbas sumber tertutup Google.
+- Panduan ringkas menerangkan sambungan, kod dan kebenaran pada kali pertama.
+- Pemberitahuan memberitahu anda apabila pemindahan di latar belakang tamat.
+- Way2Go kini dalam Bahasa Melayu.

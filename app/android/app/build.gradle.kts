@@ -1,3 +1,5 @@
+import com.android.build.api.variant.FilterConfiguration
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -23,10 +25,7 @@ android {
         // need the new ACCESS_LOCAL_NETWORK runtime permission for every LAN connection, which
         // Way2Go does not ask for yet. Raise this only together with that change.
         targetSdk = 36
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
+        // The build number from pubspec.yaml. The APKs get their final version codes below.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -47,6 +46,25 @@ android {
             // never update a published Way2Go. The release workflow signs the finished APKs with
             // the real key in a job of its own, so that no build code ever sees that key.
             signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+}
+
+// Version codes: 3000 + 10 * build number + 1 (armeabi-v7a), 2 (arm64-v8a), 3 (x86_64) or 4 (one
+// APK for all). Android installs an update only if its code is not lower, and a higher build number
+// always gives a higher code here, whichever kind of APK someone has or picks next. Flutter's own
+// scheme (1000 per ABI) does not: with it, a phone with the arm64 APK of 0.2.1 (code 2003) would
+// refuse the universal APK of 0.3.0 (code 4). The 3000 keeps the codes above everything published
+// before this scheme. F-Droid's recipe does the same sum (packaging/fdroid), so never change it.
+val abiSlots = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 3)
+val universalSlot = 4
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.outputs.forEach { output ->
+            val abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
+            val slot = if (abi == null) universalSlot else abiSlots.getValue(abi)
+            output.versionCode.set(3000 + 10 * flutter.versionCode + slot)
         }
     }
 }
