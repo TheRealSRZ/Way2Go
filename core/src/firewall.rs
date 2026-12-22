@@ -52,6 +52,8 @@ impl FirewallProfiles {
 /// every program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FirewallRule {
+    /// The rule names Way2Go's program file, rather than no program at all.
+    pub names_app: bool,
     /// The rule allows connections; otherwise it blocks them.
     pub allows: bool,
     /// `NET_FW_PROFILE_TYPE2` bits of the network categories it applies to.
@@ -69,6 +71,10 @@ impl FirewallRule {
         self.profiles & profile_bit(category) != 0
             && matches!(self.protocol, PROTOCOL_TCP | PROTOCOL_ANY)
             && ports_include(&self.local_ports, port)
+            // Every PC has rules without a program that seem to cover everything. They belong
+            // to Store apps and let nothing else through, so without a program only a rule
+            // for certain ports counts.
+            && (self.names_app || !covers_every_port(&self.local_ports))
     }
 }
 
@@ -150,15 +156,16 @@ fn profile_bit(category: NetworkCategory) -> i32 {
     }
 }
 
-/// Whether a rule's port list covers `port`. An empty list means every port. Names such as
-/// `RPC` stand for ports Way2Go does not use.
+/// Whether a rule's port list means every port.
+fn covers_every_port(list: &str) -> bool {
+    matches!(list.trim(), "" | "*")
+}
+
+/// Whether a rule's port list covers `port`. Names such as `RPC` stand for ports Way2Go does
+/// not use.
 fn ports_include(list: &str, port: u16) -> bool {
-    let list = list.trim();
-    list.is_empty()
+    covers_every_port(list)
         || list.split(',').map(str::trim).any(|entry| {
-            if entry == "*" {
-                return true;
-            }
             let (from, to) = entry.split_once('-').unwrap_or((entry, entry));
             match (from.trim().parse::<u16>(), to.trim().parse::<u16>()) {
                 (Ok(from), Ok(to)) => (from..=to).contains(&port),
@@ -220,6 +227,7 @@ mod tests {
 
     fn rule(allows: bool, categories: &[NetworkCategory]) -> FirewallRule {
         FirewallRule {
+            names_app: true,
             allows,
             profiles: categories.iter().map(|&c| profile_bit(c)).sum(),
             protocol: PROTOCOL_TCP,
@@ -353,6 +361,28 @@ mod tests {
                 "{ports}"
             );
         }
+    }
+
+    #[test]
+    fn rules_without_a_program_count_only_for_certain_ports() {
+        let without_program = |ports: &str| FirewallRule {
+            names_app: false,
+            protocol: PROTOCOL_ANY,
+            local_ports: ports.into(),
+            ..rule(true, &[Public])
+        };
+        // Store apps' rules, present on every PC.
+        for ports in ["", "*"] {
+            assert_eq!(
+                status(&[Public], &[without_program(ports)]),
+                Some(FirewallStatus::AppBlocked(Public))
+            );
+        }
+        // Someone opened Way2Go's port by hand.
+        assert_eq!(
+            status(&[Public], &[without_program("52020")]),
+            Some(FirewallStatus::Allowed)
+        );
     }
 
     #[test]

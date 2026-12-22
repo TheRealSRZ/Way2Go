@@ -221,7 +221,7 @@ fn read_profile(
 }
 
 /// `rule` if it is an enabled inbound rule that applies to `exe`: one that names it, or one
-/// for every program. Rules for Windows services and Store apps are not.
+/// without a program. Rules for Windows services and Store apps are not, as far as they say so.
 fn read_rule(rule: &INetFwRule3, exe: &Path) -> windows::core::Result<Option<FirewallRule>> {
     // SAFETY: plain COM getters on a live object; strings are owned `BSTR`s.
     unsafe {
@@ -230,10 +230,11 @@ fn read_rule(rule: &INetFwRule3, exe: &Path) -> windows::core::Result<Option<Fir
             return Ok(None);
         }
         let program = text(&rule.ApplicationName()?);
-        let applies = if program.is_empty() {
-            rule.ServiceName()?.is_empty() && rule.LocalAppPackageId()?.is_empty()
-        } else {
+        let names_app = !program.is_empty();
+        let applies = if names_app {
             same_program(&program, exe)
+        } else {
+            rule.ServiceName()?.is_empty() && rule.LocalAppPackageId()?.is_empty()
         };
         if !applies {
             return Ok(None);
@@ -245,6 +246,7 @@ fn read_rule(rule: &INetFwRule3, exe: &Path) -> windows::core::Result<Option<Fir
             && is_any(&text(&rule.LocalAddresses()?))
             && (interfaces.is_empty() || interfaces.eq_ignore_ascii_case("All"));
         Ok(Some(FirewallRule {
+            names_app,
             allows: rule.Action()? == NET_FW_ACTION_ALLOW,
             profiles: rule.Profiles()?,
             protocol: rule.Protocol()?,
