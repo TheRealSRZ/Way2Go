@@ -20,12 +20,18 @@ way2go_core = { path = "../../core" }
 # Wipes identity secret bytes from memory once they have been used (already used by the core).
 zeroize = "1"
 
-# Windows only: reads whether the PC's network is Public through the Network List Manager
-# (COM), so the app can explain why nothing can send to it. No processes are started.
+# Windows only: reads the network's category (Network List Manager) and Way2Go's firewall rules
+# (Windows Firewall API) through COM, so the app can explain why nothing can send to the PC. It
+# never changes the firewall. ShellExecuteW opens the matching page of Windows Settings.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.101.0", default-features = false, features = [
+    "Win32_NetworkManagement_WindowsFirewall",
     "Win32_Networking_NetworkListManager",
     "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [build-dependencies]

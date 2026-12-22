@@ -2,6 +2,17 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
+## Unreleased
+
+### Fixed
+
+- Windows: Way2Go now tells you when Windows Firewall is what keeps other devices from sending to
+  the PC, and shows the steps to allow it. Before, a phone could see the PC but only got "could not
+  reach", most often with the portable version, or on a phone hotspot, which Windows treats as a
+  Public network.
+- Windows: the "set this network to Private" message no longer shows when Way2Go is already allowed
+  on Public networks.
+
 ## 0.2.0
 
 Version 0.2 is about security and reliability.

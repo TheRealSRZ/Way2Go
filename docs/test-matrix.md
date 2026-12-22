@@ -67,7 +67,9 @@ seconds), then send S in the given direction.
 | D4 NV | N2, phone→PC | Same as D3. If Windows marked the hotspot Public, see N4 rows first | | |
 | D5 NV | N3 (PC on Ethernet, phone on Wi-Fi), PC→phone | Both list each other. File arrives | | |
 | D6 NV | N3, phone→PC | Same as D5 | | |
-| D7 NV | N4 (Windows network Public), phone→PC | PC home screen shows "Windows treats this network as Public..." hint. Sending to the PC fails with a clear error, no hang | | |
+| D7 NV | N4 (Windows network Public), phone→PC | Installed for all users: PC home screen shows "Windows treats this network as Public..." with steps and **Open network settings**. Sending to the PC fails with a clear error, no hang | | |
+| D7a NV | N4, portable zip in a new folder, cancel the Windows firewall prompt, phone→PC | PC home screen shows "Windows Firewall is blocking Way2Go..." with steps naming the **Public** box. **Open Windows Security** opens Windows Security | | |
+| D7b NV | After D7a: follow the steps on the PC, then phone→PC | Hint disappears within 15 s (or on switching back to Way2Go). The file arrives, with the network still Public | | |
 | D8 NV | N4, PC→phone | Sending from the PC still works | | |
 | D9 NV | N4, then set the network to Private in Windows Settings | Hint disappears within 15 s (or on switching back to Way2Go). Phone→PC now works | | |
 | D10 NV | N5 (client isolation), both directions | Devices likely do not appear. After about 20 s the client isolation hint shows. A send that fails says the device is unreachable. QR pairing does **not** help here (expected) | | |

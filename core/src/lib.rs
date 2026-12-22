@@ -21,6 +21,7 @@ pub mod channel;
 pub mod device;
 pub mod discovery;
 pub mod error;
+pub mod firewall;
 mod hexser;
 pub mod identity;
 pub mod net;

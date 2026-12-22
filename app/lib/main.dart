@@ -115,6 +115,9 @@ Future<void> _start({bool resetIdentity = false}) async {
           initialTrustedProvider.overrideWithValue(trusted),
           historyStoreProvider.overrideWithValue(historyStore),
           networkStatusReaderProvider.overrideWithValue(readRustNetworkStatus),
+          windowsSettingsOpenerProvider.overrideWithValue(
+            openRustWindowsSettings,
+          ),
           initialHistoryProvider.overrideWithValue(history),
           cryptoSummaryProvider.overrideWithValue(rust.cryptoSuiteSummary()),
         ],

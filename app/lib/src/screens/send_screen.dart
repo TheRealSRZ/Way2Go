@@ -256,8 +256,9 @@ String failureText(OutgoingTransfer t) {
     SendFailure.noSpace => "The other device doesn't have enough free space.",
     SendFailure.unreachable =>
       'Could not reach $name at ${t.device.ip}. Check that both devices are on '
-          'the same Wi-Fi or hotspot and that Way2Go is open on $name. On Windows, '
-          'allow Way2Go through the firewall for private networks.',
+          'the same Wi-Fi or hotspot and that Way2Go is open on $name. If it is a '
+          'Windows PC, its Windows Firewall may be blocking Way2Go: its home '
+          'screen shows how to allow it.',
     SendFailure.fileError => 'A file could not be read on this device.',
     SendFailure.ownDevice =>
       'That is this device. Pick another device to send to.',
