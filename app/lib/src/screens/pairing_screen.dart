@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../l10n.dart';
 import '../rust/api/types.dart';
 import '../send_flow.dart';
 import '../state/nearby.dart';
@@ -25,11 +26,21 @@ class PairingScreen extends ConsumerWidget {
     length: 2,
     child: Scaffold(
       appBar: AppBar(
-        title: const Text('Pair with a QR code'),
-        bottom: const TabBar(
+        // Smaller rather than cut off when the words are long.
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(context.l10n.pairWithQrCode),
+        ),
+        bottom: TabBar(
           tabs: [
-            Tab(icon: Icon(Icons.qr_code_2), text: 'Show my code'),
-            Tab(icon: Icon(Icons.qr_code_scanner), text: 'Scan a code'),
+            Tab(
+              icon: const Icon(Icons.qr_code_2),
+              text: context.l10n.showMyCode,
+            ),
+            Tab(
+              icon: const Icon(Icons.qr_code_scanner),
+              text: context.l10n.scanACode,
+            ),
           ],
         ),
       ),
@@ -58,27 +69,20 @@ class _ShowCodeState extends ConsumerState<_ShowCode> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     if (!ref.watch(settingsProvider.select((s) => s.receiving))) {
-      return const Readable(
+      return Readable(
         child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Receiving is off, so other devices cannot connect to this one. '
-            'Turn on Receive files in Settings to show a code.',
-            textAlign: TextAlign.center,
-          ),
+          padding: const EdgeInsets.all(24),
+          child: Text(l10n.receivingOffNoCode, textAlign: TextAlign.center),
         ),
       );
     }
     if (_links.isEmpty) {
-      return const Readable(
+      return Readable(
         child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'This device is not on a network. Connect to Wi-Fi or turn on a '
-            'hotspot to show a code.',
-            textAlign: TextAlign.center,
-          ),
+          padding: const EdgeInsets.all(24),
+          child: Text(l10n.noNetworkNoCode, textAlign: TextAlign.center),
         ),
       );
     }
@@ -88,8 +92,7 @@ class _ShowCodeState extends ConsumerState<_ShowCode> {
         padding: const EdgeInsets.all(24),
         children: [
           Text(
-            'On the other device, open Way2Go, tap the QR button, choose Scan a '
-            'code and point the camera here.',
+            l10n.showCodeHelp,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium,
           ),
@@ -104,7 +107,7 @@ class _ShowCodeState extends ConsumerState<_ShowCode> {
                 size: 240,
                 padding: EdgeInsets.zero,
                 backgroundColor: Colors.white,
-                semanticsLabel: 'QR code for this device',
+                semanticsLabel: l10n.qrCodeLabel,
               ),
             ),
           ),
@@ -126,14 +129,14 @@ class _ShowCodeState extends ConsumerState<_ShowCode> {
               ),
             ),
           const SizedBox(height: 8),
-          Text('IP address', style: theme.textTheme.labelMedium),
+          Text(l10n.ipAddress, style: theme.textTheme.labelMedium),
           SelectableText(
             link.ip,
             key: const Key('pairing-ip'),
             style: theme.textTheme.titleLarge,
           ),
           const SizedBox(height: 8),
-          Text('Link', style: theme.textTheme.labelMedium),
+          Text(l10n.link, style: theme.textTheme.labelMedium),
           SelectableText(link.link, style: theme.textTheme.bodySmall),
         ],
       ),
@@ -170,38 +173,27 @@ class _ScanCodeState extends ConsumerState<_ScanCode> {
       _error = null;
     });
     final backend = ref.read(backendProvider);
+    final l10n = context.l10n;
     try {
       final SendTarget target;
       try {
         target = backend.parsePairingLink(text.trim());
       } on Object {
-        throw const _PairingError(
-          'That is not a Way2Go code. Paste a link that starts with way2go://',
-        );
+        throw _PairingError(l10n.notAWay2GoCode);
       }
       if (target.fingerprint == backend.fingerprint) {
-        throw const _PairingError(
-          'That is this device\'s own code. Scan the code on the other device.',
-        );
+        throw _PairingError(l10n.ownCode);
       }
       final NearbyDevice device;
       try {
         device = await ref.read(nearbyProvider.notifier).lookup(text.trim());
       } on OwnDeviceException {
-        throw const _PairingError(
-          'That address is this device. Scan the code on the other device.',
-        );
+        throw _PairingError(l10n.ownAddressScanned);
       } on Object {
-        throw _PairingError(
-          'No Way2Go device answered at ${target.ip}. Check that both devices '
-          'are on the same network and that Way2Go is open there.',
-        );
+        throw _PairingError(l10n.noDeviceFromCode(target.ip));
       }
       if (device.fingerprint != target.fingerprint) {
-        throw const _PairingError(
-          'A different device answered at that address. Do not send to it; '
-          'ask for a fresh code.',
-        );
+        throw _PairingError(l10n.differentDeviceAnswered);
       }
       if (mounted) {
         await sendTo(context, ref, device, replace: true, verified: true);
@@ -216,6 +208,7 @@ class _ScanCodeState extends ConsumerState<_ScanCode> {
   @override
   Widget build(BuildContext context) {
     final canScan = ref.watch(canScanProvider);
+    final l10n = context.l10n;
     final theme = Theme.of(context);
     return Readable(
       child: ListView(
@@ -236,15 +229,9 @@ class _ScanCodeState extends ConsumerState<_ScanCode> {
               ),
             ),
             const SizedBox(height: 16),
-            Text(
-              'Point the camera at the code on the other device, or paste its link.',
-              style: theme.textTheme.bodyMedium,
-            ),
+            Text(l10n.pointCamera, style: theme.textTheme.bodyMedium),
           ] else
-            Text(
-              'Paste the link shown under the QR code on the other device.',
-              style: theme.textTheme.bodyMedium,
-            ),
+            Text(l10n.pasteLinkHelp, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 12),
           TextField(
             controller: _controller,
@@ -254,10 +241,10 @@ class _ScanCodeState extends ConsumerState<_ScanCode> {
             },
             onSubmitted: _use,
             decoration: InputDecoration(
-              labelText: 'Way2Go link',
+              labelText: l10n.way2goLink,
               hintText: 'way2go://192.168.1.20:52020/…',
               errorText: _error,
-              errorMaxLines: 3,
+              errorMaxLines: 6,
             ),
           ),
           const SizedBox(height: 12),
@@ -265,7 +252,7 @@ class _ScanCodeState extends ConsumerState<_ScanCode> {
             alignment: Alignment.centerRight,
             child: FilledButton(
               onPressed: _busy ? null : () => _use(_controller.text),
-              child: Text(_busy ? 'Connecting…' : 'Connect'),
+              child: Text(_busy ? l10n.connecting : l10n.connect),
             ),
           ),
         ],

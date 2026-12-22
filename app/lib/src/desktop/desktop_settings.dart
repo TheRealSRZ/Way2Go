@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n.dart';
 import '../state/settings.dart';
+import '../widgets/common.dart';
 
 /// The settings that only make sense on Windows: what closing the window does, and
 /// notifications (Android has its own page for those).
@@ -14,48 +16,41 @@ class DesktopSettings extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ListTile(
           leading: const Icon(Icons.close),
-          title: const Text('When I close the window'),
+          title: Text(l10n.whenClosed),
           subtitle: Text(switch (settings.whenClosed) {
-            WhenClosed.ask => 'Way2Go asks what to do',
-            WhenClosed.keep =>
-              'Way2Go stays in the notification area and can receive files',
-            WhenClosed.quit =>
-              'Way2Go stops, and receives nothing until you open it',
+            WhenClosed.ask => l10n.whenClosedAsk,
+            WhenClosed.keep => l10n.whenClosedKeep,
+            WhenClosed.quit => l10n.whenClosedQuit,
           }),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: SegmentedButton<WhenClosed>(
+            child: Choices(
               key: const Key('when-closed'),
-              segments: const [
-                ButtonSegment(value: WhenClosed.ask, label: Text('Ask me')),
-                ButtonSegment(
-                  value: WhenClosed.keep,
-                  label: Text('Keep running'),
-                ),
-                ButtonSegment(value: WhenClosed.quit, label: Text('Quit')),
+              choices: [
+                (value: WhenClosed.ask, label: l10n.askMe, icon: null),
+                (value: WhenClosed.keep, label: l10n.keepRunning, icon: null),
+                (value: WhenClosed.quit, label: l10n.quit, icon: null),
               ],
-              selected: {settings.whenClosed},
-              onSelectionChanged: (choice) =>
-                  onChanged(settings.copyWith(whenClosed: choice.single)),
+              selected: settings.whenClosed,
+              onChanged: (choice) =>
+                  onChanged(settings.copyWith(whenClosed: choice)),
             ),
           ),
         ),
         SwitchListTile(
           key: const Key('notifications-switch'),
           secondary: const Icon(Icons.notifications_outlined),
-          title: const Text('Notifications'),
-          subtitle: const Text(
-            'Tells you about incoming files and finished transfers when '
-            'another window is in front',
-          ),
+          title: Text(l10n.notifications),
+          subtitle: Text(l10n.notificationsHelp),
           value: settings.notifications,
           onChanged: (on) => onChanged(settings.copyWith(notifications: on)),
         ),

@@ -4,10 +4,11 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../format.dart';
+import '../l10n.dart';
 import '../notices.dart';
 import '../platform.dart';
 import '../state/incoming.dart';
+import '../state/language.dart';
 import '../state/outgoing.dart';
 
 /// The Android side of background transfers, or null where there is none (desktop, tests).
@@ -49,18 +50,21 @@ class _BackgroundTransfersState extends ConsumerState<BackgroundTransfers> {
     _controller = controller;
     final feed = NoticeFeed();
     void update() {
+      final l10n = stringsNow(ref.read);
       final incoming = ref.read(incomingProvider);
       final queue = ref.read(sendQueueProvider);
       final outgoing = queue.where((t) => t.isActive).firstOrNull;
       final waiting = queue.where((t) => t.isQueued).length;
       // Before the service stops, which is what lets Android put the app to sleep.
-      for (final notice in feed.next(incoming, queue)) {
+      for (final notice in feed.next(l10n, incoming, queue)) {
         // The offer and the running transfer have notifications of their own.
         if (notice.kind == NoticeKind.ended) controller.onEnded(notice);
       }
       controller
-        ..onOffer(describeOffer(incoming))
-        ..onTransfers(describeTransfers(incoming, outgoing, waiting: waiting));
+        ..onOffer(describeOffer(l10n, incoming))
+        ..onTransfers(
+          describeTransfers(l10n, incoming, outgoing, waiting: waiting),
+        );
       final receiving = incoming?.running ?? incoming;
       if (receiving != null) {
         controller.onSaved(receiving.session, receiving.saved.values);
@@ -70,6 +74,8 @@ class _BackgroundTransfersState extends ConsumerState<BackgroundTransfers> {
     ref
       ..listenManual(incomingProvider, (_, _) => update())
       ..listenManual(sendQueueProvider, (_, _) => update());
+    // Puts the notification of a running transfer in the new language.
+    listenToLanguage(ref, update);
     update();
   }
 
@@ -115,59 +121,61 @@ class TransferNotice {
 /// status (receiving or sending), so the service keeps running and the transfer can resume
 /// while the app is in the background.
 TransferNotice? describeTransfers(
+  AppLocalizations l10n,
   IncomingTransfer? incoming,
   OutgoingTransfer? outgoing, {
   int waiting = 0,
 }) {
   final receiving = incoming?.running;
   final sending = outgoing != null && outgoing.isActive ? outgoing : null;
-  final more = waiting == 0 ? '' : ' · $waiting more waiting';
+  final more = waiting == 0 ? '' : ' · ${l10n.moreWaiting(waiting)}';
 
   if (receiving != null && sending != null) {
     final total = receiving.totalSize + sending.totalSize;
     final done = receiving.receivedBytes + sending.sentBytes;
     return TransferNotice(
-      title: 'Sending and receiving files',
-      text:
-          '${fileCount(receiving.files.length)} in, '
-          '${fileCount(sending.files.length)} out',
+      title: l10n.ongoingBoth,
+      text: l10n.ongoingBothCounts(
+        receiving.files.length,
+        sending.files.length,
+      ),
       percent: _percent(done, total),
     );
   }
   if (receiving != null) {
     final percent = _percent(receiving.receivedBytes, receiving.totalSize);
-    final name = noticeName(receiving.senderName);
+    final name = noticeName(l10n, receiving.senderName);
     return TransferNotice(
       title: receiving.waitingForSender
-          ? 'Waiting for $name to reconnect'
-          : 'Receiving from $name',
-      text: '${fileCount(receiving.files.length)} · $percent%',
+          ? l10n.ongoingWaitingForSender(name)
+          : l10n.ongoingReceiving(name),
+      text: '${l10n.fileCount(receiving.files.length)} · $percent%',
       percent: percent,
     );
   }
   if (sending != null) {
-    final name = noticeName(sending.device.name);
+    final name = noticeName(l10n, sending.device.name);
     final files = sending.files.isEmpty
         ? 'Way2Go'
-        : fileCount(sending.files.length);
+        : l10n.fileCount(sending.files.length);
     switch (sending.status) {
       case SendStatus.sending:
         final percent = _percent(sending.sentBytes, sending.totalSize);
         return TransferNotice(
           title: sending.isReconnecting
-              ? 'Reconnecting to $name'
-              : 'Sending to $name',
+              ? l10n.ongoingReconnecting(name)
+              : l10n.ongoingSending(name),
           text: '$files · $percent%$more',
           percent: percent,
         );
       case SendStatus.confirming:
         return TransferNotice(
-          title: 'Compare the code with $name',
-          text: 'Nothing is sent until you confirm it',
+          title: l10n.compareCodeWith(name),
+          text: l10n.ongoingCodeText,
         );
       case SendStatus.waiting:
         return TransferNotice(
-          title: 'Waiting for $name to accept',
+          title: l10n.ongoingWaiting(name),
           text: '$files$more',
         );
       case SendStatus.queued:
@@ -176,7 +184,7 @@ TransferNotice? describeTransfers(
       case SendStatus.done:
       case SendStatus.cancelled:
       case SendStatus.failed:
-        return TransferNotice(title: 'Connecting to $name', text: files);
+        return TransferNotice(title: l10n.ongoingConnecting(name), text: files);
     }
   }
   return null;

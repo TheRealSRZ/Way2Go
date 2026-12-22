@@ -22,11 +22,14 @@
     <!-- Hardening:
          - no backups or device-to-device copies of app data (it holds the identity keys);
          - plain HTTP off and only system certificate authorities for Android's own networking
-           (Way2Go's transfers use their own pinned TLS 1.3 in the Rust core). -->
+           (Way2Go's transfers use their own pinned TLS 1.3 in the Rust core).
+         localeConfig lists the languages for Android 13's own language setting; older versions
+         ignore it. -->
     <application
         android:label="Way2Go"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:localeConfig="@xml/locales_config"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:usesCleartextTraffic="false"

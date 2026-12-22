@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
 import '../json_store.dart';
+import '../l10n.dart';
 import '../rust/api/types.dart';
 import 'incoming.dart';
 import 'outgoing.dart';
@@ -45,6 +46,7 @@ class HistoryEntry {
     required this.fileCount,
     required this.totalBytes,
     required this.outcome,
+    this.more = 0,
   });
 
   final DateTime time;
@@ -54,11 +56,18 @@ class HistoryEntry {
   final String peerName;
   final DeviceKind peerKind;
 
-  /// The first file or folder, with "and N more" if there were others.
+  /// The first file or folder.
   final String label;
+
+  /// How many other files and folders there were. Kept as a number, so the page can say it in
+  /// whatever language the app shows.
+  final int more;
   final int fileCount;
   final int totalBytes;
   final TransferOutcome outcome;
+
+  /// What was transferred, for a list.
+  ItemSummary get items => ItemSummary(label, more);
 
   Map<String, Object?> toJson() => {
     't': time.toUtc().toIso8601String(),
@@ -66,6 +75,7 @@ class HistoryEntry {
     'peer': peerName,
     'kind': peerKind.name,
     'label': label,
+    if (more > 0) 'more': more,
     'files': fileCount,
     'bytes': totalBytes,
     'outcome': outcome.name,
@@ -81,17 +91,28 @@ class HistoryEntry {
     final files = json['files'];
     final bytes = json['bytes'];
     if (time == null || direction == null || outcome == null) return null;
+    var label = '${json['label'] ?? ''}';
+    var more = json['more'];
+    // Up to version 0.2 the label itself said "Trip and 3 more".
+    final old = more == null ? _oldLabel.firstMatch(label) : null;
+    if (old != null) {
+      label = old.group(1)!;
+      more = int.parse(old.group(2)!);
+    }
     return HistoryEntry(
       time: time.toLocal(),
       direction: direction,
       peerName: '${json['peer'] ?? ''}',
       peerKind: kind,
-      label: '${json['label'] ?? ''}',
+      label: label,
+      more: more is int && more > 0 ? more : 0,
       fileCount: files is int ? files : 0,
       totalBytes: bytes is int ? bytes : 0,
       outcome: outcome,
     );
   }
+
+  static final _oldLabel = RegExp(r'^(.+) and (\d{1,6}) more$', dotAll: true);
 
   static T? _byName<T extends Enum>(List<T> values, Object? name) {
     for (final v in values) {
@@ -101,29 +122,38 @@ class HistoryEntry {
   }
 }
 
-/// Describes what was sent without listing it: "Holiday" or "report.pdf and 2 more".
-String describeItems(List<TransferFile> files) {
-  final tops = <String>[];
-  for (final f in files) {
-    final folder = f.folder;
-    final top = folder != null && folder.isNotEmpty
-        ? folder
-              .split('/')
-              .firstWhere((s) => s.isNotEmpty, orElse: () => f.name)
-        : f.name;
-    if (!tops.contains(top)) tops.add(top);
-  }
-  if (tops.isEmpty) return 'Nothing';
-  if (tops.length == 1) return tops.first;
-  return '${tops.first} and ${tops.length - 1} more';
-}
+/// What a transfer holds, without listing it: "Holiday" or "report.pdf and 2 more".
+@immutable
+class ItemSummary {
+  const ItemSummary(this.first, [this.more = 0]);
 
-/// The same for paths picked on this device, before the file list is known.
-String describePaths(List<String> paths) {
-  final names = [for (final p in paths) baseName(p)];
-  if (names.isEmpty) return 'Nothing';
-  if (names.length == 1) return names.first;
-  return '${names.first} and ${names.length - 1} more';
+  /// The files of an offer, where a folder counts as one.
+  factory ItemSummary.ofFiles(List<TransferFile> files) => ItemSummary._of({
+    for (final f in files)
+      (f.folder ?? '')
+          .split('/')
+          .firstWhere((s) => s.isNotEmpty, orElse: () => f.name),
+  });
+
+  /// The same for paths picked on this device, before the file list is known.
+  factory ItemSummary.ofPaths(List<String> paths) =>
+      ItemSummary._of([for (final p in paths) baseName(p)]);
+
+  factory ItemSummary._of(Iterable<String> names) => names.isEmpty
+      ? const ItemSummary('')
+      : ItemSummary(names.first, names.length - 1);
+
+  /// The name of the first file or folder, or empty if there is none.
+  final String first;
+
+  /// How many others there are.
+  final int more;
+
+  String text(AppLocalizations l10n) => first.isEmpty
+      ? l10n.nothing
+      : more == 0
+      ? first
+      : l10n.andMore(first, more);
 }
 
 /// Where the history is saved. Overridden in `main` and in tests.
@@ -253,12 +283,16 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
       default:
         return null;
     }
+    final items = t.files.isEmpty
+        ? ItemSummary.ofPaths(t.paths)
+        : ItemSummary.ofFiles(t.files);
     return HistoryEntry(
       time: ref.read(clockProvider)(),
       direction: TransferDirection.sent,
       peerName: t.device.name,
       peerKind: t.device.kind,
-      label: t.files.isEmpty ? describePaths(t.paths) : describeItems(t.files),
+      label: items.first,
+      more: items.more,
       fileCount: t.files.isEmpty ? t.paths.length : t.files.length,
       totalBytes: t.totalSize,
       outcome: outcome,
@@ -278,12 +312,14 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
     } else {
       outcome = TransferOutcome.cancelled;
     }
+    final items = ItemSummary.ofFiles(t.files);
     return HistoryEntry(
       time: ref.read(clockProvider)(),
       direction: TransferDirection.received,
       peerName: t.senderName,
       peerKind: t.senderKind,
-      label: describeItems(t.files),
+      label: items.first,
+      more: items.more,
       fileCount: t.files.length,
       totalBytes: t.totalSize,
       outcome: outcome,

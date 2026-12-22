@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:way2go/src/l10n.dart';
 import 'package:way2go/src/network_help.dart';
 import 'package:way2go/src/rust/api/network.dart'
     show WindowsFirewall, WindowsSettingsPage;
@@ -9,6 +10,7 @@ import 'package:way2go/src/state/outgoing.dart';
 import 'package:way2go/src/state/providers.dart';
 
 import 'fake_backend.dart';
+import 'helpers.dart' show en;
 
 /// Answers whatever `status` holds when asked; counts the reads.
 class FakeNetwork {
@@ -47,7 +49,7 @@ final laptop = NearbyDevice(
   port: 52020,
 );
 
-String text(NetworkHint hint) => networkHintText(hint);
+String text(NetworkHint hint) => networkHintText(en, hint);
 
 Future<(FakeBackend, ProviderContainer)> pumpHints(
   WidgetTester tester,
@@ -66,7 +68,11 @@ Future<(FakeBackend, ProviderContainer)> pumpHints(
         if (openSettings != null)
           windowsSettingsOpenerProvider.overrideWithValue(openSettings),
       ],
-      child: const MaterialApp(home: Scaffold(body: NetworkHints())),
+      child: const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: NetworkHints()),
+      ),
     ),
   );
   await tester.pump();
@@ -137,7 +143,7 @@ void main() {
     });
 
     test('the steps name the box to tick for the network in use', () {
-      String steps(NetworkHint hint) => networkHintSteps(hint).join('\n');
+      String steps(NetworkHint hint) => networkHintSteps(en, hint).join('\n');
       expect(steps(NetworkHint.firewallPublic), contains('its Public box'));
       expect(steps(NetworkHint.firewallPrivate), contains('its Private box'));
       expect(steps(NetworkHint.windowsPublic), contains('Private network'));

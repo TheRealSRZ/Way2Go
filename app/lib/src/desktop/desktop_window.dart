@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n.dart';
 import '../notices.dart';
 import '../state/incoming.dart';
+import '../state/language.dart';
 import '../state/outgoing.dart';
 import '../state/settings.dart';
 import 'desktop_shell.dart';
@@ -48,6 +50,7 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
     ref
       ..listenManual(incomingProvider, (_, _) => _tell())
       ..listenManual(sendQueueProvider, (_, _) => _tell());
+    listenToLanguage(ref, () => unawaited(shell.setLabels(_labels())));
   }
 
   @override
@@ -57,15 +60,19 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
     super.dispose();
   }
 
-  TrayLabels _labels() => const TrayLabels(
-    tooltip: 'Way2Go',
-    open: 'Open Way2Go',
-    quit: 'Quit Way2Go',
-  );
+  TrayLabels _labels() {
+    final l10n = stringsNow(ref.read);
+    return TrayLabels(
+      tooltip: 'Way2Go',
+      open: l10n.trayOpen,
+      quit: l10n.trayQuit,
+    );
+  }
 
   /// Shows a notification for whatever is new. The shell skips it while the window is in front.
   void _tell() {
     final notices = _feed.next(
+      stringsNow(ref.read),
       ref.read(incomingProvider),
       ref.read(sendQueueProvider),
     );
@@ -98,22 +105,17 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
     final keep = await _ask(
       (context) => AlertDialog(
         key: const Key('keep-running'),
-        title: const Text('Keep Way2Go running?'),
-        content: const Text(
-          'Way2Go can stay in the notification area, next to the clock, so '
-          'this PC can still receive files. Or quit, and receive nothing until '
-          'you open it again.\n\n'
-          'You can change this in Settings.',
-        ),
+        title: Text(context.l10n.keepRunningTitle),
+        content: Text(context.l10n.keepRunningBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Quit'),
+            child: Text(context.l10n.quit),
           ),
           FilledButton(
             autofocus: true,
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Keep running'),
+            child: Text(context.l10n.keepRunning),
           ),
         ],
       ),
@@ -151,20 +153,17 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
       final sure = await _ask(
         (context) => AlertDialog(
           key: const Key('quit-while-busy'),
-          title: const Text('Quit and stop the transfers?'),
-          content: const Text(
-            'Way2Go is still sending or receiving files. If you quit now, '
-            'those transfers stop.',
-          ),
+          title: Text(context.l10n.quitWhileBusyTitle),
+          content: Text(context.l10n.quitWhileBusyBody),
           actions: [
             TextButton(
               autofocus: true,
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Keep Way2Go open'),
+              child: Text(context.l10n.keepOpen),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Quit and stop'),
+              child: Text(context.l10n.quitAndStop),
             ),
           ],
         ),

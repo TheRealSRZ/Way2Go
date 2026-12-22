@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n.dart';
 import '../state/settings.dart';
 import '../state/updates.dart';
 import '../update_check.dart';
@@ -76,7 +77,7 @@ class UpdateCard extends ConsumerWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Way2Go $version is out',
+                      context.l10n.updateOut('$version'),
                       style: theme.textTheme.titleSmall,
                     ),
                   ),
@@ -86,9 +87,9 @@ class UpdateCard extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(left: 36),
                 child: Text(
-                  'You have ${ref.watch(appVersionProvider)}. Way2Go never '
-                  'installs updates by itself, so download the new version '
-                  'when you are ready.',
+                  context.l10n.updateOutBody(
+                    '${ref.watch(appVersionProvider)}',
+                  ),
                   style: theme.textTheme.bodySmall,
                 ),
               ),
@@ -99,7 +100,7 @@ class UpdateCard extends ConsumerWidget {
                   children: [
                     TextButton(
                       onPressed: ref.read(updatesProvider.notifier).dismiss,
-                      child: const Text('Dismiss'),
+                      child: Text(context.l10n.dismiss),
                     ),
                     const _SeeWhatsNew(),
                   ],
@@ -120,17 +121,11 @@ class _SeeWhatsNew extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => TextButton(
     onPressed: () async {
       final messenger = ScaffoldMessenger.of(context);
+      final failed = context.l10n.browserFailed(changelogAddress);
       if (await ref.read(changelogOpenerProvider)()) return;
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Way2Go could not open your browser. Visit $changelogAddress to '
-            'see what is new.',
-          ),
-        ),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
     },
-    child: const Text("See what's new"),
+    child: Text(context.l10n.seeWhatsNew),
   );
 }
 
@@ -170,18 +165,15 @@ class _UpdateSettingsState extends ConsumerState<UpdateSettings>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final l10n = context.l10n;
     final installed = ref.watch(appVersionProvider);
     final newer = ref.watch(newerVersionProvider);
     final status = switch (_answer) {
-      _ when _checking => 'Asking GitHub…',
-      UpdateAnswer.unreachable =>
-        'Way2Go could not reach GitHub. Check your internet connection and '
-            'try again.',
-      _ when newer != null =>
-        'Way2Go $newer is out. Way2Go never installs updates by itself, so '
-            'download the new version when you are ready.',
-      UpdateAnswer.upToDate => 'You have the newest version',
-      _ => 'Check now asks GitHub once',
+      _ when _checking => l10n.askingGitHub,
+      UpdateAnswer.unreachable => l10n.gitHubUnreachable,
+      _ when newer != null => l10n.updateAvailable('$newer'),
+      UpdateAnswer.upToDate => l10n.newestVersion,
+      _ => l10n.checkNowHelp,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -189,29 +181,32 @@ class _UpdateSettingsState extends ConsumerState<UpdateSettings>
         SwitchListTile(
           key: const Key('check-updates-switch'),
           secondary: const Icon(Icons.update),
-          title: const Text('Check for new versions'),
-          subtitle: const Text(
-            'About once a day, Way2Go asks GitHub whether there is a newer '
-            'version. GitHub sees your IP address, but nothing about your '
-            'files or devices.',
-          ),
+          title: Text(l10n.checkForVersions),
+          subtitle: Text(l10n.checkForVersionsHelp),
           value: ref.watch(settingsProvider.select((s) => s.checkUpdates)),
           onChanged: widget.onChanged,
         ),
         ListTile(
           leading: const Icon(Icons.new_releases_outlined),
-          title: Text('Version $installed is installed'),
+          title: Text(l10n.versionInstalled('$installed')),
           subtitle: Semantics(liveRegion: true, child: Text(status)),
-          trailing: TextButton(
-            onPressed: _checking ? null : _check,
-            child: const Text('Check now'),
+        ),
+        // Under the text and not beside it, where it would squeeze the text on a phone.
+        Padding(
+          padding: const EdgeInsets.only(left: 44),
+          child: Wrap(
+            children: [
+              TextButton(
+                onPressed: _checking ? null : _check,
+                child: Text(l10n.checkNow),
+              ),
+              if (newer != null &&
+                  !_checking &&
+                  _answer != UpdateAnswer.unreachable)
+                const _SeeWhatsNew(),
+            ],
           ),
         ),
-        if (newer != null && !_checking && _answer != UpdateAnswer.unreachable)
-          const Padding(
-            padding: EdgeInsets.only(left: 44),
-            child: _SeeWhatsNew(),
-          ),
       ],
     );
   }

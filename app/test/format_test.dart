@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:way2go/src/format.dart';
 import 'package:way2go/src/state/progress.dart';
 
+import 'helpers.dart';
+
 void main() {
   test('groupFingerprint handles short input', () {
     expect(groupFingerprint('abcdef'), 'ABCD EF');
@@ -13,20 +15,26 @@ void main() {
   });
 
   test('bytes are formatted in binary units', () {
-    expect(formatBytes(0), '0 B');
-    expect(formatBytes(1023), '1023 B');
-    expect(formatBytes(1536), '2 KB');
-    expect(formatBytes(5 * 1024 * 1024 + 300 * 1024), '5.3 MB');
-    expect(formatBytes(150 * 1024 * 1024), '150 MB');
-    expect(formatBytes(3 * 1024 * 1024 * 1024), '3.0 GB');
+    expect(formatBytes(en, 0), '0 B');
+    expect(formatBytes(en, 1023), '1023 B');
+    expect(formatBytes(en, 1536), '2 KB');
+    expect(formatBytes(en, 5 * 1024 * 1024 + 300 * 1024), '5.3 MB');
+    expect(formatBytes(en, 150 * 1024 * 1024), '150 MB');
+    expect(formatBytes(en, 3 * 1024 * 1024 * 1024), '3.0 GB');
   });
 
   test('durations read naturally', () {
-    expect(formatDuration(const Duration(milliseconds: 200)), '1 s');
-    expect(formatDuration(const Duration(seconds: 42)), '42 s');
-    expect(formatDuration(const Duration(minutes: 3, seconds: 20)), '3 min');
-    expect(formatDuration(const Duration(hours: 1, minutes: 20)), '1 h 20 min');
-    expect(formatDuration(const Duration(hours: 2)), '2 h');
+    expect(formatDuration(en, const Duration(milliseconds: 200)), '1 s');
+    expect(formatDuration(en, const Duration(seconds: 42)), '42 s');
+    expect(
+      formatDuration(en, const Duration(minutes: 3, seconds: 20)),
+      '3 min',
+    );
+    expect(
+      formatDuration(en, const Duration(hours: 1, minutes: 20)),
+      '1 h 20 min',
+    );
+    expect(formatDuration(en, const Duration(hours: 2)), '2 h');
   });
 
   test('rate meter measures over its window', () {

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:way2go/src/json_store.dart';
+import 'package:way2go/src/l10n.dart';
 import 'package:way2go/src/rust/api/types.dart';
 import 'package:way2go/src/screens/history_screen.dart';
 import 'package:way2go/src/screens/settings_screen.dart';
@@ -416,24 +417,29 @@ void main() {
     });
 
     test('items are described without listing them', () {
-      expect(describeItems([file('1', 'a.pdf', 1)]), 'a.pdf');
+      String describe(ItemSummary items) => items.text(en);
+      expect(describe(ItemSummary.ofFiles([file('1', 'a.pdf', 1)])), 'a.pdf');
       expect(
-        describeItems([
-          file('1', 'x.jpg', 1, folder: 'Trip/Day 1/'),
-          file('2', 'y.jpg', 1, folder: 'Trip/'),
-        ]),
+        describe(
+          ItemSummary.ofFiles([
+            file('1', 'x.jpg', 1, folder: 'Trip/Day 1/'),
+            file('2', 'y.jpg', 1, folder: 'Trip/'),
+          ]),
+        ),
         'Trip',
       );
       expect(
-        describeItems([
-          file('1', 'a.pdf', 1),
-          file('2', 'b.pdf', 1),
-          file('3', 'c.jpg', 1, folder: 'Pics/'),
-        ]),
+        describe(
+          ItemSummary.ofFiles([
+            file('1', 'a.pdf', 1),
+            file('2', 'b.pdf', 1),
+            file('3', 'c.jpg', 1, folder: 'Pics/'),
+          ]),
+        ),
         'a.pdf and 2 more',
       );
       expect(
-        describePaths([r'C:\Users\me\Trip', '/tmp/a.txt']),
+        describe(ItemSummary.ofPaths([r'C:\Users\me\Trip', '/tmp/a.txt'])),
         'Trip and 1 more',
       );
     });
@@ -442,6 +448,8 @@ void main() {
       late BuildContext context;
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Builder(
             builder: (c) {
               context = c;

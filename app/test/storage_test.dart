@@ -454,7 +454,10 @@ void main() {
       );
       await settle(tester);
       final saved = jsonEncode(store.value);
-      expect(saved, contains('report.pdf and 1 more'));
+      expect(
+        saved,
+        allOf(contains('"label":"report.pdf"'), contains('"more":1')),
+      );
       for (final secret in [
         r'C:\\Users',
         '/home/me',

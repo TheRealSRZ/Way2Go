@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../rust/api/types.dart';
 import '../state/outgoing.dart';
 import '../state/trusted.dart';
@@ -27,6 +28,7 @@ class SendScreen extends ConsumerWidget {
     }
     final notifier = ref.read(sendQueueProvider.notifier);
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final trusted = ref.watch(trustedProvider)[t.device.fingerprint];
     final name = trusted?.displayName ?? t.device.name;
     final code = t.verificationCode;
@@ -38,7 +40,7 @@ class SendScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text('Send to $name')),
+      appBar: AppBar(title: Text(l10n.sendToDevice(name))),
       body: Readable(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -54,7 +56,7 @@ class SendScreen extends ConsumerWidget {
                       Text(name, style: theme.textTheme.titleMedium),
                       if (trusted != null) const TrustedBadge(),
                       Text(
-                        sendStatusText(t),
+                        sendStatusText(l10n, t),
                         key: const Key('send-status'),
                         style: theme.textTheme.bodyMedium,
                       ),
@@ -81,8 +83,7 @@ class SendScreen extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  '$name does not know what you are sending yet. It finds out '
-                  'once you confirm that the codes match.',
+                  l10n.receiverDoesNotKnow(name),
                   style: theme.textTheme.bodySmall,
                   textAlign: TextAlign.center,
                 ),
@@ -114,7 +115,8 @@ class SendScreen extends ConsumerWidget {
             const SizedBox(height: 16),
             if (t.files.isNotEmpty) ...[
               Text(
-                '${fileCount(t.files.length)} · ${formatBytes(t.totalSize)}',
+                '${l10n.fileCount(t.files.length)} · '
+                '${formatBytes(l10n, t.totalSize)}',
                 style: theme.textTheme.labelLarge,
               ),
               for (final f in t.files.take(200))
@@ -124,7 +126,7 @@ class SendScreen extends ConsumerWidget {
                   done: t.confirmed.contains(f.id),
                 ),
               if (t.files.length > 200)
-                Text('…and ${t.files.length - 200} more'),
+                Text(l10n.moreFiles(t.files.length - 200)),
             ],
           ],
         ),
@@ -132,8 +134,12 @@ class SendScreen extends ConsumerWidget {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          // Puts the buttons below each other when they do not fit side by side.
+          child: OverflowBar(
+            alignment: MainAxisAlignment.end,
+            overflowAlignment: OverflowBarAlignment.end,
+            spacing: 8,
+            overflowSpacing: 8,
             children: [
               if (!t.isOver)
                 OutlinedButton(
@@ -143,33 +149,31 @@ class SendScreen extends ConsumerWidget {
                     if (t.isQueued) Navigator.of(context).pop();
                   },
                   child: Text(
-                    t.isQueued ? 'Remove from queue' : 'Cancel transfer',
+                    t.isQueued ? l10n.removeFromQueue : l10n.cancelTransfer,
                   ),
                 ),
               if (t.status == SendStatus.confirming) ...[
-                const SizedBox(width: 8),
                 FilledButton(
                   onPressed: () => notifier.confirmCode(id),
-                  child: const Text('Codes match, send'),
+                  child: Text(l10n.codesMatchSend),
                 ),
               ],
               if (t.status == SendStatus.failed) ...[
-                TextButton(onPressed: close, child: const Text('Close')),
-                const SizedBox(width: 8),
+                TextButton(onPressed: close, child: Text(l10n.close)),
                 if (t.failure == SendFailure.pinRequired)
                   FilledButton(
                     onPressed: () => askPinAndRetry(context, ref, t),
-                    child: const Text('Enter PIN'),
+                    child: Text(l10n.enterPin),
                   )
                 else if (t.canRetry)
                   FilledButton(
                     onPressed: () => notifier.retry(id),
-                    child: const Text('Try again'),
+                    child: Text(l10n.tryAgain),
                   ),
               ],
               if (t.status == SendStatus.done ||
                   t.status == SendStatus.cancelled)
-                FilledButton(onPressed: close, child: const Text('Done')),
+                FilledButton(onPressed: close, child: Text(l10n.done)),
             ],
           ),
         ),
@@ -179,19 +183,22 @@ class SendScreen extends ConsumerWidget {
 }
 
 /// Where a transfer stands, in a few words.
-String sendStatusText(OutgoingTransfer t) => switch (t.status) {
-  SendStatus.queued => 'Waiting for its turn',
-  SendStatus.preparing => 'Getting files ready…',
-  SendStatus.connecting => 'Connecting securely…',
-  SendStatus.confirming => 'Compare the code with the one on ${t.device.name}',
-  SendStatus.waiting => 'Waiting for ${t.device.name} to accept…',
-  SendStatus.sending when t.isReconnecting => 'Reconnecting…',
-  SendStatus.sending => 'Sending…',
-  SendStatus.done =>
-    'Sent ${fileCount(t.files.length)} (${formatBytes(t.totalSize)})',
-  SendStatus.cancelled => 'Transfer cancelled',
-  SendStatus.failed => 'Transfer failed',
-};
+String sendStatusText(AppLocalizations l10n, OutgoingTransfer t) =>
+    switch (t.status) {
+      SendStatus.queued => l10n.sendQueued,
+      SendStatus.preparing => l10n.sendPreparing,
+      SendStatus.connecting => l10n.sendConnecting,
+      SendStatus.confirming => l10n.sendConfirming(t.device.name),
+      SendStatus.waiting => l10n.sendWaiting(t.device.name),
+      SendStatus.sending when t.isReconnecting => l10n.sendReconnecting,
+      SendStatus.sending => l10n.sendSending,
+      SendStatus.done => l10n.sendDone(
+        t.files.length,
+        formatBytes(l10n, t.totalSize),
+      ),
+      SendStatus.cancelled => l10n.transferCancelled,
+      SendStatus.failed => l10n.transferFailed,
+    };
 
 /// Asks for the receiver's PIN, then tries `t` again with it.
 Future<void> askPinAndRetry(
@@ -227,23 +234,23 @@ class _PinDialogState extends State<_PinDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('PIN for ${widget.name}'),
+    title: Text(context.l10n.pinFor(widget.name)),
     content: TextField(
       controller: _controller,
       autofocus: true,
       obscureText: true,
       keyboardType: TextInputType.number,
-      decoration: const InputDecoration(labelText: 'PIN'),
+      decoration: InputDecoration(labelText: context.l10n.pin),
       onSubmitted: (v) => Navigator.of(context).pop(v),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: Text(context.l10n.cancel),
       ),
       FilledButton(
         onPressed: () => Navigator.of(context).pop(_controller.text),
-        child: const Text('Send with PIN'),
+        child: Text(context.l10n.sendWithPin),
       ),
     ],
   );
@@ -257,14 +264,17 @@ class _FailureCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
+    // A technical detail from the core, in English.
+    final detail = transfer.failureMessage ?? '';
     return Card.outlined(
       child: ListTile(
         leading: Icon(Icons.error_outline, color: theme.colorScheme.error),
-        title: Text(failureText(transfer)),
+        title: Text(failureText(l10n, transfer)),
         subtitle:
             transfer.failure == SendFailure.other ||
                 transfer.failure == SendFailure.fileError
-            ? Text(transfer.failureMessage ?? '')
+            ? Text(detail.isEmpty ? l10n.failNoReason : detail)
             : null,
       ),
     );
@@ -272,37 +282,21 @@ class _FailureCard extends StatelessWidget {
 }
 
 /// What went wrong and what to do about it.
-String failureText(OutgoingTransfer t) {
+String failureText(AppLocalizations l10n, OutgoingTransfer t) {
   final name = t.device.name;
   return switch (t.failure) {
-    SendFailure.declined =>
-      '$name declined, or did not answer within 2 minutes.',
-    SendFailure.busy =>
-      '$name is receiving another transfer. Try again when it finishes.',
-    SendFailure.pinRequired =>
-      '$name needs a PIN to receive files. Enter the PIN set on $name.',
-    SendFailure.rateLimited => 'Too many tries. Wait a minute, then try again.',
-    SendFailure.wrongDevice =>
-      'The device at ${t.device.ip} is not $name. It may have changed address, '
-          'or another device may be pretending to be it. Refresh the list and try again.',
-    SendFailure.incompatible =>
-      '$name runs a Way2Go version this one cannot talk to. Update both apps.',
-    SendFailure.outdated =>
-      'The other device runs an older Way2Go. '
-          'Update both devices to 0.2 or later.',
-    SendFailure.cannotVerify =>
-      '$name runs Way2Go 0.2.0, which cannot show a code to compare before it '
-          'knows what you are sending. Update Way2Go on $name, or pair with its '
-          'QR code to send now.',
-    SendFailure.noSpace => "The other device doesn't have enough free space.",
-    SendFailure.unreachable =>
-      'Could not reach $name at ${t.device.ip}. Check that both devices are on '
-          'the same Wi-Fi or hotspot and that Way2Go is open on $name. If it is a '
-          'Windows PC, its Windows Firewall may be blocking Way2Go: its home '
-          'screen shows how to allow it.',
-    SendFailure.fileError => 'A file could not be read on this device.',
-    SendFailure.ownDevice =>
-      'That is this device. Pick another device to send to.',
-    SendFailure.other || null => 'Something went wrong.',
+    SendFailure.declined => l10n.failDeclined(name),
+    SendFailure.busy => l10n.failBusy(name),
+    SendFailure.pinRequired => l10n.failPinRequired(name),
+    SendFailure.rateLimited => l10n.failRateLimited,
+    SendFailure.wrongDevice => l10n.failWrongDevice(t.device.ip, name),
+    SendFailure.incompatible => l10n.failIncompatible(name),
+    SendFailure.outdated => l10n.failOutdated,
+    SendFailure.cannotVerify => l10n.failCannotVerify(name),
+    SendFailure.noSpace => l10n.failNoSpace,
+    SendFailure.unreachable => l10n.failUnreachable(name, t.device.ip),
+    SendFailure.fileError => l10n.failFileError,
+    SendFailure.ownDevice => l10n.failOwnDevice,
+    SendFailure.other || null => l10n.failOther,
   };
 }

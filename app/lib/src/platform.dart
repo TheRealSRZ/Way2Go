@@ -90,6 +90,16 @@ class AndroidPlatform {
   Future<void> scanMediaFile(String path) =>
       _call('scanMediaFile', {'path': path});
 
+  /// The language chosen for Way2Go in the Android settings, on Android 13 and newer: a language
+  /// code, or "system" if there is no choice. Null where Android has no such setting.
+  Future<String?> language() => _call<String>('language');
+
+  /// Tells Android about the language: [choice] is the setting (a language code or "system"),
+  /// which Android 13 and newer show in their own settings too, and [shown] is the language the
+  /// app shows, for the texts Android itself displays, such as those on the lock screen.
+  Future<void> setLanguage({required String choice, required String shown}) =>
+      _call('setLanguage', {'choice': choice, 'shown': shown});
+
   Future<T?> _call<T>(String method, [Map<String, Object>? arguments]) async {
     if (!Platform.isAndroid) return null;
     try {
@@ -102,12 +112,12 @@ class AndroidPlatform {
   }
 }
 
-/// The name other devices see for this one.
-Future<String> defaultDeviceName() async {
+/// The name other devices see for this one. `fallback` is for a phone that has none.
+Future<String> defaultDeviceName({required String fallback}) async {
   if (Platform.isAndroid) {
     final name = await const AndroidPlatform().deviceName();
     if (name != null && name.trim().isNotEmpty) return name.trim();
-    return 'Android phone';
+    return fallback;
   }
   return Platform.localHostname;
 }

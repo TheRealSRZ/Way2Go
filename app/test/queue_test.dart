@@ -191,7 +191,8 @@ void main() {
 
     expect(backend.cancelledSends, isEmpty);
     expect(find.text('Sending'), findsOneWidget);
-    expect(find.textContaining('To Laptop\nWaiting for its turn'), findsOne);
+    expect(find.text('To Laptop'), findsOneWidget);
+    expect(find.textContaining('Waiting for its turn'), findsOneWidget);
 
     await tester.pageBack();
     await settle(tester);
@@ -230,7 +231,7 @@ void main() {
     ]);
 
     await update(tester, 4, const SendUpdate.done());
-    await tester.tap(find.text('Clear finished'));
+    await tester.tap(find.byTooltip('Clear finished'));
     await settle(tester);
     expect(statuses(), [SendStatus.preparing, SendStatus.failed]);
   });

@@ -30,6 +30,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # English and Bahasa Melayu: lib/l10n, see docs/translation.md. intl is the version
+  # flutter_localizations asks for.
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.20.3
   material_ui: ^1.1.0
 
   # The following adds the Cupertino Icons font to your application.
@@ -64,6 +69,9 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+
+  # Turns lib/l10n/*.arb into Dart (see l10n.yaml) on every pub get, build and test.
+  generate: true
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

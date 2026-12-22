@@ -35,33 +35,34 @@ internal object TransferNotifications {
     /** Offers time out in the core well before this; a stale notification removes itself. */
     private const val OFFER_TIMEOUT_MS = 2 * 60 * 1000L
 
-    /** Creates the channels. Safe to call more than once. */
+    /** Creates the channels, or puts their names in the current language. */
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val texts = AppLanguage.localized(context)
         val transfers = NotificationChannel(
             TRANSFER_CHANNEL,
-            context.getString(R.string.channel_transfers_name),
+            texts.getString(R.string.channel_transfers_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = context.getString(R.string.channel_transfers_description)
+            description = texts.getString(R.string.channel_transfers_description)
             setShowBadge(false)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
         val offers = NotificationChannel(
             OFFER_CHANNEL,
-            context.getString(R.string.channel_offers_name),
+            texts.getString(R.string.channel_offers_name),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = context.getString(R.string.channel_offers_description)
+            description = texts.getString(R.string.channel_offers_description)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
         val finished = NotificationChannel(
             FINISHED_CHANNEL,
-            context.getString(R.string.channel_finished_name),
+            texts.getString(R.string.channel_finished_name),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = context.getString(R.string.channel_finished_description)
+            description = texts.getString(R.string.channel_finished_description)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
         manager.createNotificationChannels(listOf(transfers, offers, finished))
@@ -181,8 +182,9 @@ internal object TransferNotifications {
         title: Int,
         text: Int?,
     ): Notification {
-        val builder = builder(context, channel).setContentTitle(context.getString(title))
-        if (text != null) builder.setContentText(context.getString(text))
+        val texts = AppLanguage.localized(context)
+        val builder = builder(context, channel).setContentTitle(texts.getString(title))
+        if (text != null) builder.setContentText(texts.getString(text))
         return builder.build()
     }
 

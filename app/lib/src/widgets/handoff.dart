@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
 import '../handoff.dart';
+import '../l10n.dart';
 import '../screens/receive_screen.dart';
 import '../state/incoming.dart';
 import '../state/ready_files.dart';
@@ -48,25 +49,20 @@ class ReadyFilesCard extends ConsumerWidget {
     final files = ref.watch(readyFilesProvider);
     if (files == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final problem = files.problem;
     final title = switch (files) {
-      ReadyFiles(isPreparing: true) =>
-        'Getting ${itemCount(files.preparing)} ready…',
-      ReadyFiles(problem: HandoffProblem.noFiles) => 'No files in that share',
-      ReadyFiles(problem: != null) => 'The shared files could not be read',
-      _ => '${itemCount(files.paths.length)} ready to send',
+      ReadyFiles(isPreparing: true) => l10n.itemsPreparing(files.preparing),
+      ReadyFiles(problem: HandoffProblem.noFiles) => l10n.shareNoFilesTitle,
+      ReadyFiles(problem: != null) => l10n.shareFailedTitle,
+      _ => l10n.itemsReady(files.paths.length),
     };
     final body = switch (problem) {
-      HandoffProblem.noFiles =>
-        'Way2Go sends files. To send text or a link, save it as a file first.',
-      HandoffProblem.unreadable =>
-        'The other app did not let Way2Go read them. Save the files to this '
-            'phone, then share them from the Files app.',
-      HandoffProblem.noSpace =>
-        'This phone needs free space for a temporary copy of shared files. '
-            'Free some space, or pick a device below and choose the files there.',
+      HandoffProblem.noFiles => l10n.shareNoFilesBody,
+      HandoffProblem.unreadable => l10n.shareUnreadableBody,
+      HandoffProblem.noSpace => l10n.shareNoSpaceBody,
       null when files.isPreparing => null,
-      null => 'Choose a device below. ${_names(files.paths)}',
+      null => _chooseDevice(l10n, files.paths),
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -104,16 +100,18 @@ class ReadyFilesCard extends ConsumerWidget {
                       child: Text(
                         body,
                         style: theme.textTheme.bodySmall,
-                        maxLines: 4,
-                        overflow: TextOverflow.ellipsis,
+                        // File names can be long; an explanation is shown in full.
+                        maxLines: problem == null ? 4 : null,
+                        overflow: problem == null
+                            ? TextOverflow.ellipsis
+                            : null,
                       ),
                     ),
                   if (files.skipped > 0)
                     Padding(
                       padding: const EdgeInsets.only(left: 36, top: 4),
                       child: Text(
-                        '${itemCount(files.skipped)} could not be read and '
-                        '${files.skipped == 1 ? 'is' : 'are'} left out.',
+                        l10n.itemsSkipped(files.skipped),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.error,
                         ),
@@ -123,7 +121,9 @@ class ReadyFilesCard extends ConsumerWidget {
                     alignment: Alignment.centerRight,
                     child: TextButton(
                       onPressed: ref.read(readyFilesProvider.notifier).clear,
-                      child: Text(problem == null ? "Don't send" : 'Dismiss'),
+                      child: Text(
+                        problem == null ? l10n.dontSend : l10n.dismiss,
+                      ),
                     ),
                   ),
                 ],
@@ -135,11 +135,14 @@ class ReadyFilesCard extends ConsumerWidget {
     );
   }
 
-  /// The first few names, so the user can tell these are the right files.
-  static String _names(List<String> paths) {
+  /// Says what is next, with the first few names, so the user can tell these are the right
+  /// files.
+  static String _chooseDevice(AppLocalizations l10n, List<String> paths) {
     final names = [for (final p in paths.take(3)) baseName(p)];
     final more = paths.length - names.length;
-    return '${names.join(', ')}${more > 0 ? ' and $more more' : ''}';
+    return more > 0
+        ? l10n.chooseDeviceBelowMore(names.join(', '), more)
+        : l10n.chooseDeviceBelow(names.join(', '));
   }
 }
 
@@ -179,13 +182,13 @@ class DropOverlay extends ConsumerWidget {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'Drop to send with Way2Go',
+                          context.l10n.dropToSend,
                           style: Theme.of(context).textTheme.titleLarge,
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'You choose the device next.',
+                          context.l10n.dropThenChoose,
                           style: Theme.of(context).textTheme.bodyMedium,
                           textAlign: TextAlign.center,
                         ),

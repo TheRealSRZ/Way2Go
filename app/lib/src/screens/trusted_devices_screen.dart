@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../state/trusted.dart';
 import '../widgets/common.dart';
 import 'history_screen.dart' show formatWhen;
@@ -18,7 +19,7 @@ class TrustedDevicesScreen extends ConsumerWidget {
             a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
       );
     return Scaffold(
-      appBar: AppBar(title: const Text('Trusted devices')),
+      appBar: AppBar(title: Text(context.l10n.trustedDevices)),
       body: Readable(
         child: devices.isEmpty
             ? const _Empty()
@@ -26,12 +27,9 @@ class TrustedDevicesScreen extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 children: [
                   for (final d in devices) _DeviceTile(device: d),
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text(
-                      'Way2Go only sends to a trusted device if it proves the '
-                      'same identity, and shows Trusted when one sends to you.',
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(context.l10n.trustedExplained),
                   ),
                 ],
               ),
@@ -57,11 +55,14 @@ class _Empty extends StatelessWidget {
             color: theme.colorScheme.outline,
           ),
           const SizedBox(height: 12),
-          Text('No trusted devices yet', style: theme.textTheme.titleSmall),
+          Text(
+            context.l10n.noTrustedDevicesTitle,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleSmall,
+          ),
           const SizedBox(height: 4),
           Text(
-            'When you send or receive, check that both screens show the same '
-            'verification code, then tap Codes match, trust this device.',
+            context.l10n.noTrustedDevicesBody,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,
           ),
@@ -81,10 +82,11 @@ class _DeviceTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final details = [
-      if (device.nickname != null) 'Calls itself ${device.name}',
-      'Verified ${formatWhen(context, device.verifiedAt)}',
-      'Fingerprint ${groupFingerprint(device.fingerprint)}',
+      if (device.nickname != null) l10n.callsItself(device.name),
+      l10n.verifiedOn(formatWhen(context, device.verifiedAt)),
+      l10n.fingerprintValue(groupFingerprint(device.fingerprint)),
     ].join('\n');
     return ListTile(
       leading: Icon(deviceIcon(device.kind)),
@@ -92,18 +94,18 @@ class _DeviceTile extends ConsumerWidget {
       subtitle: Text(details, style: theme.textTheme.bodySmall),
       isThreeLine: true,
       trailing: PopupMenuButton<_Action>(
-        tooltip: 'Options for ${device.displayName}',
+        tooltip: l10n.optionsFor(device.displayName),
         onSelected: (action) => switch (action) {
           _Action.rename => _rename(context, ref),
           _Action.repair => _repair(context, ref),
           _Action.remove => _remove(context, ref),
         },
         itemBuilder: (_) => [
-          const PopupMenuItem(value: _Action.rename, child: Text('Rename')),
-          const PopupMenuItem(value: _Action.repair, child: Text('Re-pair')),
+          PopupMenuItem(value: _Action.rename, child: Text(l10n.rename)),
+          PopupMenuItem(value: _Action.repair, child: Text(l10n.repair)),
           PopupMenuItem(
             value: _Action.remove,
-            child: Text('Remove ${device.displayName}'),
+            child: Text(l10n.removeDevice(device.displayName)),
           ),
         ],
       ),
@@ -123,39 +125,36 @@ class _DeviceTile extends ConsumerWidget {
   }
 
   Future<void> _remove(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
     final name = device.displayName;
     final ok = await _confirm(
       context,
-      title: 'Remove $name?',
-      body:
-          'Way2Go will no longer recognise $name. Before you trust it again, '
-          'compare the verification code on both screens.',
-      action: 'Remove $name',
+      title: l10n.removeDeviceTitle(name),
+      body: l10n.removeDeviceBody(name),
+      action: l10n.removeDevice(name),
     );
     if (!ok || !context.mounted) return;
     await _run(
       context,
       () => ref.read(trustedProvider.notifier).remove(device.fingerprint),
-      done: '$name removed from trusted devices',
+      done: l10n.deviceRemoved(name),
     );
   }
 
   Future<void> _repair(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
     final name = device.displayName;
     final ok = await _confirm(
       context,
-      title: 'Re-pair $name?',
-      body:
-          'This removes $name from trusted devices. Then send files to it, or '
-          'accept files from it, check that both screens show the same code, '
-          'and tap Codes match, trust this device.',
-      action: 'Remove and re-pair $name',
+      title: l10n.repairTitle(name),
+      body: l10n.repairBody(name),
+      action: l10n.repairAction(name),
     );
     if (!ok || !context.mounted) return;
     await _run(
       context,
       () => ref.read(trustedProvider.notifier).remove(device.fingerprint),
-      done: 'Send to $name or receive from it to verify it again',
+      done: l10n.repairNext(name),
     );
   }
 
@@ -173,7 +172,7 @@ class _DeviceTile extends ConsumerWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Keep trusting'),
+              child: Text(context.l10n.keepTrusting),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
@@ -194,11 +193,12 @@ class _DeviceTile extends ConsumerWidget {
     String? done,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
+    final failed = context.l10n.changeNotSaved;
     String? message = done;
     try {
       await change();
     } on Object {
-      message = 'Way2Go could not save the change. Try again.';
+      message = failed;
     }
     if (message != null) {
       messenger
@@ -230,27 +230,26 @@ class _NicknameDialogState extends State<_NicknameDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('Rename ${widget.device.displayName}'),
+    title: Text(context.l10n.renameDevice(widget.device.displayName)),
     content: TextField(
       controller: _controller,
       autofocus: true,
       maxLength: TrustedDevice.maxNicknameLength,
       onSubmitted: (v) => Navigator.of(context).pop(v),
       decoration: InputDecoration(
-        labelText: 'Nickname',
-        helperText:
-            'Only on this device. Leave empty to use ${widget.device.name}.',
-        helperMaxLines: 2,
+        labelText: context.l10n.nickname,
+        helperText: context.l10n.nicknameHelp(widget.device.name),
+        helperMaxLines: 4,
       ),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: Text(context.l10n.cancel),
       ),
       FilledButton(
         onPressed: () => Navigator.of(context).pop(_controller.text),
-        child: const Text('Save nickname'),
+        child: Text(context.l10n.saveNickname),
       ),
     ],
   );

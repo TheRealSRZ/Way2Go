@@ -42,6 +42,10 @@ abstract interface class DesktopShell {
     required void Function() onQuit,
   });
 
+  /// Changes the texts of the icon and its menu, for example for another language. Only after
+  /// [start].
+  Future<void> setLabels(TrayLabels labels);
+
   /// Removes the icon and stops asking.
   Future<void> stop();
 
@@ -84,12 +88,16 @@ class WindowsShell implements DesktopShell {
       }
       throw MissingPluginException();
     });
-    await _call<void>('start', {
-      'tooltip': labels.tooltip,
-      'open': labels.open,
-      'quit': labels.quit,
-    });
+    await setLabels(labels);
   }
+
+  /// The native side takes "start" any number of times, and shows the texts of the last one.
+  @override
+  Future<void> setLabels(TrayLabels labels) => _call('start', {
+    'tooltip': labels.tooltip,
+    'open': labels.open,
+    'quit': labels.quit,
+  });
 
   @override
   Future<void> stop() async {

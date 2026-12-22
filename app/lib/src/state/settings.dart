@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../json_store.dart';
+import '../l10n.dart';
 import '../secure_store.dart';
 import 'incoming.dart';
 import 'providers.dart';
@@ -51,6 +52,7 @@ class AppSettings {
     this.notifications = true,
     this.guideSeen = true,
     this.checkUpdates = false,
+    this.language = AppLanguage.system,
   });
 
   /// The name other devices see.
@@ -92,6 +94,9 @@ class AppSettings {
   /// user turns it on: without it, Way2Go contacts nothing outside the local network.
   final bool checkUpdates;
 
+  /// The language of the app.
+  final AppLanguage language;
+
   /// Longest device name, in characters. The core shortens longer names anyway.
   static const maxNameLength = 40;
 
@@ -108,6 +113,7 @@ class AppSettings {
     bool? notifications,
     bool? guideSeen,
     bool? checkUpdates,
+    AppLanguage? language,
   }) => AppSettings(
     deviceName: deviceName ?? this.deviceName,
     saveDir: saveDir ?? this.saveDir,
@@ -121,6 +127,7 @@ class AppSettings {
     notifications: notifications ?? this.notifications,
     guideSeen: guideSeen ?? this.guideSeen,
     checkUpdates: checkUpdates ?? this.checkUpdates,
+    language: language ?? this.language,
   );
 
   /// What goes in `settings.json`. Not the PIN: only whether one is set, so a PIN that
@@ -139,6 +146,7 @@ class AppSettings {
     'notifications': notifications,
     'guideSeen': guideSeen,
     'checkUpdates': checkUpdates,
+    'language': language.code,
   };
 
   /// Reads saved settings. Anything missing or unreadable falls back to `defaults`. The PIN
@@ -181,6 +189,7 @@ class AppSettings {
       notifications: flag('notifications', defaults.notifications),
       guideSeen: flag('guideSeen', true),
       checkUpdates: flag('checkUpdates', defaults.checkUpdates),
+      language: savedLanguage(json) ?? defaults.language,
     );
   }
 
@@ -198,7 +207,8 @@ class AppSettings {
       other.whenClosed == whenClosed &&
       other.notifications == notifications &&
       other.guideSeen == guideSeen &&
-      other.checkUpdates == checkUpdates;
+      other.checkUpdates == checkUpdates &&
+      other.language == language;
 
   @override
   int get hashCode => Object.hash(
@@ -214,8 +224,14 @@ class AppSettings {
     notifications,
     guideSeen,
     checkUpdates,
+    language,
   );
 }
+
+/// The language in what was read from `settings.json`, or null if it says none. Also used on its
+/// own, for the pages that show when the rest of the settings is not there yet.
+AppLanguage? savedLanguage(Object? json) =>
+    json is Map ? AppLanguage.byCode(json['language']) : null;
 
 /// Something the user should know about from startup, shown once on the home screen.
 enum StartupNotice {

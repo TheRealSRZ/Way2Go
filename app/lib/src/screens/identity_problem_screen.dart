@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../brand.dart';
 import '../identity_store.dart';
+import '../l10n.dart';
 import '../widgets/common.dart';
 
 /// Shown instead of the app when this device's identity exists but cannot be read.
@@ -14,10 +15,14 @@ class IdentityProblemApp extends StatelessWidget {
     required this.problem,
     required this.onRetry,
     required this.onReset,
+    this.language = AppLanguage.system,
     super.key,
   });
 
   final IdentityProblem problem;
+
+  /// The saved language setting.
+  final AppLanguage language;
 
   /// Tries to start again.
   final Future<void> Function() onRetry;
@@ -26,10 +31,8 @@ class IdentityProblemApp extends StatelessWidget {
   final Future<void> Function() onReset;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Way2Go',
-    theme: way2goTheme(Brightness.light),
-    darkTheme: way2goTheme(Brightness.dark),
+  Widget build(BuildContext context) => EarlyApp(
+    language: language,
     home: IdentityProblemScreen(
       problem: problem,
       onRetry: onRetry,
@@ -58,15 +61,10 @@ class IdentityProblemScreen extends StatefulWidget {
 class _IdentityProblemScreenState extends State<IdentityProblemScreen> {
   bool _busy = false;
 
-  String get _what => switch (widget.problem) {
-    IdentityProblem.unreadable =>
-      "Way2Go could not open this device's secure storage, where its identity "
-          'is kept.',
-    IdentityProblem.missing =>
-      "This device's identity is missing from secure storage. This can happen "
-          'after restoring a backup, or after moving Way2Go to another phone '
-          'or PC.',
-    IdentityProblem.damaged => "This device's stored identity is damaged.",
+  String _what(AppLocalizations l10n) => switch (widget.problem) {
+    IdentityProblem.unreadable => l10n.identityUnreadable,
+    IdentityProblem.missing => l10n.identityMissing,
+    IdentityProblem.damaged => l10n.identityDamaged,
   };
 
   Future<void> _run(Future<void> Function() action) async {
@@ -80,16 +78,12 @@ class _IdentityProblemScreenState extends State<IdentityProblemScreen> {
     final reset = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text("Reset this device's identity?"),
-        content: const Text(
-          'Way2Go makes a new identity for this device. Devices that trusted '
-          'it will warn that its identity changed, and must remove it and '
-          'compare codes again. Settings, history and received files stay.',
-        ),
+        title: Text(context.l10n.resetIdentityTitle),
+        content: Text(context.l10n.resetIdentityBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep current identity'),
+            child: Text(context.l10n.keepIdentity),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -97,7 +91,7 @@ class _IdentityProblemScreenState extends State<IdentityProblemScreen> {
               foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Reset identity'),
+            child: Text(context.l10n.resetIdentity),
           ),
         ],
       ),
@@ -108,6 +102,7 @@ class _IdentityProblemScreenState extends State<IdentityProblemScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(title: const Way2GoTitle()),
       body: Readable(
@@ -120,18 +115,11 @@ class _IdentityProblemScreenState extends State<IdentityProblemScreen> {
               color: theme.colorScheme.error,
             ),
             const SizedBox(height: 16),
-            Text(
-              "This device's identity cannot be used",
-              style: theme.textTheme.titleLarge,
-            ),
+            Text(l10n.identityProblemTitle, style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
-            Text(_what, key: const Key('identity-problem')),
+            Text(_what(l10n), key: const Key('identity-problem')),
             const SizedBox(height: 8),
-            const Text(
-              'Try again first, for example after unlocking this device. If '
-              'that does not help, reset the identity. Way2Go never does that '
-              'on its own.',
-            ),
+            Text(l10n.identityProblemAdvice),
             const SizedBox(height: 24),
             Wrap(
               spacing: 8,
@@ -139,11 +127,11 @@ class _IdentityProblemScreenState extends State<IdentityProblemScreen> {
               children: [
                 FilledButton(
                   onPressed: _busy ? null : () => _run(widget.onRetry),
-                  child: const Text('Try again'),
+                  child: Text(l10n.tryAgain),
                 ),
                 OutlinedButton(
                   onPressed: _busy ? null : _confirmReset,
-                  child: const Text('Reset identity'),
+                  child: Text(l10n.resetIdentity),
                 ),
               ],
             ),

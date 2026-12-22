@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:way2go/src/android/background_transfers.dart';
@@ -8,7 +9,6 @@ import 'package:way2go/src/state/incoming.dart';
 import 'package:way2go/src/state/name_key.dart';
 import 'package:way2go/src/state/outgoing.dart';
 import 'package:way2go/src/state/trusted.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'fake_backend.dart';
 import 'helpers.dart';
@@ -312,7 +312,7 @@ void main() {
       final backend = await interrupted(tester);
       final waiting = containerOf(tester).read(incomingProvider);
       expect(
-        describeTransfers(waiting, null)?.title,
+        describeTransfers(en, waiting, null)?.title,
         'Waiting for Pixel to reconnect',
         reason: 'the background service keeps running for it',
       );

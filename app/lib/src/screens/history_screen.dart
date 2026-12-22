@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
+import '../l10n.dart';
 import '../state/history.dart';
 import '../state/settings.dart';
 import '../widgets/common.dart';
@@ -29,10 +31,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final keep = ref.watch(settingsProvider.select((s) => s.keepHistory));
     return Scaffold(
       appBar: AppBar(
-        title: const Text('History'),
+        title: Text(context.l10n.history),
         actions: [
           IconButton(
-            tooltip: 'Clear history',
+            tooltip: context.l10n.clearHistory,
             icon: const Icon(Icons.delete_outline),
             onPressed: entries.isEmpty
                 ? null
@@ -61,6 +63,7 @@ class _Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     return Padding(
       padding: const EdgeInsets.all(32),
       child: Column(
@@ -68,13 +71,10 @@ class _Empty extends StatelessWidget {
         children: [
           Icon(Icons.history, size: 40, color: theme.colorScheme.outline),
           const SizedBox(height: 12),
-          Text('No transfers yet', style: theme.textTheme.titleSmall),
+          Text(l10n.noTransfersTitle, style: theme.textTheme.titleSmall),
           const SizedBox(height: 4),
           Text(
-            keep
-                ? 'Files and folders you send or receive are listed here.'
-                : 'History is turned off. Turn it on in Settings to list '
-                      'transfers here.',
+            keep ? l10n.noTransfersBody : l10n.historyOffBody,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,
           ),
@@ -82,7 +82,7 @@ class _Empty extends StatelessWidget {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               icon: const Icon(Icons.settings_outlined),
-              label: const Text('Open settings'),
+              label: Text(l10n.openSettings),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
               ),
@@ -107,11 +107,11 @@ class _EntryTile extends StatelessWidget {
     final ok =
         entry.outcome == TransferOutcome.completed ||
         entry.outcome == TransferOutcome.partial;
+    final l10n = context.l10n;
     final details = [
-      '${sent ? 'To' : 'From'} ${entry.peerName}',
-      if (entry.fileCount > 0)
-        entry.fileCount == 1 ? '1 file' : '${entry.fileCount} files',
-      if (entry.totalBytes > 0) formatBytes(entry.totalBytes),
+      sent ? l10n.toDevice(entry.peerName) : l10n.fromDevice(entry.peerName),
+      if (entry.fileCount > 0) l10n.fileCount(entry.fileCount),
+      if (entry.totalBytes > 0) formatBytes(l10n, entry.totalBytes),
       formatWhen(context, entry.time),
     ].join(' · ');
     return ListTile(
@@ -124,7 +124,11 @@ class _EntryTile extends StatelessWidget {
             : colors.onSurfaceVariant,
         child: Icon(sent ? Icons.upload : Icons.download),
       ),
-      title: Text(entry.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(
+        entry.items.text(l10n),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
       subtitle: Text(details),
       trailing: _OutcomeLabel(entry: entry),
     );
@@ -141,28 +145,33 @@ class _OutcomeLabel extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final sent = entry.direction == TransferDirection.sent;
+    final l10n = context.l10n;
     final (text, icon, color) = switch (entry.outcome) {
       TransferOutcome.completed => (
-        sent ? 'Sent' : 'Received',
+        sent ? l10n.outcomeSent : l10n.outcomeReceived,
         Icons.check_circle,
         colors.primary,
       ),
       TransferOutcome.partial => (
-        'Incomplete',
+        l10n.outcomeIncomplete,
         Icons.error_outline,
         colors.tertiary,
       ),
       TransferOutcome.declined => (
-        'Declined',
+        l10n.outcomeDeclined,
         Icons.block,
         colors.onSurfaceVariant,
       ),
       TransferOutcome.cancelled => (
-        'Cancelled',
+        l10n.outcomeCancelled,
         Icons.cancel_outlined,
         colors.onSurfaceVariant,
       ),
-      TransferOutcome.failed => ('Failed', Icons.error_outline, colors.error),
+      TransferOutcome.failed => (
+        l10n.outcomeFailed,
+        Icons.error_outline,
+        colors.error,
+      ),
     };
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -177,24 +186,27 @@ class _OutcomeLabel extends StatelessWidget {
 }
 
 /// "Today, 2:05 PM", "Yesterday, 9:12 AM", "Dec 3, 6:40 PM" or "Dec 3, 2025, 6:40 PM", in
-/// the device's language.
+/// the app's language and with the 12 or 24 hour clock of the device.
 String formatWhen(BuildContext context, DateTime time, {DateTime? now}) {
-  final l10n = MaterialLocalizations.of(context);
-  final clock = l10n.formatTimeOfDay(
-    TimeOfDay.fromDateTime(time),
-    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-  );
+  final l10n = context.l10n;
+  final dates = MaterialLocalizations.of(context);
+  // Not the clock of MaterialLocalizations, which has "P/M" for the Malay "PTG".
+  final locale = Localizations.localeOf(context).toString();
+  final format = MediaQuery.alwaysUse24HourFormatOf(context)
+      ? 'HH:mm'
+      : 'h:mm a';
+  final clock = DateFormat(
+    format,
+    DateFormat.localeExists(locale) ? locale : l10n.localeName,
+  ).format(time);
   final today = DateUtils.dateOnly(now ?? DateTime.now());
   final day = DateUtils.dateOnly(time);
-  final String date;
-  if (day == today) {
-    date = 'Today';
-  } else if (day == today.subtract(const Duration(days: 1))) {
-    date = 'Yesterday';
-  } else if (day.year == today.year) {
-    date = l10n.formatShortMonthDay(time);
-  } else {
-    date = l10n.formatShortDate(time);
-  }
-  return '$date, $clock';
+  if (day == today) return l10n.today(clock);
+  if (day == DateUtils.addDaysToDate(today, -1)) return l10n.yesterday(clock);
+  return l10n.dateAndTime(
+    day.year == today.year
+        ? dates.formatShortMonthDay(time)
+        : dates.formatShortDate(time),
+    clock,
+  );
 }
