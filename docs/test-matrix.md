@@ -272,6 +272,14 @@ These are covered by automated tests; on devices, check the cases a user can act
 | M3 NV | Phone: change Way2Go's language in Android's settings and return | Way2Go follows. Changing it in Way2Go shows up in Android too | | |
 | M4 NV | Largest text size on the phone, in Malay | Nothing is cut off | | |
 
+## 20. Updating and stores (v0.3)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| W1 NV | Phone: install the 0.3.0 universal APK over the 0.2.1 arm64 one | Updates in place; trusted devices and settings stay | | |
+| W2 NV | PC: `winget install --manifest <folder>` with the release's manifests | Installs without questions or admin rights | | |
+| W3 NV | PC: silent install with `/ALLUSERS /FIREWALL=keep` over an install with the rule | The firewall rule is still there | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

@@ -32,6 +32,9 @@ All notable changes are documented here. This file is updated from Conventional 
 - Windows: opening Way2Go while it is already running shows the running window.
 - Android: QR codes are read by open-source libraries (CameraX and ZXing) instead of Google's ML
   Kit, so the app no longer contains Google's usage reporting.
+- Android: a newer APK now always installs over an older one, whichever of the two downloads you pick.
+- Windows: the installer accepts `/FIREWALL=keep` for silent installs, which leaves the firewall rules
+  as they are.
 
 ### Security
 

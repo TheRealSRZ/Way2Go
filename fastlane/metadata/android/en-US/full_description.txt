@@ -1,0 +1,41 @@
+Way2Go sends files and folders straight from one device to another, over the Wi-Fi network or phone hotspot they share. There is no account, no cloud and no size limit, and it works without an internet connection. You need Way2Go on both devices: Android or Windows.
+
+<b>How it works</b>
+<ul>
+<li>Open Way2Go on both devices. Nearby devices appear on their own.</li>
+<li>Pick a device and your files, or share files to Way2Go from any app.</li>
+<li>The first time, check that both screens show the same code.</li>
+<li>The other person taps Accept, and the files arrive.</li>
+</ul>
+If a device does not show up, scan its QR code, type its IP address or let Way2Go scan the network.
+
+<b>Private</b>
+<ul>
+<li>Your files go directly to the other device, never through a server.</li>
+<li>Nothing is saved until the receiver accepts.</li>
+<li>No ads, no tracking and no usage reports.</li>
+</ul>
+
+<b>Secure</b>
+<ul>
+<li>Encrypted with TLS 1.3 and a key exchange that also protects against future quantum computers.</li>
+<li>Trust a device once, and Way2Go recognises it from then on and warns you if its identity changes.</li>
+<li>Every file is checked before it is saved, and files you already have are never overwritten.</li>
+<li>You can set a PIN for receiving, or accept files only from devices you trust.</li>
+</ul>
+
+<b>Handy</b>
+<ul>
+<li>Pick more files while something is sending, and they wait in a queue.</li>
+<li>Interrupted transfers continue where they stopped.</li>
+<li>Transfers keep running with the screen off.</li>
+</ul>
+
+<b>Permissions</b>
+<ul>
+<li>Network: to find other devices and send files to them.</li>
+<li>Camera: only to scan a pairing QR code, and only when you open the scanner.</li>
+<li>Notifications: to show the progress of a transfer and files that arrive.</li>
+</ul>
+
+Way2Go is an early release and has not had an independent security audit. The source code, the security design and its known limits are public on GitHub.

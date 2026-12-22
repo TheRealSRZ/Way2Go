@@ -43,6 +43,8 @@ publishing.
   through the Windows Firewall API from its own script, not by running `netsh` or PowerShell in
   the background: hidden command-line firewall changes are a pattern malware uses, and
   behaviour-based antivirus watches for them.
+  Installs through WinGet add no rule, because nobody sees the box there
+  ([distribution.md](distribution.md)).
 - Way2Go itself never changes the firewall. It reads the rules that apply to it, through the same
   API, to explain on its home screen why other devices cannot send to the PC, and its button only
   opens Windows' own settings.
@@ -155,6 +157,7 @@ Before publishing the draft release:
 6. **Release notes and keys.** Check that the Windows note matches the signing state, and that
    the Android signing certificate in the log is the usual one.
 7. **Publish** the draft, and only then announce the release.
+8. **WinGet.** Send the new version by hand: [distribution.md](distribution.md).
 
 Once a year, or when Google's developer verification for apps outside Google Play applies to
 Way2Go's users, check that the package name `fyi.way2go.app` and its signing key are registered

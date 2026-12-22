@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+
+PackageIdentifier: Way2Go.Way2Go
+PackageVersion: "{{VERSION}}"
+InstallerType: inno
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+ProductCode: '{3E4A89A5-F837-4627-9D1C-2D99224C95D4}_is1'
+ReleaseDate: "{{RELEASE_DATE}}"
+Installers:
+- Architecture: x64
+  Scope: user
+  InstallerUrl: https://github.com/TheRealSRZ/Way2Go/releases/download/v{{VERSION}}/Way2Go-Setup-x64.exe
+  InstallerSha256: "{{INSTALLER_SHA256}}"
+  InstallerSwitches:
+    Custom: /CURRENTUSER
+  InstallationMetadata:
+    DefaultInstallLocation: '%LocalAppData%\Programs\Way2Go'
+- Architecture: x64
+  Scope: machine
+  InstallerUrl: https://github.com/TheRealSRZ/Way2Go/releases/download/v{{VERSION}}/Way2Go-Setup-x64.exe
+  InstallerSha256: "{{INSTALLER_SHA256}}"
+  InstallerSwitches:
+    Custom: /ALLUSERS /FIREWALL=keep
+  ElevationRequirement: elevatesSelf
+  InstallationMetadata:
+    DefaultInstallLocation: '%ProgramFiles%\Way2Go'
+ManifestType: installer
+ManifestVersion: 1.28.0

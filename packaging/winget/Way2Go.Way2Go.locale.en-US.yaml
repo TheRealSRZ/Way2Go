@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+PackageIdentifier: Way2Go.Way2Go
+PackageVersion: "{{VERSION}}"
+PackageLocale: en-US
+Publisher: The Way2Go contributors
+PublisherUrl: https://way2go.fyi
+PublisherSupportUrl: https://github.com/TheRealSRZ/Way2Go/issues
+PrivacyUrl: https://way2go.fyi/privacy
+PackageName: Way2Go
+PackageUrl: https://way2go.fyi
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/TheRealSRZ/Way2Go/blob/v{{VERSION}}/LICENSE
+Copyright: Copyright (C) 2026 The Way2Go contributors
+ShortDescription: Send files between Windows and Android over your own Wi-Fi or phone hotspot, without internet.
+Description: |-
+  Way2Go sends files and folders straight from one device to another over the Wi-Fi network or phone hotspot they share. There is no account, no cloud and no size limit, and it works without an internet connection.
+  Transfers are encrypted, including against future quantum computers, and nothing is saved until the receiver accepts. You need Way2Go on both devices: Windows or Android.
+Moniker: way2go
+Tags:
+- android
+- encryption
+- file-sharing
+- file-transfer
+- flutter
+- hotspot
+- lan
+- offline
+- open-source
+- post-quantum
+- wifi
+ReleaseNotesUrl: https://github.com/TheRealSRZ/Way2Go/releases/tag/v{{VERSION}}
+InstallationNotes: |-
+  To receive files, allow Way2Go when Windows Firewall asks, on private networks. Windows treats a new hotspot as a public network: set it to private in Windows Settings first. Way2Go shows the steps if something is blocked.
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0
