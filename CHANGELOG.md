@@ -2,6 +2,19 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
+## Unreleased
+
+### Added
+
+- Android: share files to Way2Go from any app. Choose **Share**, then **Way2Go**, then pick a device.
+- Windows: drag files and folders from File Explorer onto the Way2Go window, then pick a device.
+
+### Security
+
+- Way2Go treats what other Android apps share as untrusted: it reads only content the other app
+  hands over, never its own private files, cleans the names, and sends nothing until you pick a
+  device.
+
 ## 0.2.1
 
 Version 0.2.1 fixes the problems found in a security review of 0.2.0, and explains when Windows

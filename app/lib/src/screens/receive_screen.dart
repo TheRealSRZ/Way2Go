@@ -26,6 +26,9 @@ class ReceiveRoute {
     _route = route;
     unawaited(navigator.push(route));
   }
+
+  /// Whether `route` is this screen.
+  bool owns(Route<dynamic> route) => identical(route, _route);
 }
 
 final receiveRouteProvider = Provider<ReceiveRoute>((ref) => ReceiveRoute());

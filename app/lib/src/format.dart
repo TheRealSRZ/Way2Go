@@ -24,6 +24,11 @@ String groupCode(String code) {
   return groups.join(' ');
 }
 
+/// The last part of a file or folder path, with either kind of slash.
+String baseName(String path) => path
+    .split(RegExp(r'[\\/]'))
+    .lastWhere((part) => part.isNotEmpty, orElse: () => path);
+
 /// Bytes as B, KB, MB, GB or TB (powers of 1024), with one decimal above KB.
 String formatBytes(int bytes) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -61,3 +66,6 @@ String formatDuration(Duration d) {
 
 /// "1 file" or "3 files".
 String fileCount(int n) => n == 1 ? '1 file' : '$n files';
+
+/// "1 item" or "3 items", where they may be files or folders.
+String itemCount(int n) => n == 1 ? '1 item' : '$n items';

@@ -2,6 +2,8 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <ole2.h>
+
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -13,9 +15,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
-  // Initialize COM, so that it is available for use in the library and/or
-  // plugins.
-  ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  // Initialize OLE, which dropping files on the window needs. This includes COM
+  // in a single-threaded apartment for use in the library and/or plugins.
+  const bool ole_ready = SUCCEEDED(::OleInitialize(nullptr));
 
   flutter::DartProject project(L"data");
 
@@ -38,6 +40,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
-  ::CoUninitialize();
+  if (ole_ready) {
+    ::OleUninitialize();
+  }
   return EXIT_SUCCESS;
 }

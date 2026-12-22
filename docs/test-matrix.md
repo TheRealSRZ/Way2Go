@@ -196,6 +196,21 @@ These are covered by automated tests; on devices, check the cases a user can act
 | H1 NV | While a transfer runs, a second device sends to the same receiver | Second sender gets "busy" quickly; the first transfer is not disturbed | | |
 | H2 NV | Receiving while a port scanner or many connections hit the PC from one address (optional, for example `nmap -p 52020` from another PC) | Receiving from other devices keeps working | | |
 
+## 13. Sending from other apps (v0.3)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| Q1 NV | Phone: share one photo from the Gallery to Way2Go, with Way2Go closed | Way2Go opens with "1 item ready to send". Picking the PC sends it with its real name | | |
+| Q2 NV | Phone: share several photos and a video while Way2Go is already open on Settings | The running Way2Go comes to the front on its home screen (only one Way2Go in the recent apps) | | |
+| Q3 NV | Phone: share a 1 GB+ video | "Getting 1 item ready…" with a moving bar, then ready. **Don't send** during the copy stops it | | |
+| Q4 NV | Phone: share a web page or text from the browser | "No files in that share", nothing else happens | | |
+| Q5 NV | Phone: after Q1, open Way2Go again from the recent apps | The old share does not come back | | |
+| Q6 NV | Phone: after Q1 to Q3, Settings, Apps, Way2Go, Storage | The cache does not keep the shared files once they were sent | | |
+| Q7 NV | PC: drag a file, then a folder, then several of both from File Explorer onto Way2Go | "Drop to send with Way2Go" while dragging, then "ready to send". Picking the phone sends them; the originals stay | | |
+| Q8 NV | PC: drag text from a browser onto Way2Go | Not accepted | | |
+| Q9 NV | PC: drop files while an offer from the phone is on screen | The offer stays; the files wait on the home screen | | |
+| Q10 NV | Phone: pick files the old way (device first) | File picker opens as before | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

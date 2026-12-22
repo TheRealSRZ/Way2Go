@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../rust/api/types.dart';
 import 'progress.dart';
 import 'providers.dart';
+import 'ready_files.dart';
 import 'trusted.dart';
 
 /// Where an outgoing transfer stands.
@@ -43,6 +44,7 @@ class OutgoingTransfer {
     required this.paths,
     this.pin,
     this.verified = false,
+    this.shareId,
     this.status = SendStatus.preparing,
     this.files = const [],
     this.totalSize = 0,
@@ -70,6 +72,9 @@ class OutgoingTransfer {
   /// Whether the user has checked that [device]'s fingerprint is the right one: they scanned
   /// its QR code or link for this transfer, or confirmed the code. Trusted devices need neither.
   final bool verified;
+
+  /// The Android share [paths] are temporary copies of, deleted once they are not needed.
+  final int? shareId;
 
   final SendStatus status;
   final List<TransferFile> files;
@@ -125,6 +130,7 @@ class OutgoingTransfer {
     paths: paths,
     pin: pin,
     verified: verified ?? this.verified,
+    shareId: shareId,
     status: status ?? this.status,
     files: files ?? this.files,
     totalSize: totalSize ?? this.totalSize,
@@ -163,12 +169,15 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
     List<String> paths, {
     String? pin,
     bool verified = false,
+    int? shareId,
   }) {
     final current = state;
     if (current != null && !current.isOver) {
       ref.read(backendProvider).cancelSend(current.id);
     }
     _sub?.cancel();
+    // A retry goes on with the same copies.
+    if (current != null && current.shareId != shareId) _discardShare(current);
     final id = _nextId++;
     state = OutgoingTransfer(
       id: id,
@@ -176,6 +185,7 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
       paths: paths,
       pin: pin,
       verified: verified,
+      shareId: shareId,
     );
     final trusted = ref
         .read(trustedProvider.notifier)
@@ -216,7 +226,15 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
       current.paths,
       pin: pin ?? current.pin,
       verified: current.verified,
+      shareId: current.shareId,
     );
+  }
+
+  void _discardShare(OutgoingTransfer t) {
+    final shareId = t.shareId;
+    if (shareId != null) {
+      ref.read(readyFilesProvider.notifier).discardShare(shareId);
+    }
   }
 
   void _onUpdate(int id, SendUpdate update) {
@@ -269,6 +287,11 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
         reconnecting: const {},
       ),
     };
+    // Only a failed transfer can be tried again.
+    if (state?.status == SendStatus.done ||
+        state?.status == SendStatus.cancelled) {
+      _discardShare(current);
+    }
   }
 
   OutgoingTransfer _progress(OutgoingTransfer t, String fileId, int bytes) {
@@ -294,6 +317,7 @@ class OutgoingNotifier extends Notifier<OutgoingTransfer?> {
     final current = state;
     if (current != null && current.isOver) {
       _sub?.cancel();
+      if (current.status == SendStatus.failed) _discardShare(current);
       state = null;
     }
   }

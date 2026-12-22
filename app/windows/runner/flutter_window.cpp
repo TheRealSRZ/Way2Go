@@ -1,6 +1,11 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -26,6 +31,7 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  ListenForDrops();
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -39,7 +45,37 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::ListenForDrops() {
+  drop_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "fyi.way2go.app/drop",
+          &flutter::StandardMethodCodec::GetInstance());
+  drop_target_ = DropTarget::Register(
+      flutter_controller_->view()->GetNativeWindow(),
+      [this](bool dragging) {
+        drop_channel_->InvokeMethod(
+            "dragging", std::make_unique<flutter::EncodableValue>(dragging));
+      },
+      [this](std::vector<std::string> paths) {
+        flutter::EncodableList list;
+        list.reserve(paths.size());
+        for (std::string& path : paths) {
+          list.emplace_back(std::move(path));
+        }
+        // File Explorer keeps the focus after a drop; the user goes on here.
+        ::SetForegroundWindow(GetHandle());
+        drop_channel_->InvokeMethod(
+            "dropped",
+            std::make_unique<flutter::EncodableValue>(std::move(list)));
+      });
+}
+
 void FlutterWindow::OnDestroy() {
+  if (drop_target_) {
+    drop_target_->Revoke();
+    drop_target_ = nullptr;
+  }
+  drop_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

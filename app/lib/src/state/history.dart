@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../format.dart';
 import '../json_store.dart';
 import '../rust/api/types.dart';
 import 'incoming.dart';
@@ -119,10 +120,7 @@ String describeItems(List<TransferFile> files) {
 
 /// The same for paths picked on this device, before the file list is known.
 String describePaths(List<String> paths) {
-  final names = [
-    for (final p in paths)
-      p.split(RegExp(r'[\\/]')).lastWhere((s) => s.isNotEmpty, orElse: () => p),
-  ];
+  final names = [for (final p in paths) baseName(p)];
   if (names.isEmpty) return 'Nothing';
   if (names.length == 1) return names.first;
   return '${names.first} and ${names.length - 1} more';
