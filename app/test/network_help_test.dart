@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:way2go/src/network_help.dart';
+import 'package:way2go/src/rust/api/network.dart'
+    show WindowsFirewall, WindowsSettingsPage;
 import 'package:way2go/src/rust/api/types.dart';
 import 'package:way2go/src/state/outgoing.dart';
 import 'package:way2go/src/state/providers.dart';
@@ -21,10 +23,19 @@ class FakeNetwork {
   }
 }
 
-const publicWifi = NetworkStatus(realInterfaces: 1, windowsPublicNetwork: true);
+const publicWifi = NetworkStatus(
+  realInterfaces: 1,
+  windowsFirewall: WindowsFirewall.publicNetwork,
+);
+
+/// The portable exe on a phone hotspot, after the Windows prompt was cancelled.
+const blockedOnHotspot = NetworkStatus(
+  realInterfaces: 1,
+  windowsFirewall: WindowsFirewall.blocksOnPublic,
+);
 const privateWifi = NetworkStatus(
   realInterfaces: 1,
-  windowsPublicNetwork: false,
+  windowsFirewall: WindowsFirewall.allows,
 );
 const offline = NetworkStatus(realInterfaces: 0);
 
@@ -42,6 +53,7 @@ Future<(FakeBackend, ProviderContainer)> pumpHints(
   WidgetTester tester,
   FakeNetwork network, {
   Duration? isolationDelay = const Duration(seconds: 20),
+  WindowsSettingsOpener? openSettings,
 }) async {
   final backend = FakeBackend();
   await tester.pumpWidget(
@@ -51,6 +63,8 @@ Future<(FakeBackend, ProviderContainer)> pumpHints(
         autoScanDelayProvider.overrideWithValue(null),
         networkStatusReaderProvider.overrideWithValue(network.read),
         isolationHintDelayProvider.overrideWithValue(isolationDelay),
+        if (openSettings != null)
+          windowsSettingsOpenerProvider.overrideWithValue(openSettings),
       ],
       child: const MaterialApp(home: Scaffold(body: NetworkHints())),
     ),
@@ -88,6 +102,45 @@ void main() {
         ),
         [NetworkHint.windowsPublic, NetworkHint.clientIsolation],
       );
+    });
+
+    test('each firewall problem gets its own hint', () {
+      List<NetworkHint> hints(
+        WindowsFirewall? firewall, {
+        int interfaces = 1,
+      }) => chooseNetworkHints(
+        status: NetworkStatus(
+          realInterfaces: interfaces,
+          windowsFirewall: firewall,
+        ),
+        quietTooLong: false,
+        sendCouldNotConnect: false,
+      );
+      expect(hints(null), isEmpty);
+      expect(hints(WindowsFirewall.allows), isEmpty);
+      expect(hints(WindowsFirewall.blocksOnPublic), [
+        NetworkHint.firewallPublic,
+      ]);
+      expect(hints(WindowsFirewall.blocksOnPrivate), [
+        NetworkHint.firewallPrivate,
+      ]);
+      expect(hints(WindowsFirewall.blocksOnDomain), [
+        NetworkHint.firewallDomain,
+      ]);
+      expect(hints(WindowsFirewall.blocksEverything), [
+        NetworkHint.firewallBlocksEverything,
+      ]);
+      // Offline, the firewall is not the problem.
+      expect(hints(WindowsFirewall.blocksOnPublic, interfaces: 0), [
+        NetworkHint.noNetwork,
+      ]);
+    });
+
+    test('the steps name the box to tick for the network in use', () {
+      String steps(NetworkHint hint) => networkHintSteps(hint).join('\n');
+      expect(steps(NetworkHint.firewallPublic), contains('its Public box'));
+      expect(steps(NetworkHint.firewallPrivate), contains('its Private box'));
+      expect(steps(NetworkHint.windowsPublic), contains('Private network'));
     });
 
     test('a failed connection replaces the generic isolation hint', () {
@@ -164,6 +217,54 @@ void main() {
       await tester.pump();
       expect(find.text(text(NetworkHint.windowsPublic)), findsNothing);
       expect(network.reads, greaterThanOrEqualTo(2));
+    });
+
+    testWidgets('shows how to allow Way2Go until the firewall does', (
+      tester,
+    ) async {
+      final opened = <WindowsSettingsPage>[];
+      final network = FakeNetwork()..status = blockedOnHotspot;
+      await pumpHints(
+        tester,
+        network,
+        isolationDelay: null,
+        openSettings: (page) async {
+          opened.add(page);
+          return true;
+        },
+      );
+      expect(find.text(text(NetworkHint.firewallPublic)), findsOneWidget);
+      expect(find.textContaining('its Public box'), findsOneWidget);
+      expect(find.byTooltip('Hide this tip'), findsNothing);
+
+      await tester.tap(find.text('Open Windows Security'));
+      await tester.pump();
+      expect(opened, [WindowsSettingsPage.windowsSecurity]);
+      expect(find.byType(SnackBar), findsNothing);
+
+      network.status = privateWifi;
+      await tester.pump(networkRecheckInterval);
+      await tester.pump();
+      expect(find.byType(NetworkHintCard), findsNothing);
+    });
+
+    testWidgets('says so when Windows Settings does not open', (tester) async {
+      for (final open in <WindowsSettingsOpener>[
+        (_) async => false,
+        (_) async => throw StateError('no native library'),
+      ]) {
+        await pumpHints(
+          tester,
+          FakeNetwork()..status = publicWifi,
+          isolationDelay: null,
+          openSettings: open,
+        );
+        await tester.tap(find.text('Open network settings'));
+        await tester.pump();
+        expect(find.textContaining('Could not open Settings'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('suggests client isolation after a quiet while', (

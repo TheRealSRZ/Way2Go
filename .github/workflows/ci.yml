@@ -60,7 +60,11 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test -p way2go_core -p way2go_cli
+      # The bridge holds the Windows-only code: reading network categories and firewall rules.
+      - run: cargo test -p way2go_core -p way2go_cli -p way2go_bridge
+      - name: Read back real firewall rules
+        # Adds rules for the test program, checks what Way2Go makes of them, and removes them.
+        run: cargo test -p way2go_bridge -- --include-ignored --nocapture windows_net
 
   flutter:
     name: Flutter app (format, analyze, tests)

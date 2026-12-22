@@ -99,18 +99,30 @@ cannot connect to the PC: the PC can still send, but receiving fails, and other 
 find it. (The portable build adds no rule: Windows asks the first time Way2Go starts listening, and
 the answer covers only the network types ticked then.)
 
-The app checks this itself on Windows through the Network List Manager, the same in-process
-Windows API the Settings app uses. It starts no PowerShell or `netsh` process. It looks only at
-networks that a real adapter is on: the Hyper-V "Default Switch" used by WSL is always an
-"Unidentified network" set to Public, and it is ignored. When the Wi-Fi or Ethernet network is
-Public, the home screen says:
+If that Windows prompt is cancelled, Windows adds rules that **block** the program, and it does not
+ask again. Block rules win over allow rules. Rules belong to the program's location, so moving
+`way2go.exe` to another folder starts over.
 
-> Windows treats this network as Public, so other devices can't send to this PC. Set it to Private
-> in Settings > Network & internet.
+The app checks this itself on Windows. It reads which category each network has (Network List
+Manager) and which inbound rules apply to `way2go.exe` (Windows Firewall API), in-process and
+read-only. It never changes the firewall, needs no administrator rights and starts no PowerShell or
+`netsh` process. It looks only at networks that a real adapter is on: the Hyper-V "Default Switch"
+used by WSL is always an "Unidentified network" set to Public, and it is ignored. Rules it cannot
+judge, such as ones for certain addresses only, never cause a hint. A firewall from another vendor
+is not checked.
 
-To fix it: **Settings > Network & internet > Wi-Fi** (or Ethernet) **> the network's properties >
-Network profile type > Private network**. The hint goes away within 15 seconds, or as soon as you
-switch back to Way2Go.
+When the PC cannot receive, the home screen shows the steps for the actual cause, with a button that
+opens the right page of Windows Settings:
+
+| Cause | What the hint says to do |
+| --- | --- |
+| Way2Go is allowed on Private networks only, and this one is Public | If it is your own Wi-Fi or hotspot, set the network to Private: **Settings > Network & internet > Wi-Fi** (or Ethernet) **> the network's properties > Network profile type > Private network** |
+| Way2Go is not allowed on this kind of network, or a rule blocks it | **Windows Security > Firewall & network protection > Allow an app through firewall > Change settings**, then tick Way2Go and the box for this kind of network. If it is not listed, **Allow another app** and pick `way2go.exe` |
+| The firewall blocks all incoming connections | Untick that box under **Windows Security > Firewall & network protection >** the active network |
+
+The hint goes away within 15 seconds, or as soon as you switch back to Way2Go. Allowing Way2Go on
+Public networks also makes it reachable on cafe and airport Wi-Fi; it still asks before it accepts
+anything, but setting your own hotspot to Private is the tighter choice.
 
 ## Client isolation
 

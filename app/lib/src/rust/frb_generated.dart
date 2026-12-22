@@ -72,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1246847454;
+  int get rustContentHash => 647000519;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -156,6 +156,10 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiDeviceInitApp();
 
   Future<NetworkDiagnostics> crateApiNetworkNetworkDiagnostics();
+
+  Future<bool> crateApiNetworkOpenWindowsSettings({
+    required WindowsSettingsPage page,
+  });
 
   SendTarget crateApiNodeParsePairingLink({required String link});
 
@@ -848,13 +852,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "network_diagnostics", argNames: []);
 
   @override
+  Future<bool> crateApiNetworkOpenWindowsSettings({
+    required WindowsSettingsPage page,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_windows_settings_page(page, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetworkOpenWindowsSettingsConstMeta,
+        argValues: [page],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetworkOpenWindowsSettingsConstMeta =>
+      const TaskConstMeta(
+        debugName: "open_windows_settings",
+        argNames: ["page"],
+      );
+
+  @override
   SendTarget crateApiNodeParsePairingLink({required String link}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(link, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_send_target,
@@ -938,12 +975,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  bool dco_decode_box_autoadd_bool(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw as bool;
-  }
-
-  @protected
   NearbyDevice dco_decode_box_autoadd_nearby_device(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_nearby_device(raw);
@@ -959,6 +990,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SendTarget dco_decode_box_autoadd_send_target(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_send_target(raw);
+  }
+
+  @protected
+  WindowsFirewall dco_decode_box_autoadd_windows_firewall(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_windows_firewall(raw);
   }
 
   @protected
@@ -1054,7 +1091,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
     return NetworkDiagnostics(
       interfaces: dco_decode_list_network_interface_info(arr[0]),
-      windowsPublicNetwork: dco_decode_opt_box_autoadd_bool(arr[1]),
+      windowsFirewall: dco_decode_opt_box_autoadd_windows_firewall(arr[1]),
     );
   }
 
@@ -1163,9 +1200,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  bool? dco_decode_opt_box_autoadd_bool(dynamic raw) {
+  WindowsFirewall? dco_decode_opt_box_autoadd_windows_firewall(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_bool(raw);
+    return raw == null ? null : dco_decode_box_autoadd_windows_firewall(raw);
   }
 
   @protected
@@ -1294,6 +1331,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  WindowsFirewall dco_decode_windows_firewall(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return WindowsFirewall.values[raw as int];
+  }
+
+  @protected
+  WindowsSettingsPage dco_decode_windows_settings_page(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return WindowsSettingsPage.values[raw as int];
+  }
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_String(deserializer);
@@ -1366,12 +1415,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_bool(deserializer));
-  }
-
-  @protected
   NearbyDevice sse_decode_box_autoadd_nearby_device(
     SseDeserializer deserializer,
   ) {
@@ -1389,6 +1432,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SendTarget sse_decode_box_autoadd_send_target(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_send_target(deserializer));
+  }
+
+  @protected
+  WindowsFirewall sse_decode_box_autoadd_windows_firewall(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_windows_firewall(deserializer));
   }
 
   @protected
@@ -1515,12 +1566,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_interfaces = sse_decode_list_network_interface_info(deserializer);
-    var var_windowsPublicNetwork = sse_decode_opt_box_autoadd_bool(
+    var var_windowsFirewall = sse_decode_opt_box_autoadd_windows_firewall(
       deserializer,
     );
     return NetworkDiagnostics(
       interfaces: var_interfaces,
-      windowsPublicNetwork: var_windowsPublicNetwork,
+      windowsFirewall: var_windowsFirewall,
     );
   }
 
@@ -1670,11 +1721,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer) {
+  WindowsFirewall? sse_decode_opt_box_autoadd_windows_firewall(
+    SseDeserializer deserializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_bool(deserializer));
+      return (sse_decode_box_autoadd_windows_firewall(deserializer));
     } else {
       return null;
     }
@@ -1811,6 +1864,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  WindowsFirewall sse_decode_windows_firewall(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return WindowsFirewall.values[inner];
+  }
+
+  @protected
+  WindowsSettingsPage sse_decode_windows_settings_page(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return WindowsSettingsPage.values[inner];
+  }
+
+  @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
     SseSerializer serializer,
@@ -1905,12 +1974,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_bool(self, serializer);
-  }
-
-  @protected
   void sse_encode_box_autoadd_nearby_device(
     NearbyDevice self,
     SseSerializer serializer,
@@ -1935,6 +1998,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_send_target(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_windows_firewall(
+    WindowsFirewall self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_windows_firewall(self, serializer);
   }
 
   @protected
@@ -2055,7 +2127,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_network_interface_info(self.interfaces, serializer);
-    sse_encode_opt_box_autoadd_bool(self.windowsPublicNetwork, serializer);
+    sse_encode_opt_box_autoadd_windows_firewall(
+      self.windowsFirewall,
+      serializer,
+    );
   }
 
   @protected
@@ -2185,12 +2260,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer) {
+  void sse_encode_opt_box_autoadd_windows_firewall(
+    WindowsFirewall? self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
-      sse_encode_box_autoadd_bool(self, serializer);
+      sse_encode_box_autoadd_windows_firewall(self, serializer);
     }
   }
 
@@ -2305,6 +2383,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
+  }
+
+  @protected
+  void sse_encode_windows_firewall(
+    WindowsFirewall self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_windows_settings_page(
+    WindowsSettingsPage self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 }
 
