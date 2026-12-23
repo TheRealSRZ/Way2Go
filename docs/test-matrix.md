@@ -292,7 +292,7 @@ These are covered by automated tests; on devices, check the cases a user can act
 | R6 NV | Phone: pick a video of 1 GB or more | "Getting files ready…" shows until it starts. After sending, the cache size in Android's app info is small again | | |
 | R7 NV | Phone: Developer options, **Show refresh rate**, then scroll in Way2Go | The highest rate of the screen (120 Hz on the vivo V40), unless battery saver is on | | |
 
-## 22. Transfer notifications (after v0.3.1)
+## 22. Transfer notifications (v0.3.2)
 
 | Id | Test | Expected | Result | Notes |
 | --- | --- | --- | --- | --- |

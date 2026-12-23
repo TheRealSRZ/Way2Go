@@ -1,0 +1,3 @@
+- Notifications now pop up during and after a transfer, also while Way2Go is open.
+- The first transfer after installing no longer loses its notifications.
+- Settings shows when notifications are off and opens Android's page to turn them on.

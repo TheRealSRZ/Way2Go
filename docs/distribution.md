@@ -183,12 +183,12 @@ Android and F-Droid order versions by a number, the version code. From 0.3.0 it 
 **3000 + 10 x build number + a digit**, where the build number is the one after `+` in
 `app/pubspec.yaml`:
 
-| APK | Digit | For 0.3.1+5 |
+| APK | Digit | For 0.3.2+6 |
 | --- | --- | --- |
-| armeabi-v7a | 1 | 3051 |
-| arm64-v8a | 2 | 3052 |
-| x86_64 | 3 | 3053 |
-| universal | 4 | 3054 |
+| armeabi-v7a | 1 | 3061 |
+| arm64-v8a | 2 | 3062 |
+| x86_64 | 3 | 3063 |
+| universal | 4 | 3064 |
 
 This also fixes a trap on GitHub. In 0.2.1 the arm64 APK had code 2003 and the universal one 3, so
 moving from arm64 to a newer universal APK would have failed with "App not installed". Raise the build
