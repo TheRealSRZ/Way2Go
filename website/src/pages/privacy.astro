@@ -12,18 +12,35 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
     <p class="eyebrow">Privacy</p>
     <h1>Privacy</h1>
     <p class="lead">
-      Way2Go collects nothing. There are no accounts, servers, analytics, crash reports or ads, and
-      Way2Go itself never contacts the internet.
+      Way2Go collects nothing. There are no accounts, servers, analytics, crash reports or ads. Way2Go
+      contacts the internet only if you ask it to check for a new version.
     </p>
     <p>
       Files travel only between your own devices, over the Wi-Fi network or phone hotspot they
       share. They never pass through a server run by Way2Go or anyone else.
     </p>
     <p>
-      One part of the Android app is not ours: QR codes are read by Google's ML Kit library, which
-      contains Google's own usage reporting and may contact Google when your phone is online. It
-      never gets your files. The Windows app does not include it.
+      This page describes version 0.3.0. In 0.2.1 and older, the Android app read QR codes with
+      Google's ML Kit library, which contains Google's own usage reporting and may contact Google
+      when your phone is online. It never got your files. Version 0.3.0 no longer includes it.
     </p>
+  </section>
+
+  <section>
+    <h2>Checking for new versions</h2>
+    <p>
+      This is off until you turn on <strong>Check for new versions</strong> in Settings. Way2Go then
+      asks GitHub at most once every 24 hours, while you use the app, which version is the
+      newest. <strong>Check now</strong> asks once, also with the switch off.
+    </p>
+    <ul>
+      <li>
+        GitHub sees your IP address and that something called "Way2Go" is asking. The request holds
+        no identifier and nothing about your version, your device or your files. What GitHub does
+        with it is in <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.
+      </li>
+      <li>Way2Go reads only the version number from the answer. It never downloads or installs anything.</li>
+    </ul>
   </section>
 
   <section>
@@ -44,8 +61,13 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
       </li>
       <li>
         <strong>Settings:</strong> device name, where received files go, whether a PIN is set (not
-        the PIN), theme, history on or off and how long to keep it, receiving on or off, and
-        "Only accept from trusted devices".
+        the PIN), theme, language, history on or off and how long to keep it, receiving on or off,
+        "Only accept from trusted devices", "Check for new versions", and whether you have seen the
+        first-time guide. On Windows also what closing the window does, and notifications on or off.
+      </li>
+      <li>
+        <strong>Update checks,</strong> only after the first one: when Way2Go last asked, the version
+        number it got, and the version whose notice you dismissed.
       </li>
       <li>
         <strong>Trusted devices:</strong> for each device you verified, its public fingerprint, the
@@ -62,10 +84,20 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
         <strong>Received files,</strong> in the folder you choose (by default <code>Downloads/Way2Go</code>).
         They are ordinary files, like any download.
       </li>
+      <li>
+        <strong>Files shared from other Android apps:</strong> Way2Go makes a private copy, because
+        Android gives only short access to the originals. It is deleted when the transfer is over,
+        or the next time Way2Go starts.
+      </li>
     </ul>
     <p>
       The list of nearby devices and their addresses, verification codes, and the paths of files
       you send are held in memory only and never saved. Way2Go writes no log files.
+    </p>
+    <p>
+      Notifications are handed to Android or Windows, which may keep them until you clear them. They
+      hold the other device's name, the number of files and their total size, never file names or
+      verification codes.
     </p>
   </section>
 

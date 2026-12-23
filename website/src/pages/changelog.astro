@@ -18,10 +18,87 @@ const docs = `${repo}/blob/main/docs`;
     </p>
   </section>
 
+  <article class="release" id="v0.3.0">
+    <div class="release-head">
+      <h2>Version 0.3.0</h2>
+      <span class="release-tag">Latest</span>
+      <span class="release-date">December 2026</span>
+    </div>
+    <p class="lead">
+      Version 0.3.0 makes sending quicker and easier: share or drag files straight to Way2Go, queue
+      several transfers, keep receiving on Windows with the window closed, and use the app in Bahasa
+      Melayu.
+    </p>
+
+    <div class="callout">
+      <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" /></svg>
+      <div>
+        <p class="callout-title">Works with 0.2.1.</p>
+        <p>
+          You don't have to update both devices at once. Sending to a device with 0.2.0 for the
+          first time still needs its QR code.
+        </p>
+      </div>
+    </div>
+
+    <h3>Sending</h3>
+    <ul>
+      <li>
+        <strong>Android:</strong> share files to Way2Go from any app, then pick a device.
+      </li>
+      <li>
+        <strong>Windows:</strong> drag files and folders onto the Way2Go window, then pick a device.
+      </li>
+      <li>
+        <strong>Transfer queue.</strong> Pick more files while something is still sending, and they
+        wait for their turn. The new Sending page shows every transfer. A failed one doesn't hold up
+        the rest and can be tried again.
+      </li>
+    </ul>
+
+    <h3>Windows</h3>
+    <ul>
+      <li>
+        Way2Go can keep running next to the clock when you close its window, so the PC can still
+        receive. It asks the first time, and it never starts with Windows by itself.
+      </li>
+      <li>
+        Notifications for incoming files, codes to compare and finished transfers while another
+        window is in front. You can turn them off.
+      </li>
+      <li>Opening Way2Go while it's already running shows the running window.</li>
+    </ul>
+
+    <h3>Android</h3>
+    <ul>
+      <li>
+        QR codes are now read by open-source libraries instead of Google's ML Kit, so the app no
+        longer contains Google's usage reporting.
+      </li>
+      <li>A notification tells you when a transfer has ended in the background.</li>
+      <li>A newer APK now always installs over an older one, whichever of the two downloads you pick.</li>
+    </ul>
+
+    <h3>Everywhere</h3>
+    <ul>
+      <li>Way2Go speaks Bahasa Melayu. It follows your phone or PC, or your choice in Settings.</li>
+      <li>A short guide on first start explains connecting, the code, permissions and Windows Firewall.</li>
+      <li>
+        Way2Go can tell you when a new version is out. This is off until you turn it on, and Way2Go
+        never downloads or installs updates itself. The <a href="/privacy">privacy page</a> says
+        what GitHub sees.
+      </li>
+      <li>
+        The Accept button waits half a second each time Way2Go comes to the front, so a stray click
+        can't accept an offer.
+      </li>
+      <li>Settings shows the right version, and long texts are no longer cut off on small phones.</li>
+    </ul>
+  </article>
+
   <article class="release" id="v0.2.1">
     <div class="release-head">
       <h2>Version 0.2.1</h2>
-      <span class="release-tag">Latest</span>
       <span class="release-date">December 2026</span>
     </div>
     <p class="lead">
@@ -89,8 +166,8 @@ const docs = `${repo}/blob/main/docs`;
         space, and the sender is told after the receiver has answered.
       </li>
       <li>
-        The <a href="/privacy">privacy page</a> now says that the Google library which reads QR
-        codes on Android has its own usage reporting.
+        The privacy page now says that the Google library which reads QR codes on Android has its
+        own usage reporting. (Removed in 0.3.0.)
       </li>
     </ul>
   </article>
