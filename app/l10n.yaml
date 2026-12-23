@@ -1,4 +1,4 @@
-# English and Bahasa Melayu. How to change or add texts: ../docs/translation.md
+# English, Bahasa Melayu and Chinese. How to change or add texts: ../docs/translation.md
 arb-dir: lib/l10n
 template-arb-file: app_en.arb
 output-localization-file: app_localizations.dart

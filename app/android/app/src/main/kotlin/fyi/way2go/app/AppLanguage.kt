@@ -18,7 +18,7 @@ import java.util.Locale
 internal object AppLanguage {
     /** What Dart calls following the system. */
     private const val SYSTEM = "system"
-    private val LANGUAGES = setOf("en", "ms")
+    private val LANGUAGES = setOf("en", "ms", "zh")
 
     /** The language Way2Go shows, once Dart has said so. */
     @Volatile
@@ -39,18 +39,21 @@ internal object AppLanguage {
         if (choice != SYSTEM && choice !in LANGUAGES) return
         if (choice == chosen(context)) return
         context.getSystemService(LocaleManager::class.java)?.applicationLocales =
-            if (choice == SYSTEM) {
+            if (choice == null || choice == SYSTEM) {
                 LocaleList.getEmptyLocaleList()
             } else {
-                LocaleList.forLanguageTags(choice)
+                LocaleList.forLanguageTags(tag(choice))
             }
     }
+
+    /** The full name of a language: Way2Go's Chinese is in simplified characters. */
+    private fun tag(language: String) = if (language == "zh") "zh-Hans" else language
 
     /** [context], with resources in the language Way2Go shows. */
     fun localized(context: Context): Context {
         val language = shown ?: return context
         val configuration = Configuration(context.resources.configuration)
-        configuration.setLocale(Locale.forLanguageTag(language))
+        configuration.setLocale(Locale.forLanguageTag(tag(language)))
         return context.createConfigurationContext(configuration)
     }
 }

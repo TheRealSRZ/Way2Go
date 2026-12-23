@@ -475,15 +475,6 @@
       }
     }
   },
-  "moreFiles": "…and {count} more",
-  "@moreFiles": {
-    "description": "Below a list of 200 files",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "removeFromQueue": "Remove from queue",
   "@removeFromQueue": {
     "description": "Button for a transfer that has not started"

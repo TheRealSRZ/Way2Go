@@ -464,9 +464,7 @@ class _ThisDeviceCard extends ConsumerWidget {
             Text(context.l10n.fingerprint, style: theme.textTheme.labelMedium),
             SelectableText(
               groupFingerprint(device.fingerprint),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontFamily: 'monospace',
-              ),
+              style: codeStyle(theme.textTheme.bodyMedium),
             ),
             if (saveDir.isNotEmpty) ...[
               const SizedBox(height: 12),

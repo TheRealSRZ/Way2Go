@@ -22,7 +22,11 @@ publishing.
   sign build provenance for every file and for `SHA256SUMS.txt`: which repository, workflow and
   commit built it.
 
-**Windows (installer and portable zip)**
+**Windows (portable zip, and an installer once releases are signed)**
+
+- Unsigned releases have no installer: Windows warns about an unsigned one, and it can ask for
+  administrator rights. What this page says about the installer counts from the first signed release,
+  and for 0.3.0 and older.
 
 - Plain compiled programs: no executable packers or compressors such as UPX (antivirus tools often
   flag packed files), no obfuscation, and no scripts. Way2Go runs no PowerShell, batch files or
@@ -105,9 +109,9 @@ release, and check downloads as below.
 
 1. Download `SHA256SUMS.txt` from the same release, and compare it with your file:
 
-   - Windows (PowerShell): `Get-FileHash .\Way2Go-Setup-x64.exe -Algorithm SHA256`
+   - Windows (PowerShell): `Get-FileHash .\Way2Go-windows-x64-portable.zip -Algorithm SHA256`
    - Linux: `sha256sum -c SHA256SUMS.txt --ignore-missing`
-   - macOS: `shasum -a 256 Way2Go-Setup-x64.exe`
+   - macOS: `shasum -a 256 Way2Go-windows-x64-portable.zip`
 
    The hash must match the line for your file exactly.
 
@@ -115,7 +119,7 @@ release, and check downloads as below.
    [GitHub CLI](https://cli.github.com/):
 
    ```
-   gh attestation verify Way2Go-Setup-x64.exe --repo TheRealSRZ/Way2Go
+   gh attestation verify Way2Go-windows-x64-portable.zip --repo TheRealSRZ/Way2Go
    ```
 
    It prints the workflow, commit and tag that produced the file. Any change to the file makes
@@ -136,19 +140,19 @@ Before publishing the draft release:
 1. **Read the workflow log.** The Windows job lists every file in the app folder with its size
    and SHA-256; the Android job lists each APK's permissions and signing scheme. Look for anything
    new or unexpected.
-2. **VirusTotal.** Upload `Way2Go-Setup-x64.exe`, `Way2Go-windows-x64-portable.zip` and both APKs
+2. **VirusTotal.** Upload `Way2Go-windows-x64-portable.zip`, both APKs and, if there is one, the installer
    to <https://www.virustotal.com/> (or look them up by SHA-256). A few detections by small
    engines are common for new unsigned files; detections by Microsoft, or by several major
    engines, need attention before announcing.
-3. **Microsoft.** Submit the new installer, `way2go.exe` and `way2go_bridge.dll` through the
+3. **Microsoft.** Submit `way2go.exe` and `way2go_bridge.dll` through the
    Microsoft Security Intelligence portal, <https://www.microsoft.com/wdsi/filesubmission>,
    choosing **Software developer** and **Incorrectly detected as malware/malicious** if Defender
    flags them (or to let Defender know a new release is coming). Do the same for any other
    vendor that flags a file, through its own false-positive form; VirusTotal shows which vendors
    did.
-4. **Windows test.** On a clean Windows 11 PC with Defender on, download the installer and the zip
-   from the draft release through a browser (so they carry the downloaded-from-internet mark),
-   install, run, receive a file, and uninstall. Note what SmartScreen says.
+4. **Windows test.** On a clean Windows 11 PC with Defender on, download the zip from
+   the draft release through a browser (so it carries the downloaded-from-internet mark), unzip it,
+   run it and receive a file. Do the same with the installer if there is one, and uninstall. Note what SmartScreen says.
 5. **Android test.** On a phone that has never had Way2Go, with Play Protect on, install the APK
    from the browser. Note whether Play Protect asks to scan it or warns; if it calls the app
    harmful, file a Play Protect appeal (see Google's

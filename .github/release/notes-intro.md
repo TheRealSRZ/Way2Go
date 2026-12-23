@@ -6,7 +6,7 @@ Way2Go sends files and folders between Windows and Android over your own Wi-Fi o
 
 | Device | File |
 | --- | --- |
-| Windows 10 or 11 (64-bit) | `Way2Go-Setup-x64.exe` (installer) or `Way2Go-windows-x64-portable.zip` |
+| Windows 10 or 11 (64-bit) | `Way2Go-windows-x64-portable.zip`: unzip it to a folder of your own, then open `way2go.exe` |
 | Android 7.0 or newer | `Way2Go-android-universal.apk`, or the smaller `Way2Go-android-arm64.apk` for most current phones |
 
 {{WINDOWS_NOTE}}

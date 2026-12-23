@@ -1,0 +1,5 @@
+- Way2Go now speaks Mandarin (simplified Chinese).
+- The download is less than half the size.
+- Smoother during large transfers, with the percentage in large numbers.
+- Large files you pick show that they are being prepared.
+- Copies of files you sent no longer take up storage.

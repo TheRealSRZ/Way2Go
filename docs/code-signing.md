@@ -33,7 +33,10 @@ Android APKs are signed with Way2Go's own release key and do not go through Sign
 4. The draft release gets the signed files, and its notes say they are signed.
 
 Builds that are not from a tag, and every build until the secret and variable below exist, skip
-signing and work exactly as before.
+signing. They also have no installer and no WinGet manifests, only the portable zip: from 0.3.1 an
+installer is only published signed. Both come back by themselves with the first signed release; add
+the installer to the download table in `.github/release/notes-intro.md`, `README.md` and the button on
+the website then.
 
 ## One-time setup after SignPath accepts the project
 

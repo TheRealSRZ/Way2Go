@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../rust/api/types.dart';
+import '../picked_copies.dart';
 import 'nearby.dart';
 import 'progress.dart';
 import 'providers.dart';
@@ -108,7 +109,7 @@ class OutgoingTransfer {
   final String? failureMessage;
   final RateMeter meter;
 
-  int get sentBytes => sent.values.fold(0, (a, b) => a + b);
+  late final int sentBytes = sent.values.fold(0, (a, b) => a + b);
 
   /// Whether the transfer is waiting to reconnect: it is still running, but nothing moves.
   bool get isReconnecting =>
@@ -213,12 +214,18 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
   static const _maxFinished = 20;
 
   StreamSubscription<SendUpdate>? _sub;
+
+  /// Collects the updates that come in hundreds, with their run: bytes sent and files confirmed.
+  late EventBatcher<(int, SendUpdate)> _batcher;
   int _nextId = 1;
   int _nextRun = 1;
 
   @override
   List<OutgoingTransfer> build() {
-    ref.onDispose(() => _sub?.cancel());
+    final batcher = _batcher = EventBatcher(_applyProgress);
+    ref
+      ..onDispose(() => _sub?.cancel())
+      ..onDispose(batcher.dispose);
     return const [];
   }
 
@@ -318,7 +325,7 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
     // A transfer that was sent or cancelled gave up its copies already.
     state
         .where((t) => test(t) && (t.isQueued || t.status == SendStatus.failed))
-        .forEach(_discardShare);
+        .forEach(_discardCopies);
     _update([
       for (final t in state)
         if (!test(t)) t,
@@ -380,12 +387,29 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
         );
   }
 
+  void _applyProgress(List<(int, SendUpdate)> updates) {
+    final current = state.where((t) => t.isActive).firstOrNull;
+    if (current == null) return;
+    final own = [
+      for (final (run, update) in updates)
+        if (run == current.run) update,
+    ];
+    if (own.isEmpty) return;
+    final next = _progressed(current, own);
+    state = [for (final t in state) t.id == next.id ? next : t];
+  }
+
   void _onUpdate(int run, SendUpdate update) {
+    if (update is SendUpdate_Progress || update is SendUpdate_FileSent) {
+      _batcher.add((run, update));
+      return;
+    }
+    _batcher.flush();
     final current = state.where((t) => t.run == run && t.isActive).firstOrNull;
     if (current == null) return;
     final next = _applied(current, update);
     // Only a failed transfer can be tried again, so only that one needs its files.
-    if (next.isOver && next.status != SendStatus.failed) _discardShare(next);
+    if (next.isOver && next.status != SendStatus.failed) _discardCopies(next);
     final list = [for (final t in state) t.id == next.id ? next : t];
     if (next.isOver) {
       final finished = [
@@ -417,18 +441,11 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
             peerFingerprint: fingerprint,
           ),
         SendUpdate_Accepted() => current.copyWith(status: SendStatus.sending),
-        SendUpdate_Progress(:final fileId, :final sent) => _progress(
-          current,
-          fileId,
-          sent.toInt(),
-        ),
         SendUpdate_Reconnecting(:final fileId) => current.copyWith(
           reconnecting: {...current.reconnecting, fileId},
         ),
-        SendUpdate_FileSent(:final fileId) => current.copyWith(
-          confirmed: {...current.confirmed, fileId},
-          reconnecting: current.reconnecting.difference({fileId}),
-        ),
+        // Come in batches, see [_progressed].
+        SendUpdate_Progress() || SendUpdate_FileSent() => current,
         SendUpdate_Done() => current.copyWith(
           status: SendStatus.done,
           sent: {for (final f in current.files) f.id: f.size.toInt()},
@@ -446,18 +463,41 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
         ),
       };
 
-  OutgoingTransfer _progress(OutgoingTransfer t, String fileId, int bytes) {
-    final sent = {...t.sent, fileId: bytes};
-    t.meter.record(sent.values.fold(0, (a, b) => a + b));
-    return t.copyWith(
-      status: SendStatus.sending,
+  /// `t` after a batch of bytes sent and files confirmed. Copies each map once for the whole batch.
+  static OutgoingTransfer _progressed(
+    OutgoingTransfer t,
+    List<SendUpdate> updates,
+  ) {
+    final sent = {...t.sent};
+    final confirmed = {...t.confirmed};
+    final reconnecting = {...t.reconnecting};
+    var moved = false;
+    for (final update in updates) {
+      switch (update) {
+        case SendUpdate_Progress(:final fileId):
+          sent[fileId] = update.sent.toInt();
+          // Bytes moving again means the file resumed.
+          reconnecting.remove(fileId);
+          moved = true;
+        case SendUpdate_FileSent(:final fileId):
+          confirmed.add(fileId);
+          reconnecting.remove(fileId);
+        default:
+      }
+    }
+    final next = t.copyWith(
+      status: moved ? SendStatus.sending : t.status,
       sent: sent,
-      // Bytes moving again means the file resumed.
-      reconnecting: t.reconnecting.difference({fileId}),
+      confirmed: confirmed,
+      reconnecting: reconnecting,
     );
+    if (moved) t.meter.record(next.sentBytes);
+    return next;
   }
 
-  void _discardShare(OutgoingTransfer t) {
+  /// Deletes the temporary copies of a transfer's files, if there are any.
+  void _discardCopies(OutgoingTransfer t) {
+    ref.read(pickedCopiesProvider)(t.paths);
     final shareId = t.shareId;
     if (shareId != null) {
       ref.read(readyFilesProvider.notifier).discardShare(shareId);

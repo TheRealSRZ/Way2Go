@@ -98,6 +98,8 @@ class NearbyNotifier extends Notifier<NearbyState> {
   void _onEvent(NodeEvent event) {
     switch (event) {
       case NodeEvent_DeviceFound(:final device) when !_isOwn(device):
+        // Devices announce themselves again and again; most of the time nothing changed.
+        if (state.discovered[device.fingerprint] == device) return;
         state = state.copyWith(
           discovered: {...state.discovered, device.fingerprint: device},
         );

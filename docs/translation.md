@@ -1,12 +1,13 @@
 # Translating Way2Go
 
-The app speaks English and Bahasa Melayu (Malaysian, `ms`). The texts are in:
+The app speaks English, Bahasa Melayu (Malaysian, `ms`) and Mandarin in simplified characters (`zh`). The texts are in:
 
 | File | What |
 | --- | --- |
 | `app/lib/l10n/app_en.arb` | English, the template. Notes for translators start with `@`. |
 | `app/lib/l10n/app_ms.arb` | Bahasa Melayu, the same keys. |
-| `app/android/app/src/main/res/values/strings.xml`, `values-ms/strings.xml` | The few texts Android shows by itself: notification settings and the lock screen. |
+| `app/lib/l10n/app_zh.arb` | Chinese, the same keys. |
+| `app/android/app/src/main/res/values/strings.xml`, `values-ms/strings.xml`, `values-zh/strings.xml` | The few texts Android shows by itself: notification settings and the lock screen. |
 
 ## Fix a word
 
@@ -14,9 +15,9 @@ The app speaks English and Bahasa Melayu (Malaysian, `ms`). The texts are in:
 2. In `app/`, run `flutter pub get` and `flutter test`. The Dart files next to the `.arb` files are
    generated and not in git.
 
-The tests check that both files have the same keys and placeholders, that every text is used, that a
-button named in a sentence is called what the button says, and that every screen fits in Malay on a
-small phone with large text.
+The tests check that all files have the same keys and placeholders, that every text is used, that a
+button named in a sentence is called what the button says, and that every screen fits in Malay and Chinese on
+a small phone with large text.
 
 ## Rules
 
@@ -32,7 +33,33 @@ small phone with large text.
 - Windows menus appear in the user's own Windows language. Way2Go names them in English, and the
   Malay text says so.
 
-## Glossary
+## Chinese
+
+- Speak to the user as "你". Full-width punctuation: ，。：（）“”. A space between Chinese and Latin letters
+  or numbers, but not next to full-width punctuation.
+- Counts need one form: `{count} 个文件`. Devices are 台.
+- Name buttons in “ ”, for example “设置”.
+- Windows in Chinese has Chinese menus, so those are named in Chinese, with the English name behind it.
+
+| English | 中文 |
+| --- | --- |
+| accept / decline | 接受 / 拒绝 |
+| device | 设备 |
+| fingerprint (of a device) | 设备指纹 |
+| history | 历史记录 |
+| hotspot | 热点 |
+| identity | 身份 |
+| nickname | 备注名 |
+| notification area | 通知区域 |
+| pair / re-pair | 配对 / 重新配对 |
+| queue | 队列, 排队 |
+| secure storage | 安全存储 |
+| transfer | 传输 |
+| trust / trusted device | 信任 / 受信任的设备 |
+| verification code | 验证码 |
+| verify a device | 验证 |
+
+## Malay glossary
 
 | English | Bahasa Melayu |
 | --- | --- |
@@ -75,13 +102,15 @@ small phone with large text.
 2. Add it to `AppLanguage` in `app/lib/src/l10n.dart`, with its name in that language.
 3. Android: add `res/values-xx/strings.xml`, the language in `res/xml/locales_config.xml` and in
    `LANGUAGES` in `AppLanguage.kt`.
-4. Add it to `app/test/language_test.dart` and `app/test/malay_layout_test.dart`, run the tests, and
+4. Add it to `app/test/language_test.dart` and `app/test/layout_test.dart`, run the tests, and
    look at every screen.
 
 ## Decisions
 
 - A phone or PC in another language gets English. That includes Indonesian: it is close to Malay, but
   many everyday words differ ("berkas" there, "fail" here). Indonesian users can choose Bahasa Melayu.
+- Every kind of Chinese gets the simplified characters, also in Taiwan and Hong Kong, because that is
+  closer than English. Traditional characters would be a translation of their own.
 - The Windows installer is in English, because Inno Setup has no official Malay translation.
 - Dates and times follow the language: "6:40 PTG" in Malay, or 24 hours where the phone or PC is set to
   that. Malaysian numbers use a decimal point, as English does.

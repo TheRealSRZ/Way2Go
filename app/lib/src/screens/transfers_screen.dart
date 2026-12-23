@@ -135,8 +135,7 @@ class _TransferTile extends ConsumerWidget {
               formatBytes(l10n, t.sentBytes),
               formatBytes(l10n, t.totalSize),
             ),
-            if (t.meter.bytesPerSecond case final speed?)
-              formatSpeed(l10n, speed),
+            if (t.meter.steadySpeed case final speed?) formatSpeed(l10n, speed),
           ].join(' · ')
         : failed
         ? failureText(l10n, t)
@@ -189,9 +188,7 @@ class _TransferTile extends ConsumerWidget {
                 child: Align(alignment: Alignment.centerRight, child: button),
               ),
             if (running)
-              LinearProgressIndicator(
-                value: t.isReconnecting ? null : t.fraction,
-              ),
+              SmoothProgress(value: t.isReconnecting ? null : t.fraction),
           ],
         ),
       ),

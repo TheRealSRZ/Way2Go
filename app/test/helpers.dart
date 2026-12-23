@@ -23,6 +23,7 @@ import 'fake_backend.dart';
 /// The app's texts, for what tests compare by hand.
 final en = lookupAppLocalizations(const Locale('en'));
 final ms = lookupAppLocalizations(const Locale('ms'));
+final zh = lookupAppLocalizations(const Locale('zh'));
 
 const myFingerprint =
     '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';

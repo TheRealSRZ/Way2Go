@@ -9,7 +9,7 @@ change, so open the linked page again if a reviewer says something different.
 
 | | WinGet | F-Droid |
 | --- | --- | --- |
-| When | Any time after 0.3.0 is public | From about **20 June 2027** (see [below](#when-to-submit)) |
+| When | Paused until releases are signed, see [below](#winget) | From about **20 June 2027** (see [below](#when-to-submit)) |
 | Where | Pull request on GitHub, with your GitHub account | Merge request on GitLab, with a free GitLab account |
 | What you send | 4 small text files, made by the release workflow | 1 text file, the "recipe" |
 | Who builds | Nobody: WinGet downloads the installer from GitHub | F-Droid, from the source code |
@@ -17,6 +17,11 @@ change, so open the linked page again if a reviewer says something different.
 | Next versions | A new pull request each time | Found automatically from the version tag |
 
 ## WinGet
+
+**Paused.** From 0.3.1 there is no Windows installer until it can be [signed](code-signing.md), and
+these manifests install through it. The release workflow makes them again with the first signed
+release. Do not submit 0.3.0 in the meantime: `winget` would offer an installer that later versions
+do not have.
 
 After this, people can type `winget install Way2Go.Way2Go`, and `winget upgrade` updates it.
 
@@ -152,7 +157,7 @@ What has to happen in this repository first, in a later version:
   one APK for each processor type from the source, with F-Droid's key for now. F-Droid's own checker
   (`fdroid lint`) finds nothing to complain about, but it has **not been test-built**.
 - [`fastlane/metadata/android`](../fastlane/metadata/android): title, short and long description, "what's
-  new", icon and screenshots, in English and Malay. F-Droid reads them from the release tag. The
+  new", icon and screenshots, in English, and the texts in Malay and Chinese. F-Droid reads them from the release tag. The
   F-Droid app shows a new app under **Latest** only if it has all of this.
 - The screenshots are the app's real screens with example devices and files, rendered on a computer.
   Replace them with ones from a real phone when the design changes: `1.png` to `4.png` in
@@ -178,12 +183,12 @@ Android and F-Droid order versions by a number, the version code. From 0.3.0 it 
 **3000 + 10 x build number + a digit**, where the build number is the one after `+` in
 `app/pubspec.yaml`:
 
-| APK | Digit | For 0.3.0+4 |
+| APK | Digit | For 0.3.1+5 |
 | --- | --- | --- |
-| armeabi-v7a | 1 | 3041 |
-| arm64-v8a | 2 | 3042 |
-| x86_64 | 3 | 3043 |
-| universal | 4 | 3044 |
+| armeabi-v7a | 1 | 3051 |
+| arm64-v8a | 2 | 3052 |
+| x86_64 | 3 | 3053 |
+| universal | 4 | 3054 |
 
 This also fixes a trap on GitHub. In 0.2.1 the arm64 APK had code 2003 and the universal one 3, so
 moving from arm64 to a newer universal APK would have failed with "App not installed". Raise the build
@@ -220,7 +225,7 @@ builds it in its next round, so F-Droid users get a release some days after GitH
 
 1. Raise the build number in `app/pubspec.yaml`.
 2. Add "what's new" texts of at most 500 characters: `changelogs/<version code>.txt` for the digits 1, 2
-   and 3, in `en-US` and `ms-MY` (three copies of the same text). The release workflow stops if one is
+   and 3, in `en-US`, `ms-MY` and `zh-CN` (three copies of the same text). The release workflow stops if one is
    missing.
 3. If the Rust version changed, change it in the recipe on GitLab too. The Flutter version is read from
    `release.yml`.

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 /// The Way2Go palette: deep teal and mint, with a neutral and an ink.
@@ -56,8 +57,31 @@ ThemeData way2goTheme(Brightness brightness) {
           secondaryContainer: BrandColors.teal,
           onSecondaryContainer: BrandColors.mint,
         );
-  return ThemeData(colorScheme: scheme);
+  return ThemeData(
+    colorScheme: scheme,
+    fontFamilyFallback: _chineseFonts,
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      // Quiet, so that the part that is done stands out. Mint would look like the finished part.
+      linearTrackColor: scheme.surfaceContainerHighest,
+      linearMinHeight: 6,
+      borderRadius: BorderRadius.circular(3),
+    ),
+  );
 }
+
+/// Windows has no single font for every script. Without a name to go by, Chinese text can come out
+/// in a mix of fonts and weights. Every Windows 10 and 11 has this one.
+List<String>? get _chineseFonts =>
+    defaultTargetPlatform == TargetPlatform.windows
+    ? const ['Microsoft YaHei UI', 'Microsoft YaHei']
+    : null;
+
+/// [style] in letters of one width, for codes that people compare by eye.
+TextStyle? codeStyle(TextStyle? style) => style?.copyWith(
+  fontFamily: 'monospace',
+  // Windows knows no font called monospace.
+  fontFamilyFallback: const ['Consolas'],
+);
 
 /// The app icon: a teal tile on light grounds, a mint tile on dark ones.
 class Way2GoLogo extends StatelessWidget {

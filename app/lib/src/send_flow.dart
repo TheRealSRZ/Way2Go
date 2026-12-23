@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -54,12 +55,67 @@ Future<List<String>?> pickPaths(BuildContext context) async {
     );
     return uri == null || uri.scheme != 'file' ? null : [uri.toFilePath()];
   }
-  final files = await FilePicker.pickFiles(dialogTitle: l10n.chooseFilesTitle);
+  if (!context.mounted) return null;
+  final files = await _pickFiles(context, l10n.chooseFilesTitle);
   final paths = [
     for (final f in files)
       if (f.path != null) f.path!,
   ];
   return paths.isEmpty ? null : paths;
+}
+
+/// Asks for files. On Android the picker then copies each one (see `picked_copies.dart`), which can
+/// take a while for a long video, so a dialog says what is going on.
+Future<List<PlatformFile>> _pickFiles(
+  BuildContext context,
+  String title,
+) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  Timer? wait;
+  Route<void>? busy;
+  try {
+    return await FilePicker.pickFiles(
+      dialogTitle: title,
+      onFileLoading: (status) {
+        if (status != FilePickerStatus.picking || wait != null) return;
+        // Small files are ready before anyone could read it.
+        wait = Timer(const Duration(milliseconds: 300), () {
+          if (!context.mounted) return;
+          final route = busy = DialogRoute<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => const PreparingDialog(),
+          );
+          unawaited(navigator.push(route));
+        });
+      },
+    );
+  } finally {
+    wait?.cancel();
+    final route = busy;
+    if (route != null && route.isActive) navigator.removeRoute(route);
+  }
+}
+
+/// Shown while picked files are being copied. Goes away by itself.
+class PreparingDialog extends StatelessWidget {
+  const PreparingDialog({super.key});
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    child: AlertDialog(
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(context.l10n.sendPreparing),
+          const SizedBox(height: 16),
+          const LinearProgressIndicator(),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Takes the files that were shared to or dropped on Way2Go, or else asks for some, puts them in

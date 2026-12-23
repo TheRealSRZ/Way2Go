@@ -20,7 +20,13 @@ missing_errors_doc = "allow"
 # "Way2Go" is the product name, not code.
 doc_markdown = "allow"
 
+# A small library for the app. "s" makes it about 15% smaller than the default and was measured at the
+# same speed within 3%, at over 500 MB/s, because the encryption itself is in AWS-LC, built for speed.
 [profile.release]
+opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
+
+[profile.release.package.aws-lc-sys]
+opt-level = 3

@@ -21,15 +21,14 @@ Get the latest build from [GitHub Releases](https://github.com/TheRealSRZ/Way2Go
 
 | File | For |
 | --- | --- |
-| `Way2Go-Setup-x64.exe` | Windows 11 installer (Start menu entry, optional firewall rule) |
-| `Way2Go-windows-x64-portable.zip` | Windows without installing: unzip and run `way2go.exe` |
+| `Way2Go-windows-x64-portable.zip` | Windows 11: unzip it to a folder of your own and open `way2go.exe`. Nothing to install |
 | `Way2Go-android-universal.apk` | Any Android phone |
 | `Way2Go-android-arm64.apk` | Smaller download for modern 64-bit phones |
 
 Each release lists SHA-256 checksums in `SHA256SUMS.txt` and carries GitHub build provenance, so
 you can check that a file was built from this repository: see
 [docs/release-safety.md](docs/release-safety.md) for how, and why antivirus tools may still warn.
-Windows files are not code signed yet: signing through the SignPath Foundation is prepared and
+Windows files are not code signed yet, so there is no installer for now: signing through the SignPath Foundation is prepared and
 switches on once the project is accepted (see the
 [code signing policy](https://way2go.fyi/code-signing-policy)).
 
@@ -46,8 +45,7 @@ switches on once the project is accepted (see the
    match, trust this device** and Way2Go checks that device's identity for you from then on.
 
 If a device does not show up, scan its pairing QR code, enter its IP address, or let Way2Go scan
-the network. On Windows, allow Way2Go on **Private** networks (the installer offers to add that
-firewall rule).
+the network. On Windows, allow Way2Go on **Private** networks when Windows Firewall asks.
 
 ## Features
 
@@ -74,7 +72,7 @@ firewall rule).
   machine, mobile data and VPN adapters are skipped.
 - **Settings:** device name, where received files go, receiving on or off, an optional receive PIN
   (kept in secure storage), light or dark theme, and transfer history on or off.
-- **English and Bahasa Melayu:** follows your device or your choice in Settings. See
+- **English, Bahasa Melayu and 简体中文 (Mandarin):** follows your device or your choice in Settings. See
   [docs/translation.md](docs/translation.md) to improve or add a language.
 - **History:** a short summary of what was sent and received, kept only on the device for as long
   as you choose (forever, 30 or 7 days), which you can clear.
@@ -94,7 +92,7 @@ A few things to know:
   networks, so the first time a PC joins a phone hotspot, set that network to Private in
   **Settings > Network & internet > Wi-Fi > (the hotspot) > Network profile type**. Otherwise the
   PC can send but cannot receive, and may not find the phone.
-- **The portable version adds no firewall rule.** Windows asks the first time it runs; if you
+- **Way2Go never changes the firewall itself.** Windows asks the first time it runs; if you
   cancelled that, Way2Go's home screen shows how to allow it. Keep `way2go.exe` in the same folder,
   because Windows ties the permission to its location.
 - **Some hotspots and guest Wi-Fi networks keep devices apart** ("client isolation"). Two devices
@@ -186,6 +184,7 @@ cd app && flutter_rust_bridge_codegen generate
 | 4. Go live | Website live on way2go.fyi (done); WinGet, F-Droid and signed Windows builds (next) |
 | 5. v0.2 | Security and reliability: per-session codes, trusted devices, resumable transfers, background transfers on Android (done) |
 | 6. v0.3 | Quicker sending and easier use: share and drag and drop, transfer queue, Windows notification area, first-time guide, English and Bahasa Melayu, update notices (done) |
+| 7. v0.3.1 | Mandarin, smaller downloads, smoother transfers, portable Windows app only until it is signed (done) |
 | 7. Next | Sharing text, sending to several devices at once |
 
 ## Contributing
