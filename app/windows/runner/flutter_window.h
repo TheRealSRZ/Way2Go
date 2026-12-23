@@ -7,8 +7,10 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <string>
 
 #include "drop_target.h"
+#include "toasts.h"
 #include "tray_icon.h"
 #include "win32_window.h"
 
@@ -62,9 +64,15 @@ class FlutterWindow : public Win32Window {
   // Whether the user is looking at this window or one of its dialogs.
   bool IsInFront();
 
+  // Shows a notification, in whichever way works.
+  bool Notify(const std::wstring& title, const std::wstring& text);
+
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       desktop_channel_;
   std::unique_ptr<TrayIcon> tray_;
+
+  // Notifications. There whenever |tray_| is.
+  std::unique_ptr<Toasts> toasts_;
 
   // Whether Dart has said that it wants to be asked before the window closes.
   bool dart_listens_ = false;

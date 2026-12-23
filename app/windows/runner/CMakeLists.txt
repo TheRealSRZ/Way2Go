@@ -11,6 +11,7 @@ add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "main.cpp"
   "single_instance.cpp"
+  "toasts.cpp"
   "tray_icon.cpp"
   "utils.cpp"
   "win32_window.cpp"
@@ -37,6 +38,11 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
+# The Windows Runtime, for notifications (toasts.cpp).
+# With C++17 its headers ask for experimental coroutines, which newer versions
+# of Visual Studio refuse.
+set_source_files_properties("toasts.cpp" PROPERTIES COMPILE_OPTIONS "/std:c++20")
+target_link_libraries(${BINARY_NAME} PRIVATE "windowsapp.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

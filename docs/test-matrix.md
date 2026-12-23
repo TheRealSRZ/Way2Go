@@ -166,7 +166,7 @@ These are covered by automated tests; on devices, check the cases a user can act
 | Id | Test | Expected | Result | Notes |
 | --- | --- | --- | --- | --- |
 | A1 NV | First transfer after a fresh install | Android 16 asks for notification permission. Declining still lets transfers run | | |
-| A2 NV | During a transfer | Ongoing progress notification; it goes away when the transfer ends | | |
+| A2 NV | During a transfer | Ongoing progress notification that pops up once, when files start to move; it goes away when the transfer ends | | |
 | A3 NV | Settings, Apps, Way2Go, Battery: default (not unrestricted) | X5 and X6 still pass; note if vivo needed "Allow background activity" | | |
 | A4 NV | Android Settings, Google, Backup, or a phone-to-phone copy | Way2Go's data is not included (identity stays on this phone) | | |
 | A5 NV | Received files location | `Downloads/Way2Go` (or the chosen folder), visible in the Files app | | |
@@ -291,6 +291,18 @@ These are covered by automated tests; on devices, check the cases a user can act
 | R5 NV | Send a folder with 1,000 or more photos, and scroll the list on the receiving device meanwhile | Scrolling stays smooth and the percentage rises steadily | | |
 | R6 NV | Phone: pick a video of 1 GB or more | "Getting files ready…" shows until it starts. After sending, the cache size in Android's app info is small again | | |
 | R7 NV | Phone: Developer options, **Show refresh rate**, then scroll in Way2Go | The highest rate of the screen (120 Hz on the vivo V40), unless battery saver is on | | |
+
+## 22. Transfer notifications (after v0.3.1)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| N1 NV | PC: send and receive a file of 1 GB or more with Way2Go in front, then with another window in front | A notification with a moving progress bar pops up without a sound. When the transfer ends it goes away, and another one with a sound says how it ended | | |
+| N2 NV | PC: close the progress notification during a transfer | It stays away until the next transfer. The one at the end still comes | | |
+| N3 NV | PC: click a notification while the window is hidden | Way2Go opens | | |
+| N4 NV | PC: turn off **Notifications** in Way2Go's settings during a transfer | The progress goes away, and nothing shows at the end | | |
+| N5 NV | Phone: send and receive a large file with Way2Go open, then with another app open | A silent notification with progress pops up when files start to move. Another one with a sound pops up at the end | | |
+| N6 NV | Phone: first transfer after a fresh install, a small file. Allow notifications only after it has arrived | The notification about the end shows after allowing | | |
+| N7 NV | Phone: turn off Way2Go's notifications in Android, then open Way2Go's settings | **Notifications** says they are off. Tapping it opens Android's page | | |
 
 ## Sign-off
 

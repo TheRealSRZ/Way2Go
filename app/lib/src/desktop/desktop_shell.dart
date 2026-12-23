@@ -58,9 +58,24 @@ abstract interface class DesktopShell {
   /// Ends the app.
   Future<void> quit();
 
-  /// Shows a notification, unless the window is in front. Clicking it opens the window. Returns
-  /// whether it was shown.
-  Future<bool> notify({required String title, required String text});
+  /// Shows a notification, but while the window is in front only if [evenInFront]. Clicking it
+  /// opens the window. Returns whether it was shown.
+  Future<bool> notify({
+    required String title,
+    required String text,
+    bool evenInFront = false,
+  });
+
+  /// Shows a notification with a progress bar at [percent] (0 to 100). It pops up the first time;
+  /// after that, calls only change what it says, until [endProgress].
+  Future<void> showProgress({
+    required String title,
+    required String text,
+    required int percent,
+  });
+
+  /// Removes the notification of [showProgress].
+  Future<void> endProgress();
 }
 
 /// The desktop of this platform, or null where there is none. Tests override it.
@@ -115,8 +130,28 @@ class WindowsShell implements DesktopShell {
   Future<void> quit() => _call('quit');
 
   @override
-  Future<bool> notify({required String title, required String text}) async =>
-      await _call<bool>('notify', {'title': title, 'text': text}) ?? false;
+  Future<bool> notify({
+    required String title,
+    required String text,
+    bool evenInFront = false,
+  }) async =>
+      await _call<bool>('notify', {
+        'title': title,
+        'text': text,
+        'evenInFront': evenInFront,
+      }) ??
+      false;
+
+  @override
+  Future<void> showProgress({
+    required String title,
+    required String text,
+    required int percent,
+  }) =>
+      _call('showProgress', {'title': title, 'text': text, 'percent': percent});
+
+  @override
+  Future<void> endProgress() => _call('endProgress');
 
   Future<T?> _call<T>(String method, [Map<String, Object>? arguments]) async {
     try {

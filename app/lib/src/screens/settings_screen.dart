@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../brand.dart';
+import '../android/background_transfers.dart' show backgroundHostProvider;
+import '../android/notification_settings.dart';
 import '../desktop/desktop_settings.dart';
 import '../desktop/desktop_shell.dart';
 import '../l10n.dart';
@@ -150,6 +152,10 @@ class SettingsScreen extends ConsumerWidget {
             if (ref.watch(desktopShellProvider) != null) ...[
               _Heading(l10n.sectionBackground),
               DesktopSettings(onChanged: (next) => _apply(context, ref, next)),
+            ],
+            if (ref.watch(backgroundHostProvider) != null) ...[
+              _Heading(l10n.sectionBackground),
+              const AndroidNotificationSettings(),
             ],
             _Heading(l10n.sectionAppearance),
             Padding(

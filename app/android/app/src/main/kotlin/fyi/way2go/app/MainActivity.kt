@@ -1,10 +1,12 @@
 package fyi.way2go.app
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
@@ -37,6 +39,13 @@ class MainActivity : FlutterActivity() {
 
     /** Ask for the notification permission at most once per run. */
     private var askedForNotifications = false
+
+    /** Whether Android's question about notifications has no answer yet. */
+    private var notificationAnswerPending = false
+
+    /** What the user has not seen because that question had no answer yet. */
+    private var latestProgress: MethodCall? = null
+    private val missedFinished = mutableListOf<MethodCall>()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -71,7 +80,16 @@ class MainActivity : FlutterActivity() {
                         TransferNotifications.cancel(this, TransferNotifications.OFFER_ID)
                         result.success(null)
                     }
-                    "showFinishedTransfer" -> result.success(showFinishedTransfer(call))
+                    "showFinishedTransfer" -> {
+                        showFinishedTransfer(call)
+                        result.success(null)
+                    }
+                    "notificationsAllowed" ->
+                        result.success(TransferNotifications.allowed(this))
+                    "openNotificationSettings" -> {
+                        openNotificationSettings()
+                        result.success(null)
+                    }
                     "requestNotificationPermission" ->
                         result.success(requestNotificationPermission())
                     "language" -> result.success(AppLanguage.chosen(this))
@@ -138,6 +156,8 @@ class MainActivity : FlutterActivity() {
         // The accept prompt is on screen now; the notification has done its job.
         TransferNotifications.cancel(this, TransferNotifications.OFFER_ID)
         TransferNotifications.cancelFinished(this)
+        // After that, or it would take these away too.
+        showMissedNotifications()
     }
 
     override fun onPause() {
@@ -163,11 +183,13 @@ class MainActivity : FlutterActivity() {
             call.argument<Int>("percent"),
         )
         transferServiceWanted = transferServiceWanted || started
+        latestProgress = call
         return started
     }
 
     /** Updates the running service's notification. Ignored once the service has stopped. */
     private fun updateTransferService(call: MethodCall) {
+        latestProgress = call
         if (!transferServiceWanted || !TransferService.isForeground) return
         TransferNotifications.notify(
             applicationContext,
@@ -182,6 +204,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun stopTransferService() {
+        latestProgress = null
         if (!transferServiceWanted) return
         transferServiceWanted = false
         TransferService.stop(applicationContext)
@@ -202,21 +225,67 @@ class MainActivity : FlutterActivity() {
         return true
     }
 
-    /** Tells the user how a transfer ended, only while the app is not on screen. */
-    private fun showFinishedTransfer(call: MethodCall): Boolean {
-        if (resumed) return false
+    /** Tells the user how a transfer ended, also while the app is on screen. */
+    private fun showFinishedTransfer(call: MethodCall) {
+        if (notificationAnswerPending) {
+            missedFinished += call
+            return
+        }
         TransferNotifications.showFinished(
             applicationContext,
             call.argument<String>("title").orEmpty(),
             call.argument<String>("text").orEmpty(),
         )
-        return true
+    }
+
+    /**
+     * Shows what Android dropped while its question about notifications was on screen. The
+     * question comes with the first transfer, and a short one is over before the answer.
+     */
+    private fun showMissedNotifications() {
+        if (notificationAnswerPending || !resumed) return
+        val finished = missedFinished.toList()
+        missedFinished.clear()
+        finished.forEach(::showFinishedTransfer)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != NOTIFICATION_PERMISSION_REQUEST) return
+        notificationAnswerPending = false
+        latestProgress?.let {
+            TransferNotifications.resetProgress()
+            updateTransferService(it)
+        }
+        showMissedNotifications()
+    }
+
+    /** Opens Android's page about Way2Go's notifications. */
+    private fun openNotificationSettings() {
+        val page = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        } else {
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null),
+            )
+        }
+        try {
+            startActivity(page)
+        } catch (_: ActivityNotFoundException) {
+            // This phone has no such page.
+        }
     }
 
     /**
      * Android 13+ asks the user before an app may post notifications. Called when the first
      * transfer starts, where the reason is obvious. Returns whether notifications are allowed
-     * now; the answer to the prompt arrives later and needs no handling here.
+     * now; the answer to the prompt arrives in [onRequestPermissionsResult].
      */
     private fun requestNotificationPermission(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
@@ -224,6 +293,7 @@ class MainActivity : FlutterActivity() {
         if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return true
         if (!askedForNotifications) {
             askedForNotifications = true
+            notificationAnswerPending = true
             requestPermissions(arrayOf(permission), NOTIFICATION_PERMISSION_REQUEST)
         }
         return false

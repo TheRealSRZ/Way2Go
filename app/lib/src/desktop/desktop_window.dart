@@ -8,6 +8,7 @@ import '../notices.dart';
 import '../state/incoming.dart';
 import '../state/language.dart';
 import '../state/outgoing.dart';
+import '../state/progress.dart';
 import '../state/settings.dart';
 import 'desktop_shell.dart';
 
@@ -34,6 +35,15 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
   DesktopShell? _shell;
   final _feed = NoticeFeed();
 
+  /// Passes on what the progress notification says, at most once a second.
+  late final _progress = EventBatcher<TransferNotice>(
+    _showProgress,
+    interval: const Duration(seconds: 1),
+  );
+
+  /// What the progress notification was last told to say, or null while there is none.
+  TransferNotice? _running;
+
   /// The question on screen, if any. There is never more than one.
   Route<bool>? _question;
   bool _quitting = false;
@@ -49,14 +59,21 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
     );
     ref
       ..listenManual(incomingProvider, (_, _) => _tell())
-      ..listenManual(sendQueueProvider, (_, _) => _tell());
+      ..listenManual(sendQueueProvider, (_, _) => _tell())
+      ..listenManual(
+        settingsProvider.select((s) => s.notifications),
+        (_, _) => _tell(),
+      );
     listenToLanguage(ref, () => unawaited(shell.setLabels(_labels())));
   }
 
   @override
   void dispose() {
     final shell = _shell;
-    if (shell != null) unawaited(shell.stop());
+    if (shell != null) {
+      _progress.dispose();
+      unawaited(shell.stop());
+    }
     super.dispose();
   }
 
@@ -69,17 +86,64 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
     );
   }
 
-  /// Shows a notification for whatever is new. The shell skips it while the window is in front.
+  /// Shows how the running transfer is doing, and a notification for whatever is new. An offer or
+  /// a code to compare is already on screen while the window is in front, so the shell skips it
+  /// then.
   void _tell() {
-    final notices = _feed.next(
-      stringsNow(ref.read),
-      ref.read(incomingProvider),
-      ref.read(sendQueueProvider),
+    final l10n = stringsNow(ref.read);
+    final incoming = ref.read(incomingProvider);
+    final queue = ref.read(sendQueueProvider);
+    final notices = _feed.next(l10n, incoming, queue);
+    final wanted = ref.read(settingsProvider).notifications;
+    // First, because Windows shows one notification at a time: the end of a transfer would wait
+    // until its progress has left the screen.
+    _tellProgress(
+      wanted
+          ? describeTransfers(
+              l10n,
+              incoming,
+              queue.where((t) => t.isActive).firstOrNull,
+              waiting: queue.where((t) => t.isQueued).length,
+            )
+          : null,
     );
-    if (!ref.read(settingsProvider).notifications) return;
+    if (!wanted) return;
     for (final notice in notices) {
-      unawaited(_shell!.notify(title: notice.title, text: notice.text));
+      unawaited(
+        _shell!.notify(
+          title: notice.title,
+          text: notice.text,
+          evenInFront: notice.kind == NoticeKind.ended,
+        ),
+      );
     }
+  }
+
+  /// Keeps the progress notification up to date. There is none until files move: connecting and
+  /// comparing codes happen in the window.
+  void _tellProgress(TransferNotice? notice) {
+    if (notice?.percent == null) {
+      if (_running == null) return;
+      _running = null;
+      _progress.flush();
+      unawaited(_shell!.endProgress());
+    } else if (notice != _running) {
+      _running = notice;
+      _progress.add(notice!);
+    }
+  }
+
+  void _showProgress(List<TransferNotice> notices) {
+    // What was still waiting when the transfer ended.
+    if (_running == null) return;
+    final notice = notices.last;
+    unawaited(
+      _shell!.showProgress(
+        title: notice.title,
+        text: notice.textBesidePercent,
+        percent: notice.percent!,
+      ),
+    );
   }
 
   /// The user closed the window.
