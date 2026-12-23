@@ -2,7 +2,13 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
-## Unreleased
+## 0.3.2
+
+Version 0.3.2 fixes the notifications during and after a transfer, on Windows and Android. It works
+with devices that have 0.3.1, 0.3.0 or 0.2.1.
+
+**Windows:** quit Way2Go, unzip this version into the folder of the old one, replacing its files, and
+open `way2go.exe`. In the same folder, Windows Firewall does not ask again.
 
 ### Added
 

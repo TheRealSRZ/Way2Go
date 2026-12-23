@@ -1,0 +1,3 @@
+- Pemberitahuan kini muncul semasa dan selepas pemindahan, termasuk semasa Way2Go dibuka.
+- Pemindahan pertama selepas pemasangan tidak lagi kehilangan pemberitahuannya.
+- Tetapan menunjukkan apabila pemberitahuan dimatikan dan membuka halaman Android untuk menghidupkannya.
