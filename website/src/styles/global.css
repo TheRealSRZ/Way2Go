@@ -335,17 +335,22 @@ li {
 }
 
 .note {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  max-width: 60ch;
   color: var(--muted);
   font-size: 0.875rem;
+  text-wrap: pretty;
   margin-top: 20px;
+}
+
+.note + .note {
+  margin-top: 8px;
 }
 
 .pulse {
   position: relative;
-  flex: none;
+  display: inline-block;
+  margin-right: 10px;
+  vertical-align: 0.1em;
   width: 8px;
   height: 8px;
   border-radius: 50%;
