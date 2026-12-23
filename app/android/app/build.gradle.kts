@@ -37,6 +37,15 @@ android {
         includeInBundle = false
     }
 
+    // Compresses the native libraries inside the APK, which are nearly all of it: the download is
+    // less than half the size. Android unpacks them when it installs the app, so starting and
+    // running stay as fast. The price is that the installed app takes more space than before.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         // Flutter's Gradle plugin already turns on R8 code shrinking and resource shrinking for
         // release builds. That is safe here: the Rust library is called from Dart through FFI

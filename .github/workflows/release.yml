@@ -11,7 +11,8 @@ name: Release
 # Windows signing: once the SignPath Foundation has accepted Way2Go and the SIGNPATH_API_TOKEN
 # secret and SIGNPATH_ORGANIZATION_ID variable exist, tag builds send the Windows app and then the
 # installer to SignPath and wait for a maintainer to approve each request. Until then, and for
-# every build that isn't a tag, the files stay unsigned. See docs/code-signing.md.
+# every build that isn't a tag, the files stay unsigned and there is no installer, only the portable
+# zip. See docs/code-signing.md.
 #
 # Supply chain: every third-party action is pinned to a full commit SHA (Dependabot keeps them
 # current), checkouts keep no Git credentials, each job gets only the permissions it needs, and
@@ -23,6 +24,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - Cargo.toml
       - .github/release/**
       - app/windows/installer/**
       - app/rust/build.rs
@@ -85,7 +87,7 @@ jobs:
           # F-Droid shows these "what's new" texts, one file for each version code (docs/distribution.md).
           # Only tags need them, so pull requests can change the version first.
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            for locale in en-US ms-MY; do
+            for locale in en-US ms-MY zh-CN; do
               for slot in 1 2 3; do
                 notes="fastlane/metadata/android/$locale/changelogs/$((3000 + 10 * ${build:-0} + slot)).txt"
                 if [ ! -s "$notes" ]; then echo "::error::$notes is missing."; exit 1; fi
@@ -136,16 +138,26 @@ jobs:
         # dependency, so it never gets to see the real key: android-sign replaces the signature.
         working-directory: app
         run: |
-          flutter build apk --release
+          # --split-debug-info leaves names only a debugger needs out of the app. They are kept in an
+          # artifact, to make sense of a crash report with `flutter symbolize`.
+          flutter build apk --release --split-debug-info=build/symbols/universal
           cp build/app/outputs/flutter-apk/app-release.apk ../Way2Go-android-universal.apk
-          flutter build apk --release --split-per-abi --target-platform android-arm64
+          flutter build apk --release --split-per-abi --target-platform android-arm64 \
+            --split-debug-info=build/symbols/arm64
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../Way2Go-android-arm64.apk
+          ls -l ../Way2Go-android-*.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-debug-signed
           path: Way2Go-android-*.apk
           if-no-files-found: error
           retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: symbols-android
+          path: app/build/symbols/
+          if-no-files-found: error
+          retention-days: 90
 
   # Signs the APKs of tagged releases, and checks every build. Nothing but the runner's own Android
   # tools runs next to the signing key: no checkout, no dependencies.
@@ -253,7 +265,7 @@ jobs:
           if-no-files-found: error
 
   windows:
-    name: Windows installer and portable zip
+    name: Windows portable zip
     needs: version
     runs-on: windows-latest
     permissions:
@@ -276,7 +288,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, 2026-12
       - name: Build Windows app
         working-directory: app
-        run: flutter build windows --release
+        run: flutter build windows --release --split-debug-info=build/symbols
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: symbols-windows
+          path: app/build/symbols/
+          if-no-files-found: error
+          retention-days: 90
       - name: Add the Visual C++ runtime next to the app
         # Flutter apps need it, and not every PC has it installed. The files come from Visual
         # Studio's redistributable folder (the copies Microsoft allows apps to ship) and must
@@ -397,8 +415,17 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist | Out-Null
-          Compress-Archive -Path "app\build\windows\x64\runner\Release\*" -DestinationPath "dist\Way2Go-windows-x64-portable.zip"
+          # 7-Zip packs tighter than Compress-Archive. Deflate, so that File Explorer can open it.
+          Push-Location $env:RELEASE_DIR
+          7z a -tzip -mm=Deflate -mx=9 "$env:GITHUB_WORKSPACE\dist\Way2Go-windows-x64-portable.zip" *
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          Get-ChildItem dist
+      # Only signed releases have an installer: Windows warns about an unsigned one, and it asks for
+      # administrator rights. Until SignPath signing is set up, the portable zip is the Windows
+      # download (docs/code-signing.md).
       - name: Installer
+        if: steps.signpath.outputs.enabled == 'true'
         shell: pwsh
         env:
           APP_VERSION: ${{ needs.version.outputs.version }}
@@ -494,11 +521,14 @@ jobs:
         run: sha256sum Way2Go-* > SHA256SUMS.txt && cat SHA256SUMS.txt
       # Ready to submit to WinGet once the release is public; nothing is sent from here. Download
       # them from this run's page: docs/distribution.md says what to do with them.
+      # They point at the installer, so only signed releases have them.
       - name: WinGet manifests
+        if: needs.windows.outputs.signed == 'true'
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: packaging/winget/fill.sh "$VERSION" dist/SHA256SUMS.txt winget
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: needs.windows.outputs.signed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: winget-manifests
           path: winget

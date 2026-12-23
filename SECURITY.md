@@ -37,5 +37,5 @@ attestation. With the GitHub CLI you can check that a file was built by this rep
 workflow:
 
 ```
-gh attestation verify Way2Go-Setup-x64.exe --repo TheRealSRZ/Way2Go
+gh attestation verify Way2Go-windows-x64-portable.zip --repo TheRealSRZ/Way2Go
 ```

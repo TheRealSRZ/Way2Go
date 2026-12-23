@@ -1,1 +1,2 @@
-- **Windows:** this release is not code-signed, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**. The installer asks before it lets Way2Go receive on private networks.
+- **Windows:** this release is not code-signed, so Windows may say "Windows protected your PC". Choose **More info**, then **Run anyway**. When Windows Firewall asks, allow Way2Go on private networks, or this PC cannot receive.
+- **Windows, if you used the installer before:** there is no installer until the files can be signed. Quit Way2Go, uninstall it in **Settings > Apps**, then unzip this version and open `way2go.exe`. Your settings, history and trusted devices stay.
