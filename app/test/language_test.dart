@@ -10,6 +10,7 @@ import 'package:way2go/src/format.dart';
 import 'package:way2go/src/json_store.dart';
 import 'package:way2go/src/l10n.dart';
 import 'package:way2go/src/notices.dart';
+import 'package:way2go/src/screens/history_screen.dart';
 import 'package:way2go/src/state/history.dart';
 import 'package:way2go/src/state/incoming.dart';
 import 'package:way2go/src/state/language.dart';
@@ -58,20 +59,26 @@ const quoted = {
 
 void main() {
   final enTexts = texts('en');
-  final msTexts = texts('ms');
+  final translated = {
+    for (final code in ['ms', 'zh']) code: texts(code),
+  };
 
   group('the texts', () {
-    test('are the same set in both languages', () {
-      expect(msTexts.keys.toSet(), enTexts.keys.toSet());
+    test('are the same set in every language', () {
+      for (final MapEntry(key: code, value: all) in translated.entries) {
+        expect(all.keys.toSet(), enTexts.keys.toSet(), reason: code);
+      }
     });
 
-    test('have the same placeholders in both languages', () {
-      for (final key in enTexts.keys) {
-        expect(
-          placeholders(msTexts[key]!),
-          placeholders(enTexts[key]!),
-          reason: key,
-        );
+    test('have the same placeholders in every language', () {
+      for (final MapEntry(key: code, value: all) in translated.entries) {
+        for (final key in enTexts.keys) {
+          expect(
+            placeholders(all[key]!),
+            placeholders(enTexts[key]!),
+            reason: '$code $key',
+          );
+        }
       }
     });
 
@@ -90,7 +97,7 @@ void main() {
     });
 
     test('name buttons by the words that are on them', () {
-      for (final all in [enTexts, msTexts]) {
+      for (final all in [enTexts, ...translated.values]) {
         quoted.forEach((sentence, names) {
           for (final name in names) {
             expect(all[sentence], contains(all[name]), reason: sentence);
@@ -100,7 +107,10 @@ void main() {
     });
 
     test('have no long dashes or stray spaces', () {
-      for (final text in [...enTexts.values, ...msTexts.values]) {
+      for (final text in [
+        ...enTexts.values,
+        for (final all in translated.values) ...all.values,
+      ]) {
         expect(text, isNot(contains('\u2014')));
         expect(text, text.trim());
         expect(text, isNot(contains('  ')));
@@ -144,8 +154,31 @@ void main() {
     });
 
     test('is the first one the user lists that Way2Go speaks', () {
-      const list = [Locale('zh', 'MY'), Locale('ms', 'MY'), Locale('en')];
+      const list = [Locale('ta', 'MY'), Locale('ms', 'MY'), Locale('en')];
       expect(system(list).languageCode, 'ms');
+    });
+
+    test('is Chinese in simplified characters for everyone who reads it', () {
+      Locale simplified(String country) => Locale.fromSubtags(
+        languageCode: 'zh',
+        scriptCode: 'Hans',
+        countryCode: country,
+      );
+      expect(system(const [Locale('zh', 'MY')]), simplified('MY'));
+      expect(
+        system(const [
+          Locale.fromSubtags(
+            languageCode: 'zh',
+            scriptCode: 'Hant',
+            countryCode: 'TW',
+          ),
+        ]),
+        simplified('TW'),
+      );
+      expect(
+        resolveLocale(AppLanguage.chinese, const [Locale('en', 'SG')]),
+        simplified('SG'),
+      );
     });
 
     test('is English on an Indonesian system unless Malay is chosen', () {
@@ -335,6 +368,32 @@ void main() {
     expect(material.selectAllButtonLabel, 'Pilih semua');
   });
 
+  testWidgets("Flutter's own texts are in simplified Chinese", (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      EarlyApp(
+        language: AppLanguage.chinese,
+        home: Builder(
+          builder: (c) {
+            context = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(MaterialLocalizations.of(context).pasteButtonLabel, '粘贴');
+    expect(Localizations.localeOf(context).scriptCode, 'Hans');
+    final time = DateTime(2025, 12, 3, 18, 40);
+    expect(formatWhen(context, time), '2025年12月3日 下午6:40');
+  });
+
+  test('a choice of Chinese is saved', () {
+    final chinese = testSettings.copyWith(language: AppLanguage.chinese);
+    expect(chinese.toJson(), containsPair('language', 'zh'));
+    expect(AppSettings.fromJson(chinese.toJson(), testSettings), chinese);
+  });
+
   group('in Malay', () {
     test('sizes and durations', () {
       expect(formatBytes(ms, 1536 * 1024), '1.5 MB');
@@ -348,16 +407,18 @@ void main() {
     test('notification titles fit with the longest name', () {
       final name = 'x' * 100;
       final titles = [
-        for (final incomingStatus in IncomingStatus.values)
-          describeTransfers(
-            ms,
-            incoming(status: incomingStatus, sender: name),
-            null,
-          )?.title,
-        for (final status in SendStatus.values)
-          describeTransfers(ms, null, outgoing(status))?.title,
-        ms.wantsToSendFiles(noticeName(ms, name)),
-        ms.compareCodeWith(noticeName(ms, name)),
+        for (final l10n in [ms, zh]) ...[
+          for (final incomingStatus in IncomingStatus.values)
+            describeTransfers(
+              l10n,
+              incoming(status: incomingStatus, sender: name),
+              null,
+            )?.title,
+          for (final status in SendStatus.values)
+            describeTransfers(l10n, null, outgoing(status))?.title,
+          l10n.wantsToSendFiles(noticeName(l10n, name)),
+          l10n.compareCodeWith(noticeName(l10n, name)),
+        ],
       ];
       for (final title in titles.nonNulls) {
         expect(title.length, lessThan(64), reason: title);

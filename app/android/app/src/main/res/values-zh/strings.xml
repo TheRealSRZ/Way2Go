@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chinese in simplified characters. The words to use are in docs/translation.md. -->
+<resources>
+    <string name="channel_transfers_name">正在进行的传输</string>
+    <string name="channel_transfers_description">在 Way2Go 发送或接收文件时显示进度，让传输在屏幕关闭后继续进行。</string>
+    <string name="channel_offers_name">传入的文件</string>
+    <string name="channel_offers_description">当 Way2Go 在后台时，通知你附近有设备想给你发送文件。</string>
+    <string name="channel_finished_name">已结束的传输</string>
+    <string name="channel_finished_description">当 Way2Go 在后台时，通知你传输已结束。</string>
+    <string name="offer_public_title">传入的文件</string>
+    <string name="offer_public_text">解锁后可查看是谁在发送，并核对验证码。</string>
+    <string name="finished_public_title">Way2Go 传输已结束</string>
+    <string name="transfer_public_title">Way2Go 正在传输</string>
+</resources>

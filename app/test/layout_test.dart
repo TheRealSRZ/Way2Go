@@ -38,7 +38,12 @@ import 'updates_test.dart' show FakeWorld;
 /// Long, as device names often are.
 const _name = 'Telefon Siti Nurhaliza';
 
-final _malay = testSettings.copyWith(language: AppLanguage.malay);
+/// The language the scenes are in.
+AppLanguage _language = AppLanguage.malay;
+
+AppLocalizations get l10n => lookupAppLocalizations(Locale(_language.code));
+
+AppSettings get _settings => testSettings.copyWith(language: _language);
 
 final _device = NearbyDevice(
   fingerprint: phoneFingerprint,
@@ -145,7 +150,7 @@ Future<_World> _open(
   final shell = FakeShell();
   final backend = await pumpApp(
     tester,
-    settings: settings ?? _malay,
+    settings: settings ?? _settings,
     trusted: trusted,
     history: history,
     notice: notice,
@@ -180,17 +185,17 @@ HistoryEntry _entry(TransferOutcome outcome, {bool sent = true}) =>
     );
 
 /// Every screen, dialog and card, by a name for error messages.
-final scenes = <String, Future<void> Function(WidgetTester)>{
+Map<String, Future<void> Function(WidgetTester)> scenes() => {
   'home, nothing found': (t) => _open(
     t,
-    settings: _malay.copyWith(receiving: false),
+    settings: _settings.copyWith(receiving: false),
     notice: StartupNotice.pinLost,
   ),
   'home, devices and banners': (t) async {
     final w = await _open(
       t,
       trusted: [_trusted],
-      settings: _malay.copyWith(checkUpdates: true),
+      settings: _settings.copyWith(checkUpdates: true),
       overrides: FakeWorld().overrides(),
     );
     w.backend
@@ -249,14 +254,14 @@ final scenes = <String, Future<void> Function(WidgetTester)>{
   },
   'enter address': (t) async {
     final w = await _open(t);
-    await w.tap(ms.enterIpAddress);
+    await w.tap(l10n.enterIpAddress);
     await t.enterText(find.byType(TextField), '192.168.100.200');
-    await w.tap(ms.connect);
+    await w.tap(l10n.connect);
   },
   'settings on Windows': (t) async {
     final w = await _open(
       t,
-      settings: _malay.copyWith(pin: '1234'),
+      settings: _settings.copyWith(pin: '1234'),
       history: [_entry(TransferOutcome.completed)],
     );
     await w.show(const SettingsScreen());
@@ -265,15 +270,15 @@ final scenes = <String, Future<void> Function(WidgetTester)>{
     final w = await _open(
       t,
       desktop: false,
-      settings: _malay.copyWith(receiving: false),
+      settings: _settings.copyWith(receiving: false),
     );
     await w.show(const SettingsScreen());
   },
   for (final (name, row) in [
-    ('language', ms.language),
-    ('device name', ms.deviceName),
-    ('PIN', ms.askForPin),
-    ('clear history', ms.clearHistory),
+    ('language', l10n.language),
+    ('device name', l10n.deviceName),
+    ('PIN', l10n.askForPin),
+    ('clear history', l10n.clearHistory),
   ])
     'settings, $name': (t) async {
       final w = await _open(t, history: [_entry(TransferOutcome.completed)]);
@@ -284,7 +289,7 @@ final scenes = <String, Future<void> Function(WidgetTester)>{
         scrollable: find.byType(Scrollable).last,
       );
       await w.tap(row);
-      if (name == 'PIN') await w.tap(ms.savePin);
+      if (name == 'PIN') await w.tap(l10n.savePin);
     },
   'pairing, my code': (t) async {
     final w = await _open(t);
@@ -303,22 +308,22 @@ final scenes = <String, Future<void> Function(WidgetTester)>{
     await w.show(const PairingScreen());
   },
   'pairing, receiving off': (t) async {
-    final w = await _open(t, settings: _malay.copyWith(receiving: false));
+    final w = await _open(t, settings: _settings.copyWith(receiving: false));
     await w.show(const PairingScreen());
   },
   'pairing, wrong link': (t) async {
     final w = await _open(t);
     await w.show(const PairingScreen());
-    await w.tap(ms.scanACode);
+    await w.tap(l10n.scanACode);
     await t.enterText(find.byType(TextField), 'x');
-    await w.tap(ms.connect);
+    await w.tap(l10n.connect);
   },
   for (final problem in ['denied', 'blocked', 'missing', 'unavailable'])
     'pairing, camera $problem': (t) async {
       final camera = FakeCamera(t.binding.defaultBinaryMessenger);
       final w = await _open(t, canScan: true);
       await w.show(const PairingScreen());
-      await w.tap(ms.scanACode);
+      await w.tap(l10n.scanACode);
       await camera.send(t, 'state', problem);
     },
   'send, compare codes': (t) async {
@@ -344,7 +349,7 @@ final scenes = <String, Future<void> Function(WidgetTester)>{
       ),
     ]);
     await w.show(SendScreen(id: id));
-    await w.tap(ms.showCode);
+    await w.tap(l10n.showCode);
   },
   'send, done': (t) async {
     final w = await _open(t);
@@ -359,7 +364,7 @@ final scenes = <String, Future<void> Function(WidgetTester)>{
         SendUpdate.failed(reason: reason, message: ''),
       ]);
       await w.show(SendScreen(id: id));
-      if (reason == SendFailure.pinRequired) await w.tap(ms.enterPin);
+      if (reason == SendFailure.pinRequired) await w.tap(l10n.enterPin);
     },
   'send, the queue': (t) async {
     final w = await _open(t);
@@ -458,19 +463,19 @@ final scenes = <String, Future<void> Function(WidgetTester)>{
     await w.show(const HistoryScreen());
   },
   'history, off': (t) async {
-    final w = await _open(t, settings: _malay.copyWith(keepHistory: false));
+    final w = await _open(t, settings: _settings.copyWith(keepHistory: false));
     await w.show(const HistoryScreen());
   },
   'trusted devices, none': (t) async {
     final w = await _open(t);
     await w.show(const TrustedDevicesScreen());
   },
-  for (final action in ['', ms.rename, ms.repair, ms.removeDevice(_name)])
+  for (final action in ['', l10n.rename, l10n.repair, l10n.removeDevice(_name)])
     'trusted devices $action': (t) async {
       final w = await _open(t, trusted: [_trusted]);
       await w.show(const TrustedDevicesScreen());
       if (action.isEmpty) return;
-      await t.tap(find.byTooltip(ms.optionsFor(_name)));
+      await t.tap(find.byTooltip(l10n.optionsFor(_name)));
       await settle(t);
       await w.tap(action);
     },
@@ -526,7 +531,7 @@ final scenes = <String, Future<void> Function(WidgetTester)>{
     'identity problem: ${problem.name}': (t) async {
       await t.pumpWidget(
         IdentityProblemApp(
-          language: AppLanguage.malay,
+          language: _language,
           problem: problem,
           onRetry: () async {},
           onReset: () async {},
@@ -534,16 +539,13 @@ final scenes = <String, Future<void> Function(WidgetTester)>{
       );
       await settle(t);
       if (problem != IdentityProblem.missing) return;
-      await t.ensureVisible(find.text(ms.resetIdentity));
-      await t.tap(find.text(ms.resetIdentity));
+      await t.ensureVisible(find.text(l10n.resetIdentity));
+      await t.tap(find.text(l10n.resetIdentity));
       await settle(t);
     },
   'startup error': (t) async {
     await t.pumpWidget(
-      const StartupErrorApp(
-        language: AppLanguage.malay,
-        error: 'address in use',
-      ),
+      StartupErrorApp(language: _language, error: 'address in use'),
     );
     await settle(t);
   },
@@ -602,30 +604,39 @@ void screen(WidgetTester tester, Size size, double textScale) {
 void main() {
   setUpAll(loadRealFonts);
 
-  for (final (size, scale) in const [
-    (Size(360, 780), 1.0),
-    (Size(360, 780), 1.3),
-    (Size(1280, 720), 1.3),
-  ]) {
-    group('Malay fits ${size.width.round()}x${size.height.round()} '
-        'with text at $scale', () {
-      scenes.forEach((name, build) {
+  // English is short enough to fit wherever these do.
+  for (final language in [AppLanguage.malay, AppLanguage.chinese]) {
+    _language = language;
+    final all = scenes();
+
+    void fits(String name, Size size, double scale) =>
         testWidgets(name, (tester) async {
+          _language = language;
           screen(tester, size, scale);
-          await build(tester);
+          await all[name]!(tester);
           await scrollThrough(tester);
         });
-      });
-    });
-  }
 
-  for (final name in ['home, nothing found', 'home, devices and banners']) {
-    testWidgets('$name fits a small phone with the largest text', (
-      tester,
-    ) async {
-      screen(tester, const Size(360, 780), 2);
-      await scenes[name]!(tester);
-      await scrollThrough(tester);
+    for (final (size, scale) in const [
+      (Size(360, 780), 1.0),
+      (Size(360, 780), 1.3),
+      (Size(1280, 720), 1.3),
+    ]) {
+      group(
+        '${language.name} fits ${size.width.round()}x${size.height.round()} '
+        'with text at $scale',
+        () {
+          for (final name in all.keys) {
+            fits(name, size, scale);
+          }
+        },
+      );
+    }
+
+    group('${language.name} fits a small phone with the largest text', () {
+      for (final name in ['home, nothing found', 'home, devices and banners']) {
+        fits(name, const Size(360, 780), 2);
+      }
     });
   }
 
@@ -633,13 +644,14 @@ void main() {
     tester,
   ) async {
     Future<Axis> direction(Size size) async {
+      _language = AppLanguage.malay;
       screen(tester, size, 1.3);
       await pumpApp(
         tester,
         settings: testSettings.copyWith(language: AppLanguage.malay),
       );
       await settle(tester);
-      await tester.tap(find.byTooltip(ms.settings));
+      await tester.tap(find.byTooltip(l10n.settings));
       await settle(tester);
       final choices = find.byType(SegmentedButton<HistoryRetention>);
       await tester.scrollUntilVisible(

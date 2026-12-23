@@ -1,4 +1,4 @@
-/// The app's texts in English and Bahasa Melayu, and which of the two to show.
+/// The app's texts in English, Bahasa Melayu and Chinese, and which of them to show.
 ///
 /// The texts are in `lib/l10n/*.arb`; how to change or add one is in `docs/translation.md`.
 /// Widgets use `context.l10n`. Code without a [BuildContext], such as notifications while the
@@ -23,7 +23,10 @@ enum AppLanguage {
   /// Follow the phone or PC.
   system('system'),
   english('en', 'English'),
-  malay('ms', 'Bahasa Melayu');
+  malay('ms', 'Bahasa Melayu'),
+
+  /// Mandarin, in simplified characters.
+  chinese('zh', '简体中文');
 
   const AppLanguage(this.code, [this.ownName]);
 
@@ -45,6 +48,9 @@ enum AppLanguage {
 /// Indonesian counts as another language: many everyday words differ (file is "berkas" there and
 /// "fail" here), so Indonesian users get Malay only if they choose it or list it too.
 ///
+/// Everyone who reads Chinese gets the simplified characters, also in Taiwan or Hong Kong: they are
+/// closer to home there than English.
+///
 /// Keeps the user's country, because dates differ between countries that share a language.
 Locale resolveLocale(AppLanguage language, List<Locale> preferred) {
   final spoken = {
@@ -59,7 +65,12 @@ Locale resolveLocale(AppLanguage language, List<Locale> preferred) {
     ...preferred.where((l) => l.languageCode == code),
     ...preferred,
   ].map((l) => l.countryCode).nonNulls.firstOrNull;
-  return Locale(code, country);
+  return Locale.fromSubtags(
+    languageCode: code,
+    // So that Flutter's own texts and the letter shapes are simplified as well.
+    scriptCode: code == 'zh' ? 'Hans' : null,
+    countryCode: country,
+  );
 }
 
 /// Shows the app in the locale [resolveLocale] chose, rather than one without its country.

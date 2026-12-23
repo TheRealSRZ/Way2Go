@@ -194,6 +194,9 @@ String formatWhen(BuildContext context, DateTime time, {DateTime? now}) {
   final locale = Localizations.localeOf(context).toString();
   final format = MediaQuery.alwaysUse24HourFormatOf(context)
       ? 'HH:mm'
+      // Chinese says the half of the day first: 下午6:40.
+      : l10n.localeName == 'zh'
+      ? 'ah:mm'
       : 'h:mm a';
   final clock = DateFormat(
     format,
