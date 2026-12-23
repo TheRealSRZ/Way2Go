@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.3.0+4
+version: 0.3.1+5
 
 environment:
   sdk: ^3.14.3
@@ -30,7 +30,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  # English and Bahasa Melayu: lib/l10n, see docs/translation.md. intl is the version
+  # English, Bahasa Melayu and Chinese: lib/l10n, see docs/translation.md. intl is the version
   # flutter_localizations asks for.
   flutter_localizations:
     sdk: flutter
@@ -83,7 +83,8 @@ flutter:
     - assets/fonts/OFL.txt
     - assets/licenses/Apache-2.0.txt
 
-  # Montserrat Bold for the Way2Go wordmark only (SIL Open Font License, assets/fonts/OFL.txt).
+  # Montserrat Bold for the Way2Go wordmark only (SIL Open Font License, assets/fonts/OFL.txt). It
+  # holds just those letters: pyftsubset Montserrat-Bold.ttf --text=Way2Go --layout-features='*'
   fonts:
     - family: Montserrat
       fonts:

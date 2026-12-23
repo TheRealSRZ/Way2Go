@@ -2,6 +2,44 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
+## 0.3.1
+
+Version 0.3.1 speaks Mandarin, is a much smaller download on Android, and stays smooth during large
+transfers. It works with devices that have 0.3.0 or 0.2.1.
+
+**Windows:** there is no installer for now, only the portable zip, because the files are not
+code-signed yet. If you installed Way2Go before, quit it, uninstall it in **Settings > Apps**, then unzip
+this version and open `way2go.exe`. Your settings, history and trusted devices stay. Windows Firewall
+asks once more: allow Way2Go on private networks.
+
+### Added
+
+- Way2Go speaks Mandarin, in simplified Chinese (简体中文). It follows the language of your phone or PC,
+  or choose it in Settings under **Language**.
+- Android: a message shows that Way2Go is getting large files ready after you pick them.
+
+### Changed
+
+- Android: the download is less than half the size. Android unpacks the app when it installs it, so
+  the installed app takes some more space than before.
+- Windows: the download is a little smaller.
+- Transfers with thousands of files, and very fast ones, no longer make the app stutter. Progress bars
+  move smoothly, and speed and time left are easier to read.
+- The page of a transfer shows its percentage in large numbers at the top, and lists every file
+  instead of the first 200.
+- Android: Way2Go asks for the highest refresh rate of the screen, for smoother scrolling.
+- Windows: verification codes are shown in letters of one width, so they are easier to compare.
+
+### Removed
+
+- The Windows installer, until releases are code-signed.
+
+### Fixed
+
+- Android: copies of files you picked to send stayed in the app's cache and kept using up storage. They are
+  now deleted after the transfer, and those of older versions when Way2Go starts.
+- Progress that arrived late could make a cancelled transfer look as if it was still running.
+
 ## 0.3.0
 
 Version 0.3.0 makes sending quicker and easier: share or drag files straight to Way2Go, queue several

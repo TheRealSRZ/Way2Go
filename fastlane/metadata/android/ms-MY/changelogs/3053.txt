@@ -1,0 +1,5 @@
+- Way2Go kini menyokong bahasa Mandarin (Cina ringkas).
+- Saiz muat turun kurang daripada separuh.
+- Lebih lancar semasa pemindahan besar, dengan peratusan dalam angka besar.
+- Fail besar yang anda pilih menunjukkan bahawa ia sedang disediakan.
+- Salinan fail yang telah dihantar tidak lagi menggunakan storan.

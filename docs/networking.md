@@ -99,7 +99,7 @@ with the Internet permission, so nothing changes yet.
 ## Windows: Public networks
 
 Windows treats every new network as **Public**, including phone hotspots. The firewall rule the
-installer adds allows Way2Go on **Private** networks only, so on a Public network other devices
+installer added (up to 0.3.0) allows Way2Go on **Private** networks only, so on a Public network other devices
 cannot connect to the PC: the PC can still send, but receiving fails, and other devices may not
 find it. (The portable build adds no rule: Windows asks the first time Way2Go starts listening, and
 the answer covers only the network types ticked then.)

@@ -43,7 +43,7 @@ space on both devices.
 | Id | Test | Expected | Result | Notes |
 | --- | --- | --- | --- | --- |
 | I1 NV | Download the portable zip in Edge, unzip, run `way2go.exe` | SmartScreen may warn ("More info", "Run anyway"). Defender raises no detection. On first receive, Windows asks to allow it through the firewall; tick **Private** only | | |
-| I2 NV | Run `Way2Go-Setup-x64.exe`, choose **Install for all users** (admin), keep the firewall box ticked | UAC prompt once. Licence page shown. Installs to Program Files. Way2Go starts after setup **not** elevated (Task Manager, Details, "Elevated" column = No) | | |
+| I2 NV | Signed releases only (no installer before that): run `Way2Go-Setup-x64.exe`, choose **Install for all users** (admin), keep the firewall box ticked | UAC prompt once. Licence page shown. Installs to Program Files. Way2Go starts after setup **not** elevated (Task Manager, Details, "Elevated" column = No) | | |
 | I3 NV | After I2: open `wf.msc`, Inbound Rules, rule "Way2Go" | One rule, program `...\way2go.exe`, inbound, allow, profile **Private** only. No `netsh` or PowerShell window appeared during setup | | |
 | I4 NV | Uninstall (Settings, Apps) after I2 | App removed, the "Way2Go" firewall rule is gone. `%APPDATA%\Way2Go\Way2Go` may remain (expected) | | |
 | I5 NV | Run the installer again, choose **Install for me only** | No UAC prompt. No firewall option offered. Installs under the user's profile. Receiving works after allowing the Windows firewall prompt | | |
@@ -279,6 +279,18 @@ These are covered by automated tests; on devices, check the cases a user can act
 | W1 NV | Phone: install the 0.3.0 universal APK over the 0.2.1 arm64 one | Updates in place; trusted devices and settings stay | | |
 | W2 NV | PC: `winget install --manifest <folder>` with the release's manifests | Installs without questions or admin rights | | |
 | W3 NV | PC: silent install with `/ALLUSERS /FIREWALL=keep` over an install with the rule | The firewall rule is still there | | |
+
+## 21. Mandarin, size and smoothness (v0.3.1)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| R1 NV | Choose 简体中文 in Settings, phone and PC | Every screen changes at once and stays Chinese after a restart. On the PC all characters have the same style and weight | | |
+| R2 NV | Phone: choose Chinese for Way2Go in Android's settings and return | Way2Go follows. Android's notification settings for Way2Go are in Chinese | | |
+| R3 NV | Phone: install the 0.3.1 arm64 APK over 0.3.0 | Updates in place and starts; settings and trusted devices stay | | |
+| R4 NV | PC: quit and uninstall an installed 0.3.0, unzip 0.3.1 and open it | Settings, history and trusted devices are still there. Windows Firewall asks once | | |
+| R5 NV | Send a folder with 1,000 or more photos, and scroll the list on the receiving device meanwhile | Scrolling stays smooth and the percentage rises steadily | | |
+| R6 NV | Phone: pick a video of 1 GB or more | "Getting files ready…" shows until it starts. After sending, the cache size in Android's app info is small again | | |
+| R7 NV | Phone: Developer options, **Show refresh rate**, then scroll in Way2Go | The highest rate of the screen (120 Hz on the vivo V40), unless battery saver is on | | |
 
 ## Sign-off
 
