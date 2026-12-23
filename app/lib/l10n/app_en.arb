@@ -1065,7 +1065,7 @@
   },
   "sectionBackground": "In the background",
   "@sectionBackground": {
-    "description": "Heading of the settings for Windows about what happens without a window"
+    "description": "Heading of the settings about what happens while Way2Go is not in front"
   },
   "sectionAppearance": "Appearance",
   "@sectionAppearance": {
@@ -1166,7 +1166,9 @@
   "@notifications": {
     "description": "Switch"
   },
-  "notificationsHelp": "Tells you about incoming files and finished transfers when another window is in front",
+  "notificationsHelp": "Shows progress and tells you when a transfer ends. Also tells you about incoming files when another window is in front",
+  "notificationsAndroidHelp": "Choose in Android how Way2Go tells you about transfers",
+  "notificationsAndroidOff": "Off. Turn them on in Android to see progress and finished transfers",
   "keepRunningTitle": "Keep Way2Go running?",
   "keepRunningBody": "Way2Go can stay in the notification area, next to the clock, so this PC can still receive files. Or quit, and receive nothing until you open it again.\n\nYou can change this in Settings.",
   "quitWhileBusyTitle": "Quit and stop the transfers?",
@@ -1540,7 +1542,7 @@
   },
   "guidePermissionsIntro": "Android asks you about each one when Way2Go first needs it. Sending and receiving work without them.",
   "guideCamera": "The camera is only for scanning QR codes. You can also paste the link or enter an IP address.",
-  "guideNotifications": "Notifications show progress, and tell you about an offer while Way2Go is not on screen.",
+  "guideNotifications": "Notifications show progress and tell you when a transfer ends. They also tell you about an offer while Way2Go is not on screen.",
   "guideChangeLater": "You can change your answers later in the Android settings for Way2Go.",
   "guideFirewallTitle": "Let this PC receive files",
   "guideFirewallAsks": "Windows Firewall may ask about Way2Go the first time it starts. Allow it.",

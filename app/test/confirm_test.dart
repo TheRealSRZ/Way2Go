@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:way2go/src/android/background_transfers.dart';
+import 'package:way2go/src/notices.dart';
 import 'package:way2go/src/rust/api/types.dart';
 import 'package:way2go/src/screens/receive_screen.dart';
 import 'package:way2go/src/state/history.dart';

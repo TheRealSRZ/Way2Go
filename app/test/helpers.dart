@@ -122,6 +122,9 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
     200,
     scrollable: find.byType(Scrollable).first,
   );
+  // Only its edge may show so far.
+  await tester.ensureVisible(finder);
+  await tester.pump();
   await tester.tap(finder);
 }
 

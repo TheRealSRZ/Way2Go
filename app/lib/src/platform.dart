@@ -68,22 +68,24 @@ class AndroidPlatform {
   /// Removes the incoming-offer notification, once the offer is answered or gone.
   Future<void> cancelIncomingOffer() => _call('cancelIncomingOffer');
 
-  /// Tells the user that a transfer ended, but only while Way2Go is not on screen. Never asks
-  /// for the notification permission. Returns whether the notification was posted.
-  Future<bool> showFinishedTransfer({
+  /// Tells the user that a transfer ended, also while Way2Go is on screen. Never asks for the
+  /// notification permission, but if Android is asking right now, waits for the answer.
+  Future<void> showFinishedTransfer({
     required String title,
     required String text,
-  }) async =>
-      await _call<bool>('showFinishedTransfer', {
-        'title': title,
-        'text': text,
-      }) ??
-      false;
+  }) => _call('showFinishedTransfer', {'title': title, 'text': text});
 
   /// On Android 13 and newer, asks once per run for permission to post notifications, if
   /// not granted yet. Returns whether notifications are allowed now.
   Future<bool> requestNotificationPermission() async =>
       await _call<bool>('requestNotificationPermission') ?? false;
+
+  /// Whether Android shows Way2Go's notifications at all.
+  Future<bool> notificationsAllowed() async =>
+      await _call<bool>('notificationsAllowed') ?? true;
+
+  /// Opens the page of the Android settings about Way2Go's notifications.
+  Future<void> openNotificationSettings() => _call('openNotificationSettings');
 
   /// Asks Android to index a received file at [path] so galleries and file managers show it
   /// straight away. Call it after the file is complete and in its final place.

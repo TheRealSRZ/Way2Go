@@ -2,6 +2,25 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
+## Unreleased
+
+### Added
+
+- Windows: a notification with a progress bar shows during a transfer. Turn it off in Settings together
+  with the others, under **Notifications**.
+- Android: Settings says when notifications are off, and opens Android's page to change that.
+
+### Fixed
+
+- Windows and Android: the notification at the end of a transfer now also shows while Way2Go is open.
+  Before, it showed only with another app or window in front.
+- Android: the notifications during and after a transfer pop up. Before, they only appeared in the list.
+  If you had changed how these two notify you in Android's settings, set that again.
+- Android: the first transfer after installing no longer loses its notifications while Android asks
+  whether to allow them.
+- Windows: notifications carry Way2Go's name and logo. Windows lists Way2Go in Settings, System,
+  Notifications.
+
 ## 0.3.1
 
 Version 0.3.1 speaks Mandarin, is a much smaller download on Android, and stays smooth during large

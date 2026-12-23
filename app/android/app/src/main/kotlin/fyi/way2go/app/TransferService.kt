@@ -58,6 +58,7 @@ class TransferService : Service() {
 
     override fun onDestroy() {
         isForeground = false
+        TransferNotifications.resetProgress()
         releaseLocks()
         super.onDestroy()
     }
@@ -84,6 +85,7 @@ class TransferService : Service() {
 
     private fun shutDown() {
         isForeground = false
+        TransferNotifications.resetProgress()
         releaseLocks()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

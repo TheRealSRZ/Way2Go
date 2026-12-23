@@ -59,14 +59,21 @@ class FakeHost extends Fake implements AndroidPlatform {
   Future<void> cancelIncomingOffer() async => calls.add('cancelOffer');
 
   @override
-  Future<bool> showFinishedTransfer({
+  Future<void> showFinishedTransfer({
     required String title,
     required String text,
   }) async {
     calls.add('finished');
     finished.add((title: title, text: text));
-    return true;
   }
+
+  bool allowed = true;
+
+  @override
+  Future<bool> notificationsAllowed() async => allowed;
+
+  @override
+  Future<void> openNotificationSettings() async => calls.add('settings');
 
   @override
   Future<bool> requestNotificationPermission() async {
@@ -363,6 +370,29 @@ void main() {
       expect(host.calls.where((c) => c == 'start'), hasLength(3));
       expect(host.calls.where((c) => c == 'stop'), hasLength(3));
     });
+  });
+
+  testWidgets('Settings says whether Android shows notifications', (
+    tester,
+  ) async {
+    final host = FakeHost()..allowed = false;
+    await pumpApp(
+      tester,
+      overrides: [backgroundHostProvider.overrideWithValue(host)],
+    );
+    await tester.tap(find.byTooltip('Settings'));
+    await settle(tester);
+    final row = find.byKey(const Key('android-notifications'));
+    await tapVisible(tester, row);
+    expect(host.calls, ['settings']);
+    expect(find.text(en.notificationsAndroidOff), findsOneWidget);
+
+    host.allowed = true;
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(find.text(en.notificationsAndroidHelp), findsOneWidget);
   });
 
   group('BackgroundTransfers widget', () {

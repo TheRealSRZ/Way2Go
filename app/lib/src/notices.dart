@@ -63,6 +63,123 @@ class OfferNotice {
   final String text;
 }
 
+/// What the ongoing transfer notification shows.
+@immutable
+class TransferNotice {
+  const TransferNotice({
+    required this.title,
+    required this.text,
+    this.percent,
+    String? textBesidePercent,
+  }) : textBesidePercent = textBesidePercent ?? text;
+
+  final String title;
+  final String text;
+
+  /// [text] for where the percentage has a place of its own, as it has on Windows.
+  final String textBesidePercent;
+
+  /// 0 to 100, or null while no files move yet.
+  final int? percent;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TransferNotice &&
+      other.title == title &&
+      other.text == text &&
+      other.percent == percent;
+
+  @override
+  int get hashCode => Object.hash(title, text, percent);
+
+  @override
+  String toString() => 'TransferNotice($title, $text, $percent)';
+}
+
+/// The notification for whatever is running, or null when no transfer is active (so the
+/// Android service should stop). An offer still waiting for an answer is not active: the service
+/// starts once the user accepts it, with the app on screen. A transfer waiting for a dropped
+/// connection to come back is active, also while another offer is on screen: it keeps its
+/// status (receiving or sending), so the service keeps running and the transfer can resume
+/// while the app is in the background.
+TransferNotice? describeTransfers(
+  AppLocalizations l10n,
+  IncomingTransfer? incoming,
+  OutgoingTransfer? outgoing, {
+  int waiting = 0,
+}) {
+  final receiving = incoming?.running;
+  final sending = outgoing != null && outgoing.isActive ? outgoing : null;
+  final more = waiting == 0 ? '' : ' · ${l10n.moreWaiting(waiting)}';
+
+  if (receiving != null && sending != null) {
+    final total = receiving.totalSize + sending.totalSize;
+    final done = receiving.receivedBytes + sending.sentBytes;
+    return TransferNotice(
+      title: l10n.ongoingBoth,
+      text: l10n.ongoingBothCounts(
+        receiving.files.length,
+        sending.files.length,
+      ),
+      percent: _percent(done, total),
+    );
+  }
+  if (receiving != null) {
+    final percent = _percent(receiving.receivedBytes, receiving.totalSize);
+    final name = noticeName(l10n, receiving.senderName);
+    final files = l10n.fileCount(receiving.files.length);
+    return TransferNotice(
+      title: receiving.waitingForSender
+          ? l10n.ongoingWaitingForSender(name)
+          : l10n.ongoingReceiving(name),
+      text: '$files · $percent%',
+      textBesidePercent: files,
+      percent: percent,
+    );
+  }
+  if (sending != null) {
+    final name = noticeName(l10n, sending.device.name);
+    final files = sending.files.isEmpty
+        ? 'Way2Go'
+        : l10n.fileCount(sending.files.length);
+    switch (sending.status) {
+      case SendStatus.sending:
+        final percent = _percent(sending.sentBytes, sending.totalSize);
+        return TransferNotice(
+          title: sending.isReconnecting
+              ? l10n.ongoingReconnecting(name)
+              : l10n.ongoingSending(name),
+          text: '$files · $percent%$more',
+          textBesidePercent: '$files$more',
+          percent: percent,
+        );
+      case SendStatus.confirming:
+        return TransferNotice(
+          title: l10n.compareCodeWith(name),
+          text: l10n.ongoingCodeText,
+        );
+      case SendStatus.waiting:
+        return TransferNotice(
+          title: l10n.ongoingWaiting(name),
+          text: '$files$more',
+        );
+      case SendStatus.queued:
+      case SendStatus.preparing:
+      case SendStatus.connecting:
+      case SendStatus.done:
+      case SendStatus.cancelled:
+      case SendStatus.failed:
+        return TransferNotice(title: l10n.ongoingConnecting(name), text: files);
+    }
+  }
+  return null;
+}
+
+int _percent(int done, int total) {
+  if (total <= 0) return 0;
+  return (done * 100 ~/ total).clamp(0, 100);
+}
+
 /// The notification for a sender waiting for an answer, or null.
 OfferNotice? describeOffer(AppLocalizations l10n, IncomingTransfer? incoming) {
   if (incoming == null || !incoming.isPrompt) return null;

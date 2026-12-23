@@ -16,6 +16,8 @@ namespace {
 
 // Posted to the main window to end the app.
 constexpr UINT kEndMessage = WM_APP + 1;
+// Posted to the main window when the user clicks a notification.
+constexpr UINT kOpenMessage = WM_APP + 2;
 
 // Closing again this soon is a double click or a held key, not a user whose
 // first try had no effect.
@@ -36,6 +38,38 @@ std::wstring TextArgument(const flutter::EncodableValue* arguments,
   }
   const auto* text = std::get_if<std::string>(&found->second);
   return text == nullptr ? std::wstring() : Utf16FromUtf8(*text);
+}
+
+// The number |key| of the arguments of a method call, or 0.
+int NumberArgument(const flutter::EncodableValue* arguments, const char* key) {
+  const auto* map = arguments == nullptr
+                        ? nullptr
+                        : std::get_if<flutter::EncodableMap>(arguments);
+  if (map == nullptr) {
+    return 0;
+  }
+  const auto found = map->find(flutter::EncodableValue(key));
+  if (found == map->end()) {
+    return 0;
+  }
+  const auto* number = std::get_if<int32_t>(&found->second);
+  return number == nullptr ? 0 : *number;
+}
+
+// Whether |key| of the arguments of a method call is true.
+bool FlagArgument(const flutter::EncodableValue* arguments, const char* key) {
+  const auto* map = arguments == nullptr
+                        ? nullptr
+                        : std::get_if<flutter::EncodableMap>(arguments);
+  if (map == nullptr) {
+    return false;
+  }
+  const auto found = map->find(flutter::EncodableValue(key));
+  if (found == map->end()) {
+    return false;
+  }
+  const auto* flag = std::get_if<bool>(&found->second);
+  return flag != nullptr && *flag;
 }
 
 }  // namespace
@@ -117,6 +151,9 @@ void FlutterWindow::ListenForDesktop() {
             tray_ = std::make_unique<TrayIcon>(
                 [this]() { Open(); }, [this]() { AskToEnd("quitting"); });
           }
+          if (!toasts_) {
+            toasts_ = std::make_unique<Toasts>(GetHandle(), kOpenMessage);
+          }
           tray_->SetLabels(TextArgument(call.arguments(), "tooltip"),
                            TextArgument(call.arguments(), "open"),
                            TextArgument(call.arguments(), "quit"));
@@ -129,6 +166,7 @@ void FlutterWindow::ListenForDesktop() {
             Open();
           }
           tray_ = nullptr;
+          toasts_ = nullptr;
           result->Success();
         } else if (method == "show") {
           Open();
@@ -141,10 +179,23 @@ void FlutterWindow::ListenForDesktop() {
           result->Success();
         } else if (method == "notify") {
           const bool shown =
-              tray_ && !IsInFront() &&
-              tray_->Notify(TextArgument(call.arguments(), "title"),
-                            TextArgument(call.arguments(), "text"));
+              (FlagArgument(call.arguments(), "evenInFront") ||
+               !IsInFront()) &&
+              Notify(TextArgument(call.arguments(), "title"),
+                     TextArgument(call.arguments(), "text"));
           result->Success(flutter::EncodableValue(shown));
+        } else if (method == "showProgress") {
+          if (toasts_) {
+            toasts_->ShowProgress(TextArgument(call.arguments(), "title"),
+                                  TextArgument(call.arguments(), "text"),
+                                  NumberArgument(call.arguments(), "percent"));
+          }
+          result->Success();
+        } else if (method == "endProgress") {
+          if (toasts_) {
+            toasts_->EndProgress();
+          }
+          result->Success();
         } else {
           result->NotImplemented();
         }
@@ -206,6 +257,15 @@ void FlutterWindow::Open() {
   if (tray_) {
     tray_->ClearNotification();
   }
+  if (toasts_) {
+    toasts_->Clear();
+  }
+}
+
+bool FlutterWindow::Notify(const std::wstring& title,
+                           const std::wstring& text) {
+  return (toasts_ && toasts_->Show(title, text)) ||
+         (tray_ && tray_->Notify(title, text));
 }
 
 void FlutterWindow::Hide() {
@@ -225,6 +285,7 @@ bool FlutterWindow::IsInFront() {
 
 void FlutterWindow::OnDestroy() {
   tray_ = nullptr;
+  toasts_ = nullptr;
   dart_listens_ = false;
   desktop_channel_ = nullptr;
   if (drop_target_) {
@@ -251,6 +312,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       return 0;
     case kEndMessage:
       ::DestroyWindow(hwnd);
+      return 0;
+    case kOpenMessage:
+      Open();
       return 0;
     case WM_QUERYENDSESSION:
       // Signing out, or an installer that needs to replace Way2Go's files.

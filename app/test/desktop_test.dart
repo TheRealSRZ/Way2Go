@@ -14,6 +14,15 @@ import 'helpers.dart';
 class FakeShell implements DesktopShell {
   final calls = <String>[];
   final notices = <({String title, String text})>[];
+
+  /// The notices that would also show while the window is in front.
+  final evenInFront = <String>[];
+
+  /// What the progress notification said, with null for each time it was removed.
+  final progress = <String?>[];
+
+  /// Titles of the notices, and when progress was removed, in order.
+  final told = <String>[];
   late TrayLabels labels;
   late CloseAnswer Function() close;
   late void Function() pickQuit;
@@ -46,9 +55,30 @@ class FakeShell implements DesktopShell {
   Future<void> quit() async => calls.add('quit');
 
   @override
-  Future<bool> notify({required String title, required String text}) async {
+  Future<bool> notify({
+    required String title,
+    required String text,
+    bool evenInFront = false,
+  }) async {
+    told.add(title);
     notices.add((title: title, text: text));
+    if (evenInFront) this.evenInFront.add(title);
     return true;
+  }
+
+  @override
+  Future<void> showProgress({
+    required String title,
+    required String text,
+    required int percent,
+  }) async {
+    progress.add('$title, $text, $percent');
+  }
+
+  @override
+  Future<void> endProgress() async {
+    told.add('(progress removed)');
+    progress.add(null);
   }
 }
 
@@ -356,6 +386,86 @@ void main() {
     });
   });
 
+  group('during a transfer', () {
+    SendUpdate sent(int bytes) => SendUpdate.progress(
+      fileId: '1',
+      sent: BigInt.from(bytes),
+      size: BigInt.from(100),
+    );
+
+    Future<(FakeBackend, FakeShell, int)> sending(
+      WidgetTester tester, {
+      bool notifications = true,
+    }) async {
+      final (backend, shell) = await open(tester, notifications: notifications);
+      final id = await startSend(tester, backend);
+      backend.update(
+        id,
+        SendUpdate.prepared(
+          files: [file('1', 'photo.jpg', 100)],
+          totalSize: BigInt.from(100),
+        ),
+      );
+      await tester.idle();
+      expect(shell.progress, isEmpty, reason: 'no files move yet');
+      backend.update(id, const SendUpdate.accepted());
+      await tester.idle();
+      return (backend, shell, id);
+    }
+
+    testWidgets('one notification follows it, and its end is always told', (
+      tester,
+    ) async {
+      final (backend, shell, id) = await sending(tester);
+      expect(shell.progress, ['Sending to Pixel, 1 file, 0']);
+      for (var i = 1; i <= 50; i++) {
+        backend.update(id, sent(i));
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(
+        shell.progress,
+        hasLength(1),
+        reason: 'not more than one a second',
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(shell.progress.last, 'Sending to Pixel, 1 file, 50');
+
+      backend
+        ..update(id, sent(100))
+        ..update(id, const SendUpdate.done());
+      await tester.pump(const Duration(seconds: 2));
+      expect(shell.told, [
+        '(progress removed)',
+        'Sent 1 file',
+      ], reason: 'the end does not wait behind the progress, nor revive it');
+      expect(shell.evenInFront, ['Sent 1 file']);
+    });
+
+    testWidgets('receiving shows it too', (tester) async {
+      final (backend, shell) = await open(tester);
+      backend.emit(offerEvent());
+      await settle(tester);
+      expect(shell.progress, isEmpty);
+      expect(shell.evenInFront, isEmpty, reason: 'the prompt is on screen');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Accept'));
+      await tester.pump();
+      expect(shell.progress, ['Receiving from Pixel, 2 files, 0']);
+      backend.emit(const NodeEvent.incomingFinished(session: 's1'));
+      await tester.pump(const Duration(seconds: 2));
+      expect(shell.progress.last, isNull);
+      expect(shell.evenInFront, hasLength(1));
+    });
+
+    testWidgets('it stays away with notifications off', (tester) async {
+      final (backend, shell, id) = await sending(tester, notifications: false);
+      backend.update(id, const SendUpdate.done());
+      await tester.pump(const Duration(seconds: 2));
+      expect(shell.progress, isEmpty);
+      expect(shell.notices, isEmpty);
+    });
+  });
+
   testWidgets('notifications can be turned off in Settings', (tester) async {
     final (backend, shell) = await open(tester);
     await tester.tap(find.byTooltip('Settings'));
@@ -448,5 +558,10 @@ void main() {
     expect(await ask('quitting'), 'stay');
     expect(quits, 1);
     expect(await shell.notify(title: 't', text: 'x'), isTrue);
+    await shell.showProgress(title: 't', text: 'x', percent: 7);
+    expect(calls.last.method, 'showProgress');
+    expect(calls.last.arguments, {'title': 't', 'text': 'x', 'percent': 7});
+    await shell.endProgress();
+    expect(calls.last.method, 'endProgress');
   });
 }

@@ -8,8 +8,7 @@
 
 // Way2Go's icon in the notification area, its menu, and notifications.
 //
-// Notifications go through the icon too (Windows shows them like any other),
-// so they need no registration, Start menu shortcut or extra package.
+// It can show notifications too, for when Windows takes none from Toasts.
 //
 // The icon belongs to a small window of its own that is never shown. That
 // window takes the focus while the menu is open, so opening the menu does not

@@ -6,7 +6,7 @@
     <string name="channel_offers_name">Incoming files</string>
     <string name="channel_offers_description">Tells you when a nearby device wants to send you files while Way2Go is in the background.</string>
     <string name="channel_finished_name">Finished transfers</string>
-    <string name="channel_finished_description">Tells you when a transfer has ended while Way2Go is in the background.</string>
+    <string name="channel_finished_description">Tells you when a transfer has ended.</string>
     <!-- Shown on the lock screen instead of the sender's name and file details. -->
     <string name="offer_public_title">Incoming files</string>
     <string name="offer_public_text">Unlock to see who is sending and check the code.</string>

@@ -45,6 +45,11 @@ cleared. They hold the other device's name, the number of files and, for an offe
 Never file names, folders, addresses or verification codes. On Android the lock screen shows no
 device name or numbers. On Windows, whether the lock screen shows notifications is a Windows setting.
 
+Windows shows a notification only if it knows who sends it. So each time it starts, Way2Go writes its
+name and the path of its logo to the registry, under
+`HKEY_CURRENT_USER\Software\Classes\AppUserModelId\fyi.way2go.app`. This needs no administrator rights,
+starts nothing and changes nothing else. If you delete Way2Go, you can delete that key too.
+
 ## How secure storage is protected
 
 - **Android:** `flutter_secure_storage` 11 with its standard scheme. Each value is encrypted with

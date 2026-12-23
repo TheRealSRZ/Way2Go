@@ -10,17 +10,27 @@ import android.os.Build
 
 /**
  * Way2Go's notifications: the ongoing one while a transfer runs (it belongs to
- * [TransferService]), and those that tell the user about an incoming offer or a finished
- * transfer while the app is in the background.
+ * [TransferService]), the one about an incoming offer while the app is in the background, and
+ * those that tell the user how a transfer ended.
  *
  * Built with the framework's own [Notification.Builder] so the app needs no extra library.
  * Titles and texts come from the Dart side and may contain a device name another device chose,
  * so they are cleaned and shortened here as well as in Dart.
  */
 internal object TransferNotifications {
-    const val TRANSFER_CHANNEL = "transfers"
+    const val TRANSFER_CHANNEL = "transfers.popup"
     const val OFFER_CHANNEL = "offers"
-    const val FINISHED_CHANNEL = "finished"
+    const val FINISHED_CHANNEL = "finished.popup"
+
+    /**
+     * The channels up to 0.3.1. Their importance was too low for a notification to pop up, and
+     * Android never lets an app raise the importance of a channel, so others took their place.
+     */
+    private val OLD_CHANNELS = listOf("transfers", "finished")
+
+    /** Any group will do to keep a notification from popping up; see [progress]. */
+    private const val QUIET_GROUP = "quiet"
+
     const val TRANSFER_ID = 1
     const val OFFER_ID = 2
 
@@ -28,6 +38,9 @@ internal object TransferNotifications {
     private const val FIRST_FINISHED_ID = 10
     private const val MAX_FINISHED = 5
     private var finishedCount = 0
+
+    /** Whether the notification of the running transfer has popped up. */
+    private var progressPoppedUp = false
 
     private const val MAX_TITLE = 80
     private const val MAX_TEXT = 160
@@ -43,9 +56,12 @@ internal object TransferNotifications {
         val transfers = NotificationChannel(
             TRANSFER_CHANNEL,
             texts.getString(R.string.channel_transfers_name),
-            NotificationManager.IMPORTANCE_LOW,
+            // Pops up only with a high importance. It makes no sound: the end of a transfer does.
+            NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = texts.getString(R.string.channel_transfers_description)
+            setSound(null, null)
+            enableVibration(false)
             setShowBadge(false)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
@@ -60,24 +76,28 @@ internal object TransferNotifications {
         val finished = NotificationChannel(
             FINISHED_CHANNEL,
             texts.getString(R.string.channel_finished_name),
-            NotificationManager.IMPORTANCE_DEFAULT,
+            NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = texts.getString(R.string.channel_finished_description)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
         manager.createNotificationChannels(listOf(transfers, offers, finished))
+        OLD_CHANNELS.forEach(manager::deleteNotificationChannel)
     }
 
     /**
      * The ongoing transfer notification. [percent] null shows a moving bar, for example
      * while waiting for the receiver to accept.
+     *
+     * It pops up once per run of the service, when files start to move, and not before: until
+     * then the user is busy in the app, comparing codes. Call [resetProgress] after each run.
      */
     fun progress(context: Context, title: String, text: String, percent: Int?): Notification {
         val builder = builder(context, TRANSFER_CHANNEL)
             .setContentTitle(clean(title, MAX_TITLE))
             .setContentText(clean(text, MAX_TEXT))
             .setOngoing(true)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(progressPoppedUp)
             .setShowWhen(false)
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -90,11 +110,24 @@ internal object TransferNotifications {
         } else {
             builder.setProgress(100, percent.coerceIn(0, 100), false)
         }
+        if (percent != null) {
+            progressPoppedUp = true
+        } else if (!progressPoppedUp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // Leaves popping up to a summary of the group, which there is not. This is how
+            // AndroidX's setSilent keeps one notification of a channel quiet.
+            builder.setGroup(QUIET_GROUP)
+                .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Show it straight away rather than after Android's usual 10 second delay.
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         }
         return builder.build()
+    }
+
+    /** Lets the next [progress] notification pop up again. */
+    fun resetProgress() {
+        progressPoppedUp = false
     }
 
     /**
@@ -129,8 +162,9 @@ internal object TransferNotifications {
     }
 
     /** Tells the user how a transfer ended. Tapping it opens the app. */
+    @Suppress("DEPRECATION")
     fun showFinished(context: Context, title: String, text: String) {
-        val notification = builder(context, FINISHED_CHANNEL)
+        val builder = builder(context, FINISHED_CHANNEL)
             .setContentTitle(clean(title, MAX_TITLE))
             .setContentText(clean(text, MAX_TEXT))
             .setAutoCancel(true)
@@ -139,14 +173,23 @@ internal object TransferNotifications {
                 publicVersion(context, FINISHED_CHANNEL, R.string.finished_public_title, null),
             )
             .setContentIntent(openApp(context))
-            .build()
-        notify(context, FIRST_FINISHED_ID + finishedCount % MAX_FINISHED, notification)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            builder.setPriority(Notification.PRIORITY_HIGH)
+                .setDefaults(Notification.DEFAULT_ALL)
+        }
+        notify(context, FIRST_FINISHED_ID + finishedCount % MAX_FINISHED, builder.build())
         finishedCount++
     }
 
     /** Removes what [showFinished] posted. */
     fun cancelFinished(context: Context) {
         for (i in 0 until MAX_FINISHED) cancel(context, FIRST_FINISHED_ID + i)
+    }
+
+    /** Whether the user lets Way2Go show notifications at all. */
+    fun allowed(context: Context): Boolean {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        return manager?.areNotificationsEnabled() ?: true
     }
 
     /** Posts or replaces a notification. Does nothing if the user turned notifications off. */
