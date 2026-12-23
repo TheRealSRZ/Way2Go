@@ -20,6 +20,7 @@
     "wrangler": "^4.176.1"
   },
   "overrides": {
+    "css-select": "^7.0.0",
     "css-what": "^8.1.0"
   }
 }
