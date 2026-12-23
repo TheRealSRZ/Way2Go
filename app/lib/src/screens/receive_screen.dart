@@ -61,92 +61,105 @@ class ReceiveScreen extends ConsumerWidget {
         title: Text(l10n.fromDevice(trusted?.displayName ?? t.senderName)),
       ),
       body: Readable(
-        child: ListView(
+        child: ListView.builder(
           padding: const EdgeInsets.all(16),
-          children: [
-            Row(
-              children: [
-                Icon(deviceIcon(t.senderKind), size: 32),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _headline(l10n, t),
-                        key: const Key('receive-status'),
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      if (trusted != null)
-                        const TrustedBadge()
-                      else
-                        Text(
-                          l10n.notVerified(shortFingerprint(t.fingerprint)),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            if (t.status != IncomingStatus.cancelled)
-              VerificationPanel(
-                code: t.verificationCode,
-                fingerprint: t.fingerprint,
-                name: t.senderName,
-                kind: t.senderKind,
-                comparing: t.status == IncomingStatus.verifying,
-              ),
-            if (t.status == IncomingStatus.asking && !t.enoughSpace)
-              Card.outlined(
-                key: const Key('no-space'),
-                child: ListTile(
-                  leading: Icon(
-                    Icons.error_outline,
-                    color: theme.colorScheme.error,
-                  ),
-                  title: Text(l10n.notEnoughSpaceTitle),
-                  subtitle: Text(l10n.notEnoughSpaceBody(t.senderName)),
-                ),
-              ),
-            const SizedBox(height: 8),
-            if (t.status == IncomingStatus.receiving ||
-                t.status == IncomingStatus.finished)
-              OverallProgress(
-                done: t.receivedBytes,
-                total: t.totalSize,
-                bytesPerSecond:
-                    t.status == IncomingStatus.receiving && !t.waitingForSender
-                    ? t.meter.bytesPerSecond
-                    : null,
-                timeLeft:
-                    t.status == IncomingStatus.receiving && !t.waitingForSender
-                    ? t.meter.timeLeft(t.totalSize)
-                    : null,
-              ),
-            if (t.status == IncomingStatus.finished && saveDir.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(l10n.savedIn, style: theme.textTheme.labelMedium),
-              SelectableText(saveDir),
-            ],
-            const SizedBox(height: 16),
-            if (t.files.isNotEmpty)
-              Text(
-                '${l10n.fileCount(t.files.length)} · '
-                '${formatBytes(l10n, t.totalSize)}',
-                style: theme.textTheme.labelLarge,
-              ),
-            for (final f in t.files.take(200))
-              FileProgressTile(
+          // Builds only the files on screen, however many there are.
+          itemCount: 1 + t.files.length,
+          itemBuilder: (context, i) {
+            if (i > 0) {
+              final f = t.files[i - 1];
+              return FileProgressTile(
                 file: f,
                 bytes: t.received[f.id] ?? 0,
                 done: t.saved.containsKey(f.id),
                 error: t.failed[f.id],
-              ),
-            if (t.files.length > 200)
-              Text(l10n.moreFiles(t.files.length - 200)),
-          ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(deviceIcon(t.senderKind), size: 32),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _headline(l10n, t),
+                            key: const Key('receive-status'),
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          if (trusted != null)
+                            const TrustedBadge()
+                          else
+                            Text(
+                              l10n.notVerified(shortFingerprint(t.fingerprint)),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                // First, because it is what people look for once files move.
+                if (t.status == IncomingStatus.receiving ||
+                    t.status == IncomingStatus.finished)
+                  OverallProgress(
+                    done: t.receivedBytes,
+                    total: t.totalSize,
+                    bytesPerSecond:
+                        t.status == IncomingStatus.receiving &&
+                            !t.waitingForSender
+                        ? t.meter.steadySpeed
+                        : null,
+                    timeLeft:
+                        t.status == IncomingStatus.receiving &&
+                            !t.waitingForSender
+                        ? t.meter.timeLeft(t.totalSize)
+                        : null,
+                  ),
+                if (t.status == IncomingStatus.finished &&
+                    saveDir.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(l10n.savedIn, style: theme.textTheme.labelMedium),
+                  SelectableText(saveDir),
+                ],
+                if (t.status == IncomingStatus.receiving ||
+                    t.status == IncomingStatus.finished)
+                  const SizedBox(height: 16),
+                if (t.status != IncomingStatus.cancelled)
+                  VerificationPanel(
+                    code: t.verificationCode,
+                    fingerprint: t.fingerprint,
+                    name: t.senderName,
+                    kind: t.senderKind,
+                    comparing: t.status == IncomingStatus.verifying,
+                  ),
+                if (t.status == IncomingStatus.asking && !t.enoughSpace)
+                  Card.outlined(
+                    key: const Key('no-space'),
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.error_outline,
+                        color: theme.colorScheme.error,
+                      ),
+                      title: Text(l10n.notEnoughSpaceTitle),
+                      subtitle: Text(l10n.notEnoughSpaceBody(t.senderName)),
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                if (t.files.isNotEmpty)
+                  Text(
+                    '${l10n.fileCount(t.files.length)} · '
+                    '${formatBytes(l10n, t.totalSize)}',
+                    style: theme.textTheme.labelLarge,
+                  ),
+              ],
+            );
+          },
         ),
       ),
       bottomNavigationBar: SafeArea(

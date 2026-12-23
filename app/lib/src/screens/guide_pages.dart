@@ -237,8 +237,8 @@ class _PictureCode extends StatelessWidget {
           groupCode('QWER5678TYUI'),
           // Part of the picture, which is scaled to fit as a whole.
           textScaler: TextScaler.noScaling,
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontFamily: 'monospace', color: color),
+          style: codeStyle(Theme.of(context).textTheme.titleMedium)
+              ?.copyWith(color: color),
         ),
       ],
     );

@@ -93,7 +93,7 @@ class IncomingTransfer {
       status == IncomingStatus.receiving && interrupted.isNotEmpty;
 
   /// Bytes received across all files.
-  int get receivedBytes => received.values.fold(0, (a, b) => a + b);
+  late final int receivedBytes = received.values.fold(0, (a, b) => a + b);
 
   /// 0 to 1.
   double get fraction => totalSize == 0 ? 1 : receivedBytes / totalSize;
@@ -143,11 +143,43 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
   @override
   IncomingTransfer? build() {
     final sub = ref.watch(backendProvider).events.listen(_onEvent);
-    ref.onDispose(sub.cancel);
+    final batcher = _batcher = EventBatcher(_applyProgress);
+    ref
+      ..onDispose(sub.cancel)
+      ..onDispose(batcher.dispose);
     return null;
   }
 
+  /// Collects the events that come in hundreds: bytes that moved, and files that arrived.
+  late EventBatcher<NodeEvent> _batcher;
+
+  void _applyProgress(List<NodeEvent> events) {
+    final current = state;
+    if (current == null) return;
+    List<NodeEvent> of(String session) => [
+      for (final e in events)
+        if (_sessionOf(e) == session) e,
+    ];
+    var next = current;
+    final own = of(current.session);
+    if (own.isNotEmpty) next = _progressed(next, own);
+    final paused = current.paused;
+    if (paused != null) {
+      final others = of(paused.session);
+      if (others.isNotEmpty) {
+        next = next.copyWith(paused: _progressed(paused, others));
+      }
+    }
+    if (!identical(next, current)) state = next;
+  }
+
   void _onEvent(NodeEvent event) {
+    if (event is NodeEvent_IncomingProgress ||
+        event is NodeEvent_FileReceived) {
+      _batcher.add(event);
+      return;
+    }
+    _batcher.flush();
     switch (event) {
       case NodeEvent_IncomingVerifying():
         if (!_mayAsk(event.session, event.fingerprint, event.senderName)) {
@@ -220,27 +252,46 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
     _ => null,
   };
 
-  /// `t` after one of its events.
+  /// `t` after a batch of progress and arrived files. Copies each map once for the whole batch:
+  /// doing that for every event would take ever longer the more files there are.
+  static IncomingTransfer _progressed(
+    IncomingTransfer t,
+    List<NodeEvent> events,
+  ) {
+    final received = {...t.received};
+    final saved = {...t.saved};
+    final interrupted = {...t.interrupted};
+    final sizes = events.any((e) => e is NodeEvent_FileReceived)
+        ? {for (final f in t.files) f.id: f.size.toInt()}
+        : const <String, int>{};
+    var moved = false;
+    for (final event in events) {
+      switch (event) {
+        case NodeEvent_IncomingProgress(:final fileId):
+          received[fileId] = event.received.toInt();
+          interrupted.remove(fileId);
+          moved = true;
+        case NodeEvent_FileReceived(:final fileId, :final path):
+          received[fileId] = sizes[fileId] ?? received[fileId] ?? 0;
+          saved[fileId] = path;
+          interrupted.remove(fileId);
+        default:
+      }
+    }
+    final next = t.copyWith(
+      // Bytes that were still on their way do not bring back a transfer that is over.
+      status: moved && t.isPrompt ? IncomingStatus.receiving : t.status,
+      received: received,
+      saved: saved,
+      interrupted: interrupted,
+    );
+    if (moved) t.meter.record(next.receivedBytes);
+    return next;
+  }
+
+  /// `t` after one of its other events.
   static IncomingTransfer _advance(IncomingTransfer t, NodeEvent event) {
     switch (event) {
-      case NodeEvent_IncomingProgress(:final fileId):
-        final received = {...t.received, fileId: event.received.toInt()};
-        t.meter.record(received.values.fold(0, (a, b) => a + b));
-        return t.copyWith(
-          status: IncomingStatus.receiving,
-          received: received,
-          interrupted: t.interrupted.difference({fileId}),
-        );
-      case NodeEvent_FileReceived(:final fileId, :final path):
-        final size = t.files
-            .firstWhere((f) => f.id == fileId, orElse: () => t.files.first)
-            .size
-            .toInt();
-        return t.copyWith(
-          received: {...t.received, fileId: size},
-          saved: {...t.saved, fileId: path},
-          interrupted: t.interrupted.difference({fileId}),
-        );
       case NodeEvent_IncomingInterrupted(:final fileId):
         return t.copyWith(interrupted: {...t.interrupted, fileId});
       case NodeEvent_IncomingResumed(:final fileId):
@@ -299,6 +350,7 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
 
   /// Stops a transfer in progress and deletes its partial files.
   void cancel() {
+    _batcher.flush();
     final current = state;
     if (current == null) return;
     ref.read(backendProvider).cancelIncoming(current.session);
@@ -307,6 +359,7 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
 
   /// Declines or cancels everything, for when receiving is turned off.
   void stopAll() {
+    _batcher.flush();
     final current = state;
     if (current == null) return;
     final paused = current.paused;

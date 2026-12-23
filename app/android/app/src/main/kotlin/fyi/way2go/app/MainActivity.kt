@@ -94,8 +94,32 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Creates the Flutter engine, and with it [shares].
         super.onCreate(savedInstanceState)
+        useFastestRefreshRate()
         // Android repeats the original intent when it rebuilds the activity; that share is over.
         if (savedInstanceState == null) takeShare(intent)
+    }
+
+    /**
+     * Asks for the highest refresh rate the screen has at its current resolution. Some phones with a
+     * 90 or 120 Hz screen otherwise show apps at 60 Hz, which makes scrolling look less smooth. It is
+     * a wish: Android still slows the screen down to save power.
+     */
+    @Suppress("DEPRECATION")
+    private fun useFastestRefreshRate() {
+        val screen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            windowManager.defaultDisplay
+        } ?: return
+        val current = screen.mode
+        val fastest = screen.supportedModes
+            .filter {
+                it.physicalWidth == current.physicalWidth &&
+                    it.physicalHeight == current.physicalHeight
+            }
+            .maxByOrNull { it.refreshRate } ?: return
+        if (fastest.refreshRate <= current.refreshRate + 1) return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = fastest.modeId }
     }
 
     override fun onNewIntent(intent: Intent) {

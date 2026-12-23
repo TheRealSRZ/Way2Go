@@ -20,6 +20,7 @@ import 'src/l10n.dart';
 import 'src/network_help.dart';
 import 'src/screens/identity_problem_screen.dart';
 import 'src/secure_store.dart';
+import 'src/picked_copies.dart';
 import 'src/platform.dart';
 import 'src/rust/api/app.dart' as rust_app;
 import 'src/rust/api/device.dart' as rust;
@@ -56,6 +57,7 @@ Future<void> main() async {
       ], await rootBundle.loadString('assets/licenses/Apache-2.0.txt'));
     }
   });
+  unawaited(clearPickedCopies());
   await _start();
 }
 
@@ -102,14 +104,17 @@ Future<void> _start({bool resetIdentity = false}) async {
     final historyStore = FileJsonStore(file('history.json'));
     final trustedStore = FileJsonStore(file('trusted.json'));
     final pins = ReceivePinStore(secrets);
-    final (settings, notice) = await _loadSettings(
-      settingsStore,
-      pins,
-      newInstall: identity.isNew && !resetIdentity,
-      language: language,
-    );
-    final history = await loadHistory(historyStore);
-    final trusted = await loadTrusted(trustedStore);
+    // Together rather than one after another, so that the first screen is there sooner.
+    final ((settings, notice), history, trusted) = await (
+      _loadSettings(
+        settingsStore,
+        pins,
+        newInstall: identity.isNew && !resetIdentity,
+        language: language,
+      ),
+      loadHistory(historyStore),
+      loadTrusted(trustedStore),
+    ).wait;
     final node = await Way2GoNode.start(
       config: NodeConfig(
         secret: identity.secret,
@@ -124,7 +129,7 @@ Future<void> _start({bool resetIdentity = false}) async {
         receiving: settings.receiving,
       ),
     );
-    await const AndroidPlatform().acquireMulticastLock();
+    unawaited(const AndroidPlatform().acquireMulticastLock());
     runApp(
       ProviderScope(
         overrides: [

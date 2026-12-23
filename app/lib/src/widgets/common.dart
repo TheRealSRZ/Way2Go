@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../brand.dart';
 import '../format.dart';
 import '../l10n.dart';
 import '../rust/api/types.dart';
@@ -115,10 +116,8 @@ class VerificationCodeCard extends StatelessWidget {
               groupCode(code),
               key: const Key('verification-code'),
               textAlign: TextAlign.center,
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontFamily: 'monospace',
-                letterSpacing: 2,
-              ),
+              style: codeStyle(theme.textTheme.headlineMedium)
+                  ?.copyWith(letterSpacing: 2),
             ),
             const SizedBox(height: 8),
             Text(
@@ -129,6 +128,33 @@ class VerificationCodeCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A progress bar that glides from one value to the next instead of jumping. A null [value] shows a
+/// moving bar.
+class SmoothProgress extends StatelessWidget {
+  const SmoothProgress({required this.value, super.key});
+
+  final double? value;
+
+  /// A little longer than the time between two updates (see `EventBatcher`), so the bar never stops
+  /// in between.
+  static const _glide = Duration(milliseconds: 200);
+
+  @override
+  Widget build(BuildContext context) {
+    final value = this.value?.clamp(0.0, 1.0);
+    // Draws only the bar again on each frame, not the page around it.
+    return RepaintBoundary(
+      child: value == null || MediaQuery.disableAnimationsOf(context)
+          ? LinearProgressIndicator(value: value)
+          : TweenAnimationBuilder<double>(
+              tween: Tween(end: value),
+              duration: _glide,
+              builder: (_, shown, _) => LinearProgressIndicator(value: shown),
+            ),
     );
   }
 }
@@ -181,16 +207,14 @@ class FileProgressTile extends StatelessWidget {
           ? null
           : Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: LinearProgressIndicator(
-                value: size == 0 ? 1 : bytes / size,
-              ),
+              child: SmoothProgress(value: size == 0 ? 1 : bytes / size),
             ),
       trailing: trailing,
     );
   }
 }
 
-/// Overall progress: bar, bytes, speed and time left.
+/// Overall progress: percentage, bar, bytes, speed and time left.
 class OverallProgress extends StatelessWidget {
   const OverallProgress({
     required this.done,
@@ -217,9 +241,24 @@ class OverallProgress extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LinearProgressIndicator(value: total == 0 ? null : done / total),
+        if (total > 0) ...[
+          Text(
+            '${(done * 100 ~/ total).clamp(0, 100)}%',
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        SmoothProgress(value: total == 0 ? null : done / total),
         const SizedBox(height: 8),
-        Text(details, style: theme.textTheme.bodyMedium),
+        Text(
+          details,
+          // Digits of one width, so that the line does not wobble as they change.
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
       ],
     );
   }

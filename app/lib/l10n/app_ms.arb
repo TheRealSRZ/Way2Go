@@ -108,7 +108,6 @@
   "dropThenChoose": "Anda pilih peranti selepas ini.",
   "sendToDevice": "Hantar kepada {name}",
   "receiverDoesNotKnow": "{name} belum tahu apa yang anda hantar. Peranti itu hanya akan tahu selepas anda mengesahkan bahawa kod sepadan.",
-  "moreFiles": "…dan {count} lagi",
   "removeFromQueue": "Alih keluar daripada giliran",
   "removeFromList": "Alih keluar daripada senarai",
   "codesMatchSend": "Kod sepadan, hantar",
