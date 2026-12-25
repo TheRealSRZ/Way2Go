@@ -1,0 +1,2 @@
+- Keselamatan: senarai fail sentiasa menunjukkan hujung nama fail, jadi nama yang panjang tidak dapat menyembunyikan jenis fail.
+- Keselamatan: Way2Go hanya menjawab peranti berdekatan, bukan sambungan dari internet.

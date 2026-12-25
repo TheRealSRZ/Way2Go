@@ -304,7 +304,7 @@ These are covered by automated tests; on devices, check the cases a user can act
 | N6 NV | Phone: first transfer after a fresh install, a small file. Allow notifications only after it has arrived | The notification about the end shows after allowing | | |
 | N7 NV | Phone: turn off Way2Go's notifications in Android, then open Way2Go's settings | **Notifications** says they are off. Tapping it opens Android's page | | |
 
-## 23. Received files and the program's folder (after v0.3.2)
+## 23. Received files and the program's folder (v0.3.3)
 
 | Id | Test | Expected | Result | Notes |
 | --- | --- | --- | --- | --- |

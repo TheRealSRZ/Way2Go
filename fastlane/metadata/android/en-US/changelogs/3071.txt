@@ -1,0 +1,2 @@
+- Security: file lists always show how a file name ends, so a long name cannot hide what kind of file it is.
+- Security: Way2Go only answers devices nearby, never connections from the internet.
