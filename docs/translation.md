@@ -119,7 +119,9 @@ a small phone with large text.
 
 way2go.fyi has a language switcher with more languages than the app: English, Bahasa Melayu, Mandarin,
 Cantonese, Hokkien, Tamil, French, German and Spanish. It changes the page in place and remembers the
-choice in the browser's local storage.
+choice in the browser's local storage. Until someone chooses, the page follows the browser's languages
+(`website/public/lang.js`): Chinese from Hong Kong and Macau gets Cantonese, all other Chinese gets
+Mandarin, and a language the website doesn't have gets English.
 
 - English is the text in `website/src/pages`, `layouts` and `components`. The others are in
   `website/src/i18n/<code>.json`.
@@ -130,7 +132,8 @@ choice in the browser's local storage.
   can't see that a translation is out of date.
 - Where the app itself isn't translated (Tamil, French, German, Spanish), buttons of the app keep their
   English name, with the meaning in brackets.
-- To add a language: add its file, its line in `website/src/i18n/languages.ts` and its flag in
+- To add a language: add its file, its line in `website/src/i18n/languages.ts`, its code in
+  `website/public/lang.js` and its flag in
   `website/public/flags`.
 - Flags stand for a language here, not for everyone who speaks it: Hong Kong for Cantonese, Taiwan for
   Hokkien (written with the characters Taiwan recommends), India for Tamil.

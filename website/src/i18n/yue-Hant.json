@@ -212,5 +212,5 @@
   "privacy.windows-uninstalling-may-leave": "Windows：解除安裝之後可能會留低 <0/> 資料夾。刪除佢就可以移除身份、PIN、設定、信任嘅裝置同歷史記錄。收到嘅檔案會留低，直到你刪除。",
   "privacy.the-full-technical-list": "完整嘅技術清單喺 <0>docs/app-storage.md</0>。",
   "privacy.this-website": "呢個網站",
-  "privacy.this-website-uses-no": "呢個網站唔用 cookie，亦冇追蹤程式。如果你揀咗語言，你嘅瀏覽器會喺呢部裝置記住你嘅選擇，絕對唔會傳去任何地方。"
+  "privacy.this-website-uses-no": "呢個網站唔用 cookie，亦冇追蹤程式。可以嘅話，網站會用你瀏覽器嘅語言顯示。如果你揀咗語言，你嘅瀏覽器會喺呢部裝置記住你嘅選擇，絕對唔會傳去任何地方。"
 }
