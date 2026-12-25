@@ -212,5 +212,5 @@
   "privacy.windows-uninstalling-may-leave": "Windows: Nach dem Deinstallieren kann der Ordner <0/> zurückbleiben. Lösche ihn, um Identität, PIN, Einstellungen, vertrauenswürdige Geräte und Verlauf zu entfernen. Empfangene Dateien bleiben, bis du sie löschst.",
   "privacy.the-full-technical-list": "Die vollständige technische Liste steht in <0>docs/app-storage.md</0>.",
   "privacy.this-website": "Diese Website",
-  "privacy.this-website-uses-no": "Diese Website verwendet keine Cookies und keine Tracking-Skripte. Wenn du eine Sprache wählst, merkt sich dein Browser die Wahl auf diesem Gerät. Sie wird nie irgendwohin gesendet."
+  "privacy.this-website-uses-no": "Diese Website verwendet keine Cookies und keine Tracking-Skripte. Sie öffnet sich nach Möglichkeit in der Sprache deines Browsers. Wenn du eine Sprache wählst, merkt sich dein Browser die Wahl auf diesem Gerät. Sie wird nie irgendwohin gesendet."
 }

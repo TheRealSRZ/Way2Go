@@ -94,14 +94,6 @@ async function choose(code: string): Promise<boolean> {
   }
 }
 
-function readChoice(): string | null {
-  try {
-    return localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
 function saveChoice(code: string) {
   try {
     localStorage.setItem(STORAGE_KEY, code);
@@ -110,9 +102,11 @@ function saveChoice(code: string) {
   }
 }
 
-const saved = readChoice();
-if (saved && saved !== 'en' && languages.some((l) => l.code === saved)) {
-  void choose(saved).then(() => {
+// public/lang.js picked it: the earlier choice, or else the browser's language. The browser's
+// language is not saved, so the page keeps following it until someone uses the menu.
+const start = root.dataset.startLanguage;
+if (start && start !== 'en') {
+  void choose(start).then(() => {
     root.classList.remove('language-pending');
     // The texts have other lengths now, so go to the linked section again.
     if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();

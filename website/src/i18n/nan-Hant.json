@@ -212,5 +212,5 @@
   "privacy.windows-uninstalling-may-leave": "Windows：解除安裝了後可能會留 <0/> 資料夾。共刣掉就會當清掉身份、PIN、設定、信任的裝置佮歷史紀錄。收著的檔案會留咧，直到你刣掉。",
   "privacy.the-full-technical-list": "完整的技術清單佇 <0>docs/app-storage.md</0>。",
   "privacy.this-website": "這个網站",
-  "privacy.this-website-uses-no": "這个網站無用 cookie，嘛無追蹤的程式。你若揀語言，你的瀏覽器會佇這台裝置記牢你的選擇，絕對袂傳去任何所在。"
+  "privacy.this-website-uses-no": "這个網站無用 cookie，嘛無追蹤的程式。若會使，網站會用你瀏覽器的語言顯示。你若揀語言，你的瀏覽器會佇這台裝置記牢你的選擇，絕對袂傳去任何所在。"
 }

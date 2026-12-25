@@ -28,6 +28,18 @@ for (const [file, texts] of all) {
   }
 }
 
+// public/lang.js can't import the list of languages, so it has its own copy.
+const list = readFileSync(new URL('languages.ts', i18n), 'utf8');
+const codes = [...list.matchAll(/\bcode: '([^']+)'/g)].map((m) => m[1]);
+const script = readFileSync(new URL('lang.js', dist), 'utf8');
+const copy = [...(script.match(/var codes = \[(.*?)\]/s)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+if (codes.length === 0 || codes.join() !== copy.join()) {
+  problems.push('public/lang.js and src/i18n/languages.ts list different languages.');
+}
+if (codes.filter((c) => c !== 'en').sort().join() !== files.map((f) => f.replace('.json', '')).sort().join()) {
+  problems.push('src/i18n/languages.ts and the files next to it are different languages.');
+}
+
 if (problems.length) {
   console.error(problems.join('\n'));
   process.exit(1);

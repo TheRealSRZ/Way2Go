@@ -212,5 +212,5 @@
   "privacy.windows-uninstalling-may-leave": "Windows：卸载后可能会留下 <0/> 文件夹。删除它即可移除身份、PIN、设置、受信任的设备和历史记录。接收的文件会保留，直到你删除它们。",
   "privacy.the-full-technical-list": "完整的技术列表在 <0>docs/app-storage.md</0> 中。",
   "privacy.this-website": "本网站",
-  "privacy.this-website-uses-no": "本网站不使用 cookie，也没有跟踪脚本。如果你选择了语言，浏览器会在本设备上记住这个选择，绝不会发送到任何地方。"
+  "privacy.this-website-uses-no": "本网站不使用 cookie，也没有跟踪脚本。网站会尽可能以你浏览器的语言显示。如果你选择了语言，浏览器会在本设备上记住这个选择，绝不会发送到任何地方。"
 }

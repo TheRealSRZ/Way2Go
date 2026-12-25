@@ -212,5 +212,5 @@
   "privacy.windows-uninstalling-may-leave": "Windows : la désinstallation peut laisser le dossier <0/>. Supprimez-le pour effacer l'identité, le PIN, les réglages, les appareils de confiance et l'historique. Les fichiers reçus restent jusqu'à ce que vous les supprimiez.",
   "privacy.the-full-technical-list": "La liste technique complète se trouve dans <0>docs/app-storage.md</0>.",
   "privacy.this-website": "Ce site web",
-  "privacy.this-website-uses-no": "Ce site n'utilise ni cookies ni scripts de suivi. Si vous choisissez une langue, votre navigateur retient ce choix sur cet appareil. Il n'est jamais envoyé nulle part."
+  "privacy.this-website-uses-no": "Ce site n'utilise ni cookies ni scripts de suivi. Il s'ouvre dans la langue de votre navigateur si possible. Si vous choisissez une langue, votre navigateur retient ce choix sur cet appareil. Il n'est jamais envoyé nulle part."
 }

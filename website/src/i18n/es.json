@@ -212,5 +212,5 @@
   "privacy.windows-uninstalling-may-leave": "Windows: al desinstalar puede quedar la carpeta <0/>. Bórrala para eliminar la identidad, el PIN, los ajustes, los dispositivos de confianza y el historial. Los archivos recibidos se quedan hasta que los borres.",
   "privacy.the-full-technical-list": "La lista técnica completa está en <0>docs/app-storage.md</0>.",
   "privacy.this-website": "Este sitio web",
-  "privacy.this-website-uses-no": "Este sitio web no usa cookies ni scripts de rastreo. Si eliges un idioma, tu navegador recuerda esa elección en este dispositivo. Nunca se envía a ningún sitio."
+  "privacy.this-website-uses-no": "Este sitio web no usa cookies ni scripts de rastreo. Si es posible, se abre en el idioma de tu navegador. Si eliges un idioma, tu navegador recuerda esa elección en este dispositivo. Nunca se envía a ningún sitio."
 }
