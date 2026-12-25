@@ -186,7 +186,8 @@ cd app && flutter_rust_bridge_codegen generate
 | 6. v0.3 | Quicker sending and easier use: share and drag and drop, transfer queue, Windows notification area, first-time guide, English and Bahasa Melayu, update notices (done) |
 | 7. v0.3.1 | Mandarin, smaller downloads, smoother transfers, portable Windows app only until it is signed (done) |
 | 8. v0.3.2 | Notifications that pop up during and after transfers (done) |
-| 9. Next | Sharing text, sending to several devices at once |
+| 9. v0.3.3 | Security fixes from a review of the code and the downloads (done) |
+| 10. Next | Sharing text, sending to several devices at once |
 
 ## Contributing
 

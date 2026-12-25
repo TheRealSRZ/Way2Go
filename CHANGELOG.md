@@ -2,7 +2,13 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
-## Unreleased
+## 0.3.3
+
+Version 0.3.3 fixes one medium and two low security problems, found in a review of 0.3.2. Please update,
+above all on Windows. It works with devices that have 0.3.2, 0.3.1, 0.3.0 or 0.2.1.
+
+**Windows:** quit Way2Go, unzip this version into the folder of the old one, replacing its files, and
+open `way2go.exe`. In the same folder, Windows Firewall does not ask again.
 
 ### Security
 
