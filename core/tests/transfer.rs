@@ -812,6 +812,35 @@ async fn stale_partial_files_are_swept_on_start() {
 
 /// Sends `Trip/a.txt` to a receiver whose save folder holds a link named `Trip` pointing
 /// outside it, made by `plant`. Nothing may land outside.
+/// Downloads is the save folder and holds the unzipped app. A sender names its folder like the
+/// app's, to get a library next to the program, where Windows would load it.
+#[tokio::test]
+async fn received_folders_never_merge_into_the_programs_own() {
+    let downloads = tempfile::tempdir().unwrap();
+    let app = downloads.path().join("Way2Go-windows-x64-portable");
+    write(&app.join("way2go.exe"), b"program");
+
+    let src = tempfile::tempdir().unwrap();
+    let folder = src.path().join("Way2Go-windows-x64-portable");
+    write(&folder.join("dwmapi.dll"), b"library");
+    write(&folder.join("data/x.dll"), b"library");
+    write(&src.path().join("photo.jpg"), b"photo");
+    let files = collect_files(&[folder, src.path().join("photo.jpg")]).unwrap();
+
+    let protected = app.clone();
+    let rx = TestReceiver::start_with(downloads, |c| c.protected_dirs = vec![protected]).await;
+    let (addr, receiver_fp) = (rx.addr(), rx.fingerprint);
+    let handle = rx.answer_offers(true, |e| matches!(e, ReceiverEvent::Cancelled { .. }));
+    let (identity, options) = sender();
+    let (result, _) = send(identity, addr, receiver_fp, files, options).await;
+    assert!(result.is_err());
+
+    let (rx, log) = timeout(WAIT, handle).await.unwrap().unwrap();
+    assert!(log.iter().any(|e| e.contains("runs from")), "{log:?}");
+    assert_eq!(tree(&app), ["way2go.exe"]);
+    drop(rx);
+}
+
 async fn planted_link_is_not_followed(plant: fn(&Path, &Path)) {
     let src = tempfile::tempdir().unwrap();
     write(&src.path().join("Trip/a.txt"), b"data");

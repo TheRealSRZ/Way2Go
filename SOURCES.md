@@ -168,6 +168,9 @@ Used for finding devices and moving files. See [docs/networking.md](docs/network
 - Microsoft. (2022, July 27). *INetFwPolicy2 interface (netfw.h)*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/win32/api/netfw/nn-netfw-inetfwpolicy2> †<br>
   **Used for:** Reading Windows Firewall rules to explain why a PC cannot receive. Way2Go never changes them.
 
+- Microsoft. (2023, February 9). *Dynamic-link library search order*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order><br>
+  **Used for:** Why received files must stay out of the folder Way2Go runs from: Windows looks there before its own system folder.
+
 - Microsoft. (2024, August 28). *Naming files, paths, and namespaces*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file> †<br>
   **Used for:** Refusing file names that Windows reserves or cannot store.
 
@@ -486,6 +489,9 @@ For [way2go.fyi](https://way2go.fyi).
 
 - Rust Project. (n.d.). *Rust programming language*. Retrieved December 25, 2026, from <https://www.rust-lang.org/><br>
   **Used for:** The language of the core.
+
+- OSV. (n.d.). *OSV vulnerability database*. Retrieved December 25, 2026, from <https://osv.dev/> ◇<br>
+  **Used for:** Checking the Dart and Android libraries of version 0.3.2 for known vulnerabilities, from the database's published copy.
 
 - RustSec. (n.d.). *RustSec advisory database*. Retrieved December 25, 2026, from <https://rustsec.org/><br>
   **Used for:** The list of known problems that cargo-deny and cargo-audit check against.

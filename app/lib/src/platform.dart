@@ -124,8 +124,8 @@ Future<String> defaultDeviceName({required String fallback}) async {
   return Platform.localHostname;
 }
 
-/// Picks the folder received files go in: `Downloads/Way2Go` where the app can write, else
-/// the app's own documents folder. Creates it.
+/// Picks the folder received files go in: `Downloads/Way2Go` where the app can save (not if
+/// Way2Go itself was unzipped there), else the documents folder. Creates it.
 Future<String> defaultSaveDir() async {
   final candidates = <String>[];
   if (Platform.isAndroid) {
@@ -141,15 +141,30 @@ Future<String> defaultSaveDir() async {
 
   for (final base in candidates) {
     final dir = Directory('$base${Platform.pathSeparator}Way2Go');
-    if (await isWritableDir(dir)) return dir.path;
+    if (await canSaveIn(dir)) return dir.path;
   }
   return candidates.last;
 }
 
-/// Whether Way2Go can create files in `dir`, creating it if needed.
-Future<bool> isWritableDir(Directory dir) async {
+/// The folder `way2go.exe` runs from on Windows, where the user unzipped it. Null elsewhere: no
+/// app can save files where Android keeps its programs.
+String? get _programDir =>
+    Platform.isWindows ? File(Platform.resolvedExecutable).parent.path : null;
+
+/// Whether Way2Go can use `dir` as the folder for received files: it can create files there, and
+/// it is not [programDir], the folder Way2Go itself runs from. Creates it if needed.
+///
+/// Windows loads libraries from a program's own folder, so a received file there could run the
+/// next time Way2Go starts. The core refuses such files too (`protected_dirs`); this keeps the
+/// user from choosing a folder in which every transfer would fail.
+Future<bool> canSaveIn(Directory dir, {String? programDir}) async {
   try {
     await dir.create(recursive: true);
+    final program = programDir ?? _programDir;
+    if (program != null &&
+        await FileSystemEntity.identical(dir.path, program)) {
+      return false;
+    }
     final probe = File(
       '${dir.path}${Platform.pathSeparator}.way2go-write-test',
     );

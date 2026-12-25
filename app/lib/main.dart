@@ -197,7 +197,7 @@ Future<(AppSettings, StartupNotice?)> _loadSettings(
   final (read, notice) = await loadSettings(store, pins, defaults);
   final saved = read.copyWith(language: language);
   if (saved.saveDir != defaultDir &&
-      !await isWritableDir(Directory(saved.saveDir))) {
+      !await canSaveIn(Directory(saved.saveDir))) {
     return (saved.copyWith(saveDir: defaultDir), notice);
   }
   return (saved, notice);

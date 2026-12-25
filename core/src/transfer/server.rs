@@ -117,6 +117,10 @@ pub struct ReceiverConfig {
     pub device: DeviceInfo,
     /// Folder that received files go in, such as `Downloads/Way2Go`.
     pub save_dir: PathBuf,
+    /// Folders no received file may go in, nor anywhere inside them, even if the save folder is
+    /// or holds one: above all the folder the program itself runs from. A save folder further
+    /// inside one is allowed. Empty by default.
+    pub protected_dirs: Vec<PathBuf>,
     /// If set, senders must include this PIN in their offer.
     pub pin: Option<String>,
     /// If set, only these devices may ask to send files. Every other device is refused before
@@ -152,6 +156,7 @@ impl ReceiverConfig {
         Self {
             device,
             save_dir: save_dir.into(),
+            protected_dirs: Vec::new(),
             pin: None,
             only_from: None,
             decision_timeout: Duration::from_secs(120),
@@ -843,6 +848,11 @@ async fn accept_loop(
         let shutdown = shutdown.clone();
         let timeouts = (limits.handshake, limits.idle);
         tokio::spawn(async move {
+            // Way2Go is for nearby devices. A phone on mobile data or a PC without a router can be
+            // reachable from the whole internet; nobody there learns anything about this device.
+            if !crate::net::is_nearby(remote.ip()) {
+                return;
+            }
             tokio::select! {
                 () = shutdown.cancelled() => {}
                 _ = serve_connection(tcp, remote, acceptor, state, timeouts) => {}
@@ -1727,8 +1737,9 @@ async fn open_new(job: &Job) -> Result<Opened> {
     let save_dir = job.save_dir.clone();
     let dirs = job.path.dirs.clone();
     let name = job.path.name.clone();
+    let protected = job.state.config().protected_dirs;
     let (part, file) = tokio::task::spawn_blocking(move || {
-        let dir = create_dirs(&save_dir, &dirs)?;
+        let dir = create_dirs(&save_dir, &dirs, &protected)?;
         create_unique(&dir, &name, PART_SUFFIX)
     })
     .await
@@ -2163,8 +2174,9 @@ async fn complete(
         return error(StatusCode::UNPROCESSABLE_ENTITY, "hash mismatch");
     }
 
+    let protected = state.config().protected_dirs;
     let moved = tokio::task::spawn_blocking(move || -> Result<PathBuf> {
-        let dir = create_dirs(&save_dir, &path.dirs)?;
+        let dir = create_dirs(&save_dir, &path.dirs, &protected)?;
         persist_no_replace(&part, &dir, &path.name).inspect_err(|_| {
             let _ = std::fs::remove_file(&part);
         })

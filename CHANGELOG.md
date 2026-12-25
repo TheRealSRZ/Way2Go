@@ -2,6 +2,20 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
+## Unreleased
+
+### Security
+
+- Windows: received files can no longer end up in the folder Way2Go itself runs from, where Windows
+  could load them as part of the program. Before, that was possible if the zip was unpacked into the
+  folder for received files, or into a folder inside it, and you accepted a transfer from someone who
+  aimed at that. If the two were the same folder, received files now go to `Way2Go` in Documents
+  (W2G-25).
+- The list of files in a transfer always shows how a file name ends, so a long name can no longer hide
+  that a file is a program (W2G-26).
+- Way2Go only answers devices nearby. Connections from the internet, which can reach a phone on mobile
+  data or a PC without a router, are closed without an answer (W2G-27).
+
 ## 0.3.2
 
 Version 0.3.2 fixes the notifications during and after a transfer, on Windows and Android. It works

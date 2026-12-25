@@ -57,7 +57,7 @@ Future<String?> pickSaveFolder(AppLocalizations l10n) async {
   } else {
     path = uri.scheme == 'file' ? uri.toFilePath() : null;
   }
-  if (path == null || !await isWritableDir(Directory(path))) {
+  if (path == null || !await canSaveIn(Directory(path))) {
     throw const FolderNotUsable();
   }
   return path;

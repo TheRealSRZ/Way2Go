@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:way2go/src/identity_store.dart';
 import 'package:way2go/src/json_store.dart';
+import 'package:way2go/src/platform.dart';
 import 'package:way2go/src/rust/api/types.dart';
 import 'package:way2go/src/screens/identity_problem_screen.dart';
 import 'package:way2go/src/secure_store.dart';
@@ -469,5 +471,21 @@ void main() {
         expect(saved, isNot(contains(secret)));
       }
     });
+  });
+
+  test('the folder Way2Go runs from cannot be the save folder', () async {
+    final root = await Directory.systemTemp.createTemp('way2go-save');
+    addTearDown(() => root.delete(recursive: true));
+    final program = await Directory('${root.path}/Way2Go').create();
+    Future<bool> usable(String path) =>
+        canSaveIn(Directory('${root.path}$path'), programDir: program.path);
+
+    expect(await usable('/Way2Go'), isFalse);
+    expect(await usable('/Way2Go/data/..'), isFalse);
+    // The core keeps files out of the program's folder when the save folder holds it.
+    expect(await usable(''), isTrue);
+    expect(await usable('/Way2Go/Received'), isTrue);
+    expect(await usable('/New'), isTrue);
+    expect(Directory('${root.path}/New').existsSync(), isTrue);
   });
 }

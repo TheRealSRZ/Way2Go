@@ -120,6 +120,7 @@ impl Node {
         let identity = Arc::new(load_identity(&mut config.secret)?);
         let device = DeviceInfo::new(&config.device_name, config.device_kind.into());
         let mut receiver_config = ReceiverConfig::new(device.clone(), &config.save_dir);
+        receiver_config.protected_dirs = program_dir().into_iter().collect();
         receiver_config.pin = config.pin.filter(|p| !p.is_empty());
         receiver_config.only_from = parse_allowed(config.allowed_senders)?;
         if !config.receiving {
@@ -839,6 +840,12 @@ fn receiver_event(
             NodeEvent::IncomingResumed { session, file_id }
         }
     }
+}
+
+/// The folder this program runs from, which received files must stay out of: Windows loads
+/// libraries from there.
+fn program_dir() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.to_path_buf())
 }
 
 /// Loads the identity from its stored bytes and wipes them, whether or not they were valid.

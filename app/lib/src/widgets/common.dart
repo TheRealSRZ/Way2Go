@@ -192,10 +192,20 @@ class FileProgressTile extends StatelessWidget {
     return ListTile(
       dense: true,
       leading: const Icon(Icons.insert_drive_file_outlined),
-      title: Text(
-        '${file.folder ?? ''}${file.name}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      // The name has lines of its own and is never cut off at the end: that is where the kind of
+      // file is, which matters before accepting it.
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (file.folder case final folder? when folder.isNotEmpty)
+            Text(
+              visibleName(folder),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall,
+            ),
+          Text(shortFileName(file.name)),
+        ],
       ),
       subtitle: error != null
           ? Text(
