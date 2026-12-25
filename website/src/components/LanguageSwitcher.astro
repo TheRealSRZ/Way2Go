@@ -1,0 +1,26 @@
+---
+import { languages } from '../i18n/languages';
+
+const english = languages[0];
+---
+
+<!-- Shown only when scripts run (see .language in global.css): without them it can't do anything. -->
+<div class="language" data-language>
+  <button class="language-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="language-menu">
+    <img src={`/flags/${english.flag}.svg`} alt="" width="24" height="16" data-language-flag />
+    <span class="visually-hidden" data-i18n="site.language-label">Language</span>
+    <span lang={english.code} data-language-name>{english.name}</span>
+    <svg class="language-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+  </button>
+  <div class="language-menu" id="language-menu" role="menu" aria-label="Language" data-i18n-label="site.language-label" hidden>
+    {
+      languages.map((l) => (
+        <button type="button" role="menuitemradio" aria-checked={l === english ? 'true' : 'false'} tabindex="-1" data-code={l.code}>
+          <img src={`/flags/${l.flag}.svg`} alt="" width="24" height="16" />
+          <span lang={l.code}>{l.name}</span>
+          {l !== english && <span class="language-english" lang="en">{l.english}</span>}
+        </button>
+      ))
+    }
+  </div>
+</div>

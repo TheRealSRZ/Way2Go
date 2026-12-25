@@ -1,15 +1,20 @@
 ---
 import '../styles/global.css';
+import LanguageSwitcher from '../components/LanguageSwitcher.astro';
 
 interface Props {
+  /** Where this page's title and description are in src/i18n: `<i18n>.title`, `<i18n>.description`. */
+  i18n: string;
   title: string;
   description?: string;
 }
 
 const {
+  i18n,
   title,
   description = 'Free, open-source file transfer between Windows and Android over your own Wi-Fi or hotspot, with post-quantum encryption.',
 } = Astro.props;
+const descriptionKey = Astro.props.description ? `${i18n}.description` : 'site.description';
 ---
 
 <!doctype html>
@@ -17,46 +22,49 @@ const {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content={description} />
+    <meta name="description" content={description} data-i18n-content={descriptionKey} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href="/fonts/montserrat-latin.woff2" as="font" type="font/woff2" crossorigin />
     <meta name="theme-color" content="#0b4f4a" />
-    <title>{title}</title>
+    <title data-i18n={`${i18n}.title`}>{title}</title>
+    <script is:inline src="/lang.js"></script>
   </head>
   <body>
     <div class="backdrop" aria-hidden="true"></div>
     <header class="site-header">
       <div class="site-header-inner">
-        <a class="brand" href="/" aria-label="Way2Go home">
+        <a class="brand" href="/" aria-label="Way2Go home" data-i18n-label="site.home-label">
           <picture>
             <source srcset="/logo-on-dark.svg" media="(prefers-color-scheme: dark)" />
             <img src="/logo.svg" alt="" width="32" height="32" />
           </picture>
           <span>Way<span class="two">2</span>Go</span>
         </a>
-        <nav aria-label="Main">
-          <a href="/#how">How it works</a>
-          <a href="/#security">Security</a>
-          <a href="/changelog">Changelog</a>
-          <a href="/privacy">Privacy</a>
+        <nav aria-label="Main" data-i18n-label="site.nav-label">
+          <a href="/#how" data-i18n="site.how">How it works</a>
+          <a href="/#security" data-i18n="site.security">Security</a>
+          <a href="/changelog" data-i18n="site.changelog">Changelog</a>
+          <a href="/privacy" data-i18n="site.privacy">Privacy</a>
           <a href="https://github.com/TheRealSRZ/Way2Go">GitHub</a>
         </nav>
+        <LanguageSwitcher />
       </div>
     </header>
     <main>
       <slot />
     </main>
     <footer class="site-footer">
-      <p>Way2Go is free software under the GNU GPL v3. No accounts, no cloud, no tracking.</p>
-      <nav class="footer-links" aria-label="Footer">
-        <a href="/changelog">Changelog</a>
-        <a href="/privacy">Privacy</a>
-        <a href="/code-signing-policy">Code signing policy</a>
-        <a href="https://github.com/TheRealSRZ/Way2Go">Source code</a>
+      <p data-i18n="site.license">Way2Go is free software under the GNU GPL v3. No accounts, no cloud, no tracking.</p>
+      <nav class="footer-links" aria-label="Footer" data-i18n-label="site.footer-label">
+        <a href="/changelog" data-i18n="site.changelog">Changelog</a>
+        <a href="/privacy" data-i18n="site.privacy">Privacy</a>
+        <a href="/code-signing-policy" data-i18n="site.signing">Code signing policy</a>
+        <a href="https://github.com/TheRealSRZ/Way2Go" data-i18n="site.source">Source code</a>
       </nav>
     </footer>
     <script>
+      import '../scripts/language';
       import '../scripts/site';
     </script>
   </body>

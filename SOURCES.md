@@ -398,6 +398,9 @@ For [way2go.fyi](https://way2go.fyi).
 - Apache Software Foundation. (2004, January). *Apache License, version 2.0*. <https://www.apache.org/licenses/LICENSE-2.0><br>
   **Used for:** The licence of the Material icons, CameraX and ZXing, shown in the app.
 
+- catamphetamine. (2026, July 1). *country-flag-icons* (Version 1.6.20) [Computer software]. npm. <https://www.npmjs.com/package/country-flag-icons/v/1.6.20><br>
+  **Used for:** The nine flags in the website's language menu (MIT licence, kept next to them in `website/public/flags`).
+
 - Conventional Commits. (n.d.). *Conventional Commits 1.0.0*. Retrieved December 25, 2026, from <https://www.conventionalcommits.org/en/v1.0.0/><br>
   **Used for:** How commits and pull requests are named.
 

@@ -1,0 +1,167 @@
+// The language switcher. It replaces the texts of the page in place, without loading it again,
+// and remembers the choice in this browser.
+//
+// English is the text in the HTML. Elements with data-i18n="key" take their text from
+// src/i18n/<code>.json. In a translation, <0>text</0> stands for the element's first child
+// element with other text, <1>text</1> for the second, and <0/> for a child kept as it is.
+// So links, bold text and icons live only in the page, and a translation can't add any HTML.
+import { languages } from '../i18n/languages';
+
+type Texts = Record<string, string>;
+
+const STORAGE_KEY = 'way2go-language';
+const files = import.meta.glob<Texts>('../i18n/*.json', { import: 'default' });
+const attributes = [
+  ['data-i18n-label', 'aria-label'],
+  ['data-i18n-content', 'content'],
+] as const;
+
+const root = document.documentElement;
+
+// The English page, as it was before the first change.
+const elements = [...document.querySelectorAll<HTMLElement>('[data-i18n]')].map((el) => ({
+  el,
+  key: el.dataset.i18n!,
+  english: [...el.childNodes],
+  children: [...el.children],
+}));
+const labels = attributes.flatMap(([source, target]) =>
+  [...document.querySelectorAll(`[${source}]`)].map((el) => ({
+    el,
+    key: el.getAttribute(source)!,
+    target,
+    english: el.getAttribute(target) ?? '',
+  })),
+);
+
+function translate(text: string, children: Element[]): Node[] {
+  const nodes: Node[] = [];
+  let end = 0;
+  for (const match of text.matchAll(/<(\d+)(?:\/>|>(.*?)<\/\1>)/gs)) {
+    nodes.push(document.createTextNode(text.slice(end, match.index)));
+    end = match.index + match[0].length;
+    const child = children[Number(match[1])]?.cloneNode(true);
+    if (child) {
+      if (match[2] !== undefined) child.textContent = match[2];
+      nodes.push(child);
+    }
+  }
+  nodes.push(document.createTextNode(text.slice(end)));
+  return nodes;
+}
+
+/** Shows the page in `texts`. A text that is missing there stays in English. */
+function show(code: string, texts: Texts) {
+  for (const { el, key, english, children } of elements) {
+    const text = texts[key];
+    el.replaceChildren(...(text === undefined ? english : translate(text, children)));
+    if (text === undefined && code !== 'en') el.lang = 'en';
+    else el.removeAttribute('lang');
+  }
+  for (const { el, key, target, english } of labels) el.setAttribute(target, texts[key] ?? english);
+  root.lang = code;
+}
+
+const switcher = document.querySelector<HTMLElement>('[data-language]');
+const button = switcher?.querySelector<HTMLButtonElement>('.language-button');
+const menu = switcher?.querySelector<HTMLElement>('[role="menu"]');
+const items = [...(menu?.querySelectorAll<HTMLButtonElement>('[data-code]') ?? [])];
+
+function showChoice(code: string) {
+  const language = languages.find((l) => l.code === code);
+  const flag = switcher?.querySelector<HTMLImageElement>('[data-language-flag]');
+  const name = switcher?.querySelector<HTMLElement>('[data-language-name]');
+  if (!language || !flag || !name) return;
+  flag.src = `/flags/${language.flag}.svg`;
+  name.textContent = language.name;
+  name.lang = language.code;
+  for (const item of items) item.setAttribute('aria-checked', String(item.dataset.code === code));
+}
+
+let latest = 0;
+async function choose(code: string): Promise<boolean> {
+  const request = ++latest;
+  try {
+    const texts = code === 'en' ? {} : await files[`../i18n/${code}.json`]();
+    // Another language was picked while this one was loading.
+    if (request !== latest) return false;
+    show(code, texts);
+    showChoice(code);
+    return true;
+  } catch {
+    // The file didn't load, for example without a connection: the page keeps its language.
+    return false;
+  }
+}
+
+function readChoice(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveChoice(code: string) {
+  try {
+    localStorage.setItem(STORAGE_KEY, code);
+  } catch {
+    // Storage is blocked: the choice lasts until the next page.
+  }
+}
+
+const saved = readChoice();
+if (saved && saved !== 'en' && languages.some((l) => l.code === saved)) {
+  void choose(saved).then(() => {
+    root.classList.remove('language-pending');
+    // The texts have other lengths now, so go to the linked section again.
+    if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+  });
+} else {
+  root.classList.remove('language-pending');
+}
+
+if (switcher && button && menu) {
+  const open = (focus: number) => {
+    menu.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    items[(focus + items.length) % items.length].focus();
+  };
+  const close = (refocus: boolean) => {
+    menu.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+    if (refocus) button.focus();
+  };
+  const checked = () => Math.max(0, items.findIndex((i) => i.getAttribute('aria-checked') === 'true'));
+
+  button.addEventListener('click', () => (menu.hidden ? open(checked()) : close(false)));
+  button.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    open(checked());
+  });
+  menu.addEventListener('keydown', (e) => {
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const target = { ArrowDown: current + 1, ArrowUp: current - 1, Home: 0, End: items.length - 1 }[e.key];
+    if (target !== undefined) {
+      e.preventDefault();
+      items[(target + items.length) % items.length].focus();
+    } else if (e.key === 'Escape') {
+      close(true);
+    }
+  });
+  // Clicks elsewhere and the Tab key close the menu.
+  switcher.addEventListener('focusout', (e) => {
+    if (!menu.hidden && e.relatedTarget && !switcher.contains(e.relatedTarget as Node)) close(false);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!menu.hidden && !switcher.contains(e.target as Node)) close(false);
+  });
+  for (const item of items) {
+    item.addEventListener('click', async () => {
+      const code = item.dataset.code!;
+      close(true);
+      if (await choose(code)) saveChoice(code);
+    });
+  }
+}

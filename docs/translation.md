@@ -114,3 +114,23 @@ a small phone with large text.
 - The Windows installer is in English, because Inno Setup has no official Malay translation.
 - Dates and times follow the language: "6:40 PTG" in Malay, or 24 hours where the phone or PC is set to
   that. Malaysian numbers use a decimal point, as English does.
+
+## The website
+
+way2go.fyi has a language switcher with more languages than the app: English, Bahasa Melayu, Mandarin,
+Cantonese, Hokkien, Tamil, French, German and Spanish. It changes the page in place and remembers the
+choice in the browser's local storage.
+
+- English is the text in `website/src/pages`, `layouts` and `components`. The others are in
+  `website/src/i18n/<code>.json`.
+- An element with `data-i18n="key"` takes its text from there. `<0>text</0>` stands for its first child
+  element (a link or bold text) with other text, `<0/>` for a child that stays as it is.
+- When you change an English text, change it in every file too. When you add one, give it a new key.
+  `npm run build` stops if a language misses a text, or has other placeholders than the rest, but it
+  can't see that a translation is out of date.
+- Where the app itself isn't translated (Tamil, French, German, Spanish), buttons of the app keep their
+  English name, with the meaning in brackets.
+- To add a language: add its file, its line in `website/src/i18n/languages.ts` and its flag in
+  `website/public/flags`.
+- Flags stand for a language here, not for everyone who speaks it: Hong Kong for Cantonese, Taiwan for
+  Hokkien (written with the characters Taiwan recommends), India for Tamil.
