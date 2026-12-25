@@ -483,7 +483,7 @@ impl Worker {
         }
     }
 
-    /// Whether a reply to `ip` stays on the local network: loopback, a private or link-local
+    /// Whether `ip` is on the local network, and a reply to it stays there: loopback, a private or link-local
     /// address, or an address on one of this device's own networks (some LANs use public
     /// addresses). Private addresses are always allowed, so a hotspot interface the operating
     /// system does not list still gets answers; the reply budget bounds anything else.
@@ -526,12 +526,13 @@ impl Worker {
             }
             Err(_) => return,
         };
-        if hello.fingerprint == self.own {
+        // Only local addresses are listed and answered: nearby devices have no others, and forged
+        // sources cannot aim replies at hosts on the internet.
+        if hello.fingerprint == self.own || !self.on_link(source) {
             return;
         }
-        // Answer announcements, but only to local addresses and within the reply budget, so
-        // forged sources cannot aim replies at hosts on the internet.
-        if hello.announce && self.on_link(source) && self.limiter.allow_reply(from.ip(), now) {
+        // Answer announcements within the reply budget.
+        if hello.announce && self.limiter.allow_reply(from.ip(), now) {
             let _ = self.socket.send_to(&self.reply, from).await;
         }
         // Port 0 means "looking, not receiving": answer it, but do not list it.
@@ -565,9 +566,7 @@ impl Worker {
                 Some(old) if old.ed25519 != peer.ed25519 => {
                     let listed = old.clone();
                     drop(peers);
-                    if self.on_link(source) {
-                        self.verifier.check(listed, peer, now);
-                    }
+                    self.verifier.check(listed, peer, now);
                     return;
                 }
                 Some(old) => {

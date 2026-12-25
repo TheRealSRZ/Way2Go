@@ -1,6 +1,7 @@
 /// Text formatting shared by the screens.
 library;
 
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:intl/intl.dart' show NumberFormat;
 
 import '../l10n/app_localizations.dart';
@@ -32,6 +33,21 @@ String groupCode(String code) {
 String baseName(String path) => path
     .split(RegExp(r'[\\/]'))
     .lastWhere((part) => part.isNotEmpty, orElse: () => path);
+
+/// Invisible formatting characters, which could hide or reorder text. The two joiners are not
+/// among them: emoji and some scripts need them.
+final _invisible = RegExp(r'(?![\u200C\u200D])\p{Cf}', unicode: true);
+
+/// A file or folder name, which another device chose, without invisible characters.
+String visibleName(String name) => name.replaceAll(_invisible, '');
+
+/// A file name for a list. A long one loses its middle, never its end: `invoice.pdf`, many spaces
+/// and then `.exe` must not look like a PDF.
+String shortFileName(String name) {
+  final chars = visibleName(name).characters;
+  if (chars.length <= 72) return chars.string;
+  return '${chars.take(45)}\u2026${chars.takeLast(26)}';
+}
 
 /// Bytes as B, KB, MB, GB or TB (powers of 1024), with one decimal above KB.
 String formatBytes(AppLocalizations l10n, int bytes) {

@@ -253,8 +253,11 @@ fn looks_like_short_name(name: &str) -> bool {
 /// is refused, so received data can never be written through a link that another program
 /// planted in the save folder. `root` itself is created if it is missing and may be a link: it
 /// is the user's own choice.
-pub fn create_dirs(root: &Path, dirs: &[String]) -> Result<PathBuf> {
+///
+/// Refuses folders that are one of `protected` or inside one.
+pub fn create_dirs(root: &Path, dirs: &[String], protected: &[PathBuf]) -> Result<PathBuf> {
     fs::create_dir_all(root)?;
+    refuse_protected(root, dirs, protected)?;
     let mut dir = root.to_path_buf();
     for part in dirs {
         dir.push(part);
@@ -274,6 +277,58 @@ pub fn create_dirs(root: &Path, dirs: &[String]) -> Result<PathBuf> {
         }
     }
     Ok(dir)
+}
+
+/// Fails if a file in `dirs` under `root` would land in one of the `protected` folders or
+/// anywhere inside one.
+///
+/// This keeps received files away from the folder a program runs from. Windows looks for many of
+/// a program's libraries there first, so a received `dwmapi.dll` next to `way2go.exe` would run
+/// the next time Way2Go starts. A sender could get one there if the save folder is that folder,
+/// or holds it: received folders merge into existing ones of the same name.
+///
+/// A save folder further inside a protected one, such as `Received` next to the program, is
+/// fine: it is the user's own choice, and a sender cannot get out of it.
+fn refuse_protected(root: &Path, dirs: &[String], protected: &[PathBuf]) -> Result<()> {
+    if protected.is_empty() {
+        return Ok(());
+    }
+    let real_root = real_path(root);
+    for protected in protected {
+        let protected = real_path(protected);
+        // Most of the time the program is somewhere else entirely, or the save folder is one of
+        // its own inside it.
+        if !protected.starts_with(&real_root) {
+            continue;
+        }
+        let mut dir = root.to_path_buf();
+        let mut parts = dirs.iter();
+        loop {
+            // The real path settles different spellings of one folder, such as upper and lower
+            // case on Windows. One that does not exist yet cannot be protected.
+            if real_path(&dir).starts_with(&protected) {
+                return Err(Error::InvalidPath(
+                    "this would save into the folder that Way2Go itself runs from".into(),
+                ));
+            }
+            match parts.next() {
+                Some(part) => dir.push(part),
+                None => break,
+            }
+            if !dir.exists() {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The path with links followed and spelled as on disk. Some virtual drives cannot tell; then the
+/// path as given.
+fn real_path(path: &Path) -> PathBuf {
+    fs::canonicalize(path)
+        .or_else(|_| std::path::absolute(path))
+        .unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// `name`, then `name (1)`, `name (2)`, ... with the extension kept last and `suffix` appended.
@@ -656,21 +711,68 @@ mod tests {
     fn create_dirs_makes_missing_root_and_folders() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("gone").join("Way2Go");
-        let made = create_dirs(&root, &["Trip".into(), "Day 1".into()]).unwrap();
+        let made = create_dirs(&root, &["Trip".into(), "Day 1".into()], &[]).unwrap();
         assert_eq!(made, root.join("Trip").join("Day 1"));
         assert!(made.is_dir());
         // Existing real folders are reused.
         assert_eq!(
-            create_dirs(&root, &["Trip".into()]).unwrap(),
+            create_dirs(&root, &["Trip".into()], &[]).unwrap(),
             root.join("Trip")
         );
+    }
+
+    #[test]
+    fn create_dirs_stays_out_of_protected_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let downloads = dir.path().join("Downloads");
+        let app = downloads.join("Way2Go");
+        fs::create_dir_all(app.join("data")).unwrap();
+        let protected = [app.clone()];
+        let make = |root: &Path, dirs: &[&str]| {
+            let dirs: Vec<String> = dirs.iter().map(|&d| d.to_owned()).collect();
+            create_dirs(root, &dirs, &protected)
+        };
+        // The save folder is the program's folder.
+        assert!(make(&app, &[]).is_err());
+        assert!(make(&app, &["new"]).is_err());
+        assert!(
+            !app.join("new").exists(),
+            "refused before creating anything"
+        );
+        // It holds the program's folder, and the sender names that one.
+        assert!(make(&downloads, &["Way2Go"]).is_err());
+        assert!(make(&downloads, &["Way2Go", "data"]).is_err());
+        assert!(make(&downloads, &["Way2Go", "way2go.exe.local"]).is_err());
+        assert!(!app.join("way2go.exe.local").exists());
+        // Everything else works, also right next to it and in a folder of its own inside it.
+        assert!(make(&downloads, &[]).is_ok());
+        assert!(make(&downloads, &["Way2Go 2", "Way2Go"]).is_ok());
+        assert!(make(&app.join("Received"), &["Way2Go"]).is_ok());
+        assert!(make(&dir.path().join("Elsewhere"), &["Way2Go"]).is_ok());
+    }
+
+    /// NTFS finds a folder under any mix of upper and lower case.
+    #[cfg(windows)]
+    #[test]
+    fn protected_folders_are_recognised_in_any_spelling() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("Way2Go");
+        fs::create_dir(&app).unwrap();
+        for name in ["way2go", "WAY2GO"] {
+            assert!(
+                create_dirs(dir.path(), &[name.into()], std::slice::from_ref(&app)).is_err(),
+                "{name}"
+            );
+        }
+        let upper = PathBuf::from(app.to_string_lossy().to_uppercase());
+        assert!(create_dirs(dir.path(), &["Way2Go".into()], &[upper]).is_err());
     }
 
     #[test]
     fn create_dirs_refuses_a_file_in_place_of_a_folder() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("Trip"), b"").unwrap();
-        assert!(create_dirs(dir.path(), &["Trip".into(), "x".into()]).is_err());
+        assert!(create_dirs(dir.path(), &["Trip".into(), "x".into()], &[]).is_err());
     }
 
     #[cfg(unix)]
@@ -682,9 +784,9 @@ mod tests {
         fs::create_dir(&root).unwrap();
         std::os::unix::fs::symlink(outside.path(), root.join("Trip")).unwrap();
         std::os::unix::fs::symlink(root.join("missing"), root.join("Dangling")).unwrap();
-        assert!(create_dirs(&root, &["Trip".into()]).is_err());
-        assert!(create_dirs(&root, &["Trip".into(), "x".into()]).is_err());
-        assert!(create_dirs(&root, &["Dangling".into()]).is_err());
+        assert!(create_dirs(&root, &["Trip".into()], &[]).is_err());
+        assert!(create_dirs(&root, &["Trip".into(), "x".into()], &[]).is_err());
+        assert!(create_dirs(&root, &["Dangling".into()], &[]).is_err());
         assert!(!root.join("missing").exists());
         assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
         // An exclusive create does not follow a planted link to a file either.
@@ -716,12 +818,12 @@ mod tests {
         let root = dir.path().join("save");
         fs::create_dir(&root).unwrap();
         junction(&root.join("Trip"), outside.path());
-        assert!(create_dirs(&root, &["Trip".into()]).is_err());
-        assert!(create_dirs(&root, &["trip".into(), "x".into()]).is_err());
+        assert!(create_dirs(&root, &["Trip".into()], &[]).is_err());
+        assert!(create_dirs(&root, &["trip".into(), "x".into()], &[]).is_err());
         assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
         // Directory symlinks need Developer Mode or admin rights; test them when allowed.
         if std::os::windows::fs::symlink_dir(outside.path(), root.join("Link")).is_ok() {
-            assert!(create_dirs(&root, &["Link".into()]).is_err());
+            assert!(create_dirs(&root, &["Link".into()], &[]).is_err());
         }
     }
 

@@ -53,4 +53,25 @@ void main() {
     meter.record(13000);
     expect(meter.bytesPerSecond, 2000);
   });
+
+  test('a long file name keeps its end', () {
+    expect(shortFileName('photo.jpg'), 'photo.jpg');
+    expect(shortFileName('a' * 72), 'a' * 72);
+    final hidden = shortFileName('invoice.pdf${' ' * 200}.exe');
+    expect(hidden, startsWith('invoice.pdf'));
+    expect(hidden, endsWith('.exe'));
+    expect(hidden.length, 72);
+    // Counts what a reader sees as one character, and never cuts one in half.
+    final families = shortFileName('👨\u200D👩\u200D👧' * 80);
+    expect(
+      families,
+      '${'👨\u200D👩\u200D👧' * 45}…${'👨\u200D👩\u200D👧' * 26}',
+    );
+  });
+
+  test('names from other devices show no invisible characters', () {
+    expect(visibleName('a\u200Eb\u200Fc\u061Cd\u200Be\uFEFF.exe'), 'abcde.exe');
+    // Persian needs this one.
+    expect(visibleName('می\u200Cخواهم.txt'), 'می\u200Cخواهم.txt');
+  });
 }

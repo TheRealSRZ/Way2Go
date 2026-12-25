@@ -1,11 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:way2go/main.dart';
 import 'package:way2go/src/brand.dart';
+import 'package:way2go/src/l10n.dart';
 import 'package:way2go/src/picked_copies.dart';
 import 'package:way2go/src/rust/api/types.dart';
 import 'package:way2go/src/state/incoming.dart';
@@ -135,6 +137,53 @@ void main() {
     await settle(tester);
     // The page lists all of them, and builds only those on screen.
     expect(find.byType(FileProgressTile).evaluate().length, lessThan(40));
+  });
+
+  testWidgets('the kind of an offered file is always in view', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<void> show(String name, {String? folder}) => tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: ListView(
+            children: [
+              FileProgressTile(
+                file: file('1', name, 1000, folder: folder),
+                bytes: 0,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    for (final name in [
+      'invoice.pdf${' ' * 200}.exe',
+      '${'holiday photo ' * 12}.jpg.exe',
+    ]) {
+      await show(name, folder: '${'a' * 200}/holiday.jpg/');
+      final text = find.textContaining(RegExp(r'\.exe$'));
+      expect(text, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: text, matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+      // Nothing of it is drawn outside the space it was given.
+      final end = paragraph.getBoxesForSelection(
+        TextSelection(
+          baseOffset: paragraph.text.toPlainText().length - 4,
+          extentOffset: paragraph.text.toPlainText().length,
+        ),
+      );
+      expect(end, isNotEmpty);
+      for (final box in end) {
+        expect(box.right, lessThanOrEqualTo(paragraph.size.width + 0.5));
+        expect(box.bottom, lessThanOrEqualTo(paragraph.size.height + 0.5));
+      }
+    }
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('late progress does not bring back a cancelled transfer', (

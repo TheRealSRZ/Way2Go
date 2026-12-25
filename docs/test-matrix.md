@@ -304,6 +304,14 @@ These are covered by automated tests; on devices, check the cases a user can act
 | N6 NV | Phone: first transfer after a fresh install, a small file. Allow notifications only after it has arrived | The notification about the end shows after allowing | | |
 | N7 NV | Phone: turn off Way2Go's notifications in Android, then open Way2Go's settings | **Notifications** says they are off. Tapping it opens Android's page | | |
 
+## 23. Received files and the program's folder (after v0.3.2)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| F1 NV | PC: unzip Way2Go into `Downloads\Way2Go` and open it | Settings shows `Documents\Way2Go` as the folder for received files. Choosing `Downloads\Way2Go` is refused | | |
+| F2 NV | PC: choose the folder that holds the unzipped Way2Go folder, then send it a folder of the same name as Way2Go's | The transfer fails, and nothing was added next to `way2go.exe`. Other folders arrive | | |
+| F3 NV | Send a file whose name is longer than 100 characters | The accept screen shows how the name begins and ends | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

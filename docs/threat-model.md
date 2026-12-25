@@ -5,7 +5,7 @@
 > code in this repository. Nobody outside the project has checked it. Please read it as a map of
 > what we think the risks are, and tell us where it is wrong: see [SECURITY.md](../SECURITY.md).
 
-Last reviewed: December 2026, for v0.2.1, with what v0.3.0 adds described since. Design details: [crypto.md](crypto.md) and
+Last reviewed: December 2026, for v0.3.2: the code and the published Windows and Android files. Design details: [crypto.md](crypto.md) and
 [protocol.md](protocol.md).
 
 ## Contents
@@ -229,6 +229,10 @@ to the table in section 5.
 - **v0.2.1:** JSON bodies must arrive within 15 s (W2G-17), and checking an offer's names
   uses a small, fixed amount of memory per file and runs off the network threads; a path is
   limited to 4,096 bytes (W2G-18). Error answers are bounded and cleaned before they are shown.
+- **After v0.3.2:** the receiver closes connections from internet addresses before the TLS
+  handshake, and discovery ignores their datagrams (W2G-27). Allowed are loopback, private and
+  link-local addresses, 100.64.0.0/10 (Tailscale, but also carrier networks) and the device's own
+  networks.
 
 ### 4.8 File system (`core/src/transfer/paths.rs`, server)
 
@@ -251,6 +255,11 @@ to the table in section 5.
   without following links. Resumed uploads are bound to the session's proven fingerprint and file
   token, and the receiver rebuilds the hash from its own bytes. Details in
   [protocol.md](protocol.md#offer). Mark-of-the-Web is still not set.
+- **After v0.3.2:** nothing received goes into the folder the program runs from, or anywhere inside
+  it (`protected_dirs`). Windows looks for libraries there first, and the portable version can be
+  unzipped into or below the save folder, so a sender could have placed a library that runs at the
+  next start (W2G-25). The app does not offer that folder as the save folder either. A save folder of
+  its own inside the program's folder is allowed, because a sender cannot leave the save folder.
 
 ### 4.9 Local storage of keys, settings and history
 
@@ -375,6 +384,11 @@ found after that release. Check the [changelog](../CHANGELOG.md) for what shippe
 | W2G-22 | Receiver | An offer could replace an interrupted session without the user accepting it. | Low | Fixed in v0.2.1 |
 | W2G-23 | App | The copied-name warning missed look-alike and invisible characters; names from a scan were not cleaned. | Low | Fixed in v0.2.1 |
 | W2G-24 | Release | The Android signing key was available to the job that runs build dependencies. | Low | Fixed in v0.2.1 (separate signing job) |
+| W2G-25 | Windows | A received library could land next to `way2go.exe` when the save folder was, or held, the folder it runs from, and would run at the next start. Needed the user to accept the transfer. | Medium | Fixed after v0.3.2 (`protected_dirs`, save folder check) |
+| W2G-26 | App | The list of an offer cut long names off at the end, which could hide `.exe`. | Low | Fixed after v0.3.2 (the end always shows; invisible characters removed) |
+| W2G-27 | Receiver | Connections from internet addresses were accepted where the device is reachable from there. | Low | Fixed after v0.3.2 (closed before the handshake) |
+| W2G-28 | Windows | Received files do not carry the Mark of the Web, so SmartScreen and Protected View do not check them. | Low | Open |
+| W2G-29 | Windows | The program's own files are built without Control Flow Guard and shadow stacks (ASLR, DEP and stack cookies are on). | Info | Open |
 
 ## 6. Assumptions and out of scope
 

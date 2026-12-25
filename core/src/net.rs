@@ -5,7 +5,7 @@
 //! Windows-only call that reads network categories lives in the bridge crate, because it needs
 //! COM and this crate forbids `unsafe`.
 
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 
 use crate::error::{Error, Result};
 
@@ -222,6 +222,31 @@ pub fn same_network(ip: Ipv4Addr, local: Ipv4Addr, prefix_len: u8) -> bool {
     u32::from(ip) & mask == u32::from(local) & mask
 }
 
+/// Whether a connection from `ip` can come from a nearby device: loopback, a private or link-local
+/// address, the shared range 100.64.0.0/10 (which Tailscale uses), or an address on one of this
+/// device's own networks (some LANs use public addresses).
+///
+/// Anything else came over the internet, to a device without a router or firewall in front of it.
+/// Way2Go has no use for those.
+#[must_use]
+pub fn is_nearby(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(ip) => {
+            is_local_range(ip)
+                || local_ipv4_interfaces()
+                    .iter()
+                    .any(|l| same_network(ip, l.ip, l.prefix_len))
+        }
+        IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),
+    }
+}
+
+/// Whether `ip` is from a range that is never used on the internet.
+fn is_local_range(ip: Ipv4Addr) -> bool {
+    let [a, b, ..] = ip.octets();
+    ip.is_loopback() || ip.is_private() || ip.is_link_local() || (a == 100 && b & 0xC0 == 64)
+}
+
 /// How Windows classifies a network, which decides the firewall profile that applies to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NetworkCategory {
@@ -290,6 +315,36 @@ fn normalize_guid(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_addresses_that_stay_off_the_internet_are_local() {
+        for ip in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.20.10.2",
+            "192.168.137.1",
+            "169.254.7.7",
+            "100.64.0.1",
+            "100.127.255.254",
+        ] {
+            assert!(is_local_range(ip.parse().unwrap()), "{ip}");
+            assert!(is_nearby(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in [
+            "8.8.8.8",
+            "100.63.0.1",
+            "100.128.0.1",
+            "172.32.0.1",
+            "192.169.0.1",
+        ] {
+            assert!(!is_local_range(ip.parse().unwrap()), "{ip}");
+        }
+        // Set aside for documentation, so no device has them.
+        assert!(!is_nearby("203.0.113.9".parse().unwrap()));
+        assert!(!is_nearby("2001:db8::1".parse().unwrap()));
+        assert!(is_nearby("::ffff:192.168.1.5".parse().unwrap()));
+        assert!(is_nearby("fe80::1".parse().unwrap()));
+    }
 
     #[test]
     fn subnet_hosts_skip_self_network_and_broadcast() {
