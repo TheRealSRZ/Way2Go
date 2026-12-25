@@ -194,6 +194,11 @@ Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and th
 [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately as described in
 [SECURITY.md](SECURITY.md).
 
+## Sources
+
+The standards, research, documentation and software behind Way2Go, and what each was used for, are in
+[SOURCES.md](SOURCES.md).
+
 ## License
 
 Way2Go is free software under the [GNU General Public License v3.0 or later](LICENSE).
