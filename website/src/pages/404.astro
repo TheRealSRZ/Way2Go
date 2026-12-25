@@ -2,10 +2,10 @@
 import Base from '../layouts/Base.astro';
 ---
 
-<Base title="Page not found · Way2Go">
+<Base i18n="notFound" title="Page not found · Way2Go">
   <section>
-    <h1>Page not found</h1>
-    <p>This page doesn't exist. It may have moved, or the link may have a typo.</p>
-    <p><a href="/">Go to the Way2Go home page</a></p>
+    <h1 data-i18n="notFound.page-not-found">Page not found</h1>
+    <p data-i18n="notFound.this-page-doesnt-exist">This page doesn't exist. It may have moved, or the link may have a typo.</p>
+    <p data-i18n="notFound.go-to-the-way2go"><a href="/">Go to the Way2Go home page</a></p>
   </section>
 </Base>

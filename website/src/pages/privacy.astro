@@ -5,21 +5,22 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
 ---
 
 <Base
+  i18n="privacy"
   title="Privacy · Way2Go"
   description="What the Way2Go app stores on your device, how it is protected, what other devices on your network see, and how to delete it."
 >
   <section class="page-intro">
-    <p class="eyebrow">Privacy</p>
-    <h1>Privacy</h1>
-    <p class="lead">
+    <p class="eyebrow" data-i18n="changelog.privacy">Privacy</p>
+    <h1 data-i18n="changelog.privacy">Privacy</h1>
+    <p class="lead" data-i18n="privacy.way2go-collects-nothing-there">
       Way2Go collects nothing. There are no accounts, servers, analytics, crash reports or ads. Way2Go
       contacts the internet only if you ask it to check for a new version.
     </p>
-    <p>
+    <p data-i18n="privacy.files-travel-only-between">
       Files travel only between your own devices, over the Wi-Fi network or phone hotspot they
       share. They never pass through a server run by Way2Go or anyone else.
     </p>
-    <p>
+    <p data-i18n="privacy.this-page-describes-version">
       This page describes version 0.3.1. In 0.2.1 and older, the Android app read QR codes with
       Google's ML Kit library, which contains Google's own usage reporting and may contact Google
       when your phone is online. It never got your files. Version 0.3.0 no longer includes it.
@@ -27,74 +28,74 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
   </section>
 
   <section>
-    <h2>Checking for new versions</h2>
-    <p>
+    <h2 data-i18n="privacy.checking-for-new-versions">Checking for new versions</h2>
+    <p data-i18n="privacy.this-is-off-until">
       This is off until you turn on <strong>Check for new versions</strong> in Settings. Way2Go then
       asks GitHub at most once every 24 hours, while you use the app, which version is the
       newest. <strong>Check now</strong> asks once, also with the switch off.
     </p>
     <ul>
-      <li>
+      <li data-i18n="privacy.github-sees-your-ip">
         GitHub sees your IP address and that something called "Way2Go" is asking. The request holds
         no identifier and nothing about your version, your device or your files. What GitHub does
         with it is in <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.
       </li>
-      <li>Way2Go reads only the version number from the answer. It never downloads or installs anything.</li>
+      <li data-i18n="privacy.way2go-reads-only-the">Way2Go reads only the version number from the answer. It never downloads or installs anything.</li>
     </ul>
   </section>
 
   <section>
-    <h2>What the app keeps on your device</h2>
-    <p>
+    <h2 data-i18n="privacy.what-the-app-keeps">What the app keeps on your device</h2>
+    <p data-i18n="privacy.way2go-keeps-a-small">
       Way2Go keeps a small amount of data on the device it runs on, in its own app folder: on
       Android the app's private storage, which other apps cannot read, and on Windows
       the <code>%APPDATA%\Way2Go\Way2Go</code> folder of the signed-in user.
     </p>
     <ul>
-      <li>
+      <li data-i18n="privacy.identity-keys-the-secret">
         <strong>Identity keys.</strong> The secret keys that prove this device is who it says it
         is. Kept only in the system's secure storage, never written anywhere else.
       </li>
-      <li>
+      <li data-i18n="privacy.receive-pin-if-you">
         <strong>Receive PIN,</strong> if you set one. Kept in secure storage, never shown on screen
         after it is set.
       </li>
-      <li>
+      <li data-i18n="privacy.settings-device-name-where">
         <strong>Settings:</strong> device name, where received files go, whether a PIN is set (not
         the PIN), theme, language, history on or off and how long to keep it, receiving on or off,
         "Only accept from trusted devices", "Check for new versions", and whether you have seen the
         first-time guide. On Windows also what closing the window does, and notifications on or off.
       </li>
-      <li>
+      <li data-i18n="privacy.update-checks-only-after">
         <strong>Update checks,</strong> only after the first one: when Way2Go last asked, the version
         number it got, and the version whose notice you dismissed.
       </li>
-      <li>
+      <li data-i18n="privacy.trusted-devices-for-each">
         <strong>Trusted devices:</strong> for each device you verified, its public fingerprint, the
         name it last used, a nickname if you set one, its kind and when you verified it. At most
         100. Verification codes are never stored.
       </li>
-      <li>
+      <li data-i18n="privacy.history-if-turned-on">
         <strong>History,</strong> if turned on: for each finished transfer, the time, sent or
         received, the other device's name, the name of the first file or folder, the number of
         files, the total size and how it ended. At most 200 entries, kept forever, for 30 days or
         for 7 days, as you choose. Never file paths, IP addresses or fingerprints.
       </li>
-      <li>
+      <li data-i18n="privacy.received-files-in-the">
         <strong>Received files,</strong> in the folder you choose (by default <code>Downloads/Way2Go</code>).
         They are ordinary files, like any download.
       </li>
-      <li>
+      <li data-i18n="privacy.files-you-pick-or">
         <strong>Files you pick or share on Android:</strong> Way2Go sends from a private copy, because
         Android gives only limited access to the originals. It is deleted when the transfer is over,
         or the next time Way2Go starts. Up to 0.3.0, copies of files you picked stayed in the app's cache.
       </li>
     </ul>
-    <p>
+    <p data-i18n="privacy.the-list-of-nearby">
       The list of nearby devices and their addresses, verification codes, and the paths of files
       you send are held in memory only and never saved. Way2Go writes no log files.
     </p>
-    <p>
+    <p data-i18n="privacy.notifications-are-handed-to">
       Notifications are handed to Android or Windows, which may keep them until you clear them. They
       hold the other device's name, the number of files and their total size, never file names or
       verification codes.
@@ -102,24 +103,24 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
   </section>
 
   <section>
-    <h2>How it is protected</h2>
+    <h2 data-i18n="privacy.how-it-is-protected">How it is protected</h2>
     <ul>
-      <li>
+      <li data-i18n="privacy.android-secrets-are-encrypted">
         <strong>Android:</strong> secrets are encrypted with a key held in the Android Keystore,
         which is hardware-backed on most phones and cannot be exported, so a copy of the app's
         files is useless on another phone. App data is left out of backups and phone-to-phone
         copies.
       </li>
-      <li>
+      <li data-i18n="privacy.windows-secrets-are-encrypted">
         <strong>Windows:</strong> secrets are encrypted with DPAPI for the signed-in Windows user, so
         other users of the PC, and copies of the file on another PC, cannot read them.
       </li>
-      <li>
+      <li data-i18n="privacy.if-secure-storage-cannot">
         If secure storage cannot be read (for example after restoring a backup onto a new phone),
         Way2Go tells you and lets you try again or reset the identity. It never quietly makes a new
         one. If a PIN cannot be read back, receiving is turned off until you set a new PIN.
       </li>
-      <li>
+      <li data-i18n="privacy.way2go-0-1-kept">
         Way2Go 0.1 kept the PIN in its settings file in plain text. Version 0.2 moves it into
         secure storage on first start. If you set a PIN in 0.1 and want to be sure the old copy is
         gone from the disk, change your PIN after upgrading.
@@ -128,16 +129,16 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
   </section>
 
   <section>
-    <h2>What other devices on your network see</h2>
-    <p>Only devices on the same local network, never the internet:</p>
+    <h2 data-i18n="privacy.what-other-devices-on">What other devices on your network see</h2>
+    <p data-i18n="privacy.only-devices-on-the">Only devices on the same local network, never the internet:</p>
     <ul>
-      <li>
+      <li data-i18n="privacy.while-receiving-is-on">
         While receiving is on, Way2Go announces your chosen device name, the device type and the
         device's public key fingerprint, so other devices can find you. With receiving off, it
         still uses these when looking for other devices, but marks itself as not receiving and
         accepts no connections.
       </li>
-      <li>
+      <li data-i18n="privacy.when-you-send-the">
         When you send, the receiver sees the names, folders and sizes of the files on offer, then
         the files, over post-quantum encrypted connections, and your PIN entry if it asked for one.
         Nothing is saved until the receiver accepts. From version 0.2.1, a receiver you haven't
@@ -147,27 +148,27 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
   </section>
 
   <section>
-    <h2>How to delete it</h2>
+    <h2 data-i18n="privacy.how-to-delete-it">How to delete it</h2>
     <ul>
-      <li>History: <strong>Clear history</strong> in Settings or on the History page.</li>
-      <li>Trusted devices: remove any device in Settings, under Trusted devices.</li>
-      <li>
+      <li data-i18n="privacy.history-clear-history-in">History: <strong>Clear history</strong> in Settings or on the History page.</li>
+      <li data-i18n="privacy.trusted-devices-remove-any">Trusted devices: remove any device in Settings, under Trusted devices.</li>
+      <li data-i18n="privacy.android-uninstalling-way2go-removes">
         Android: uninstalling Way2Go removes all of its data. Received files stay until you delete
         them.
       </li>
-      <li>
+      <li data-i18n="privacy.windows-uninstalling-may-leave">
         Windows: uninstalling may leave the <code>%APPDATA%\Way2Go\Way2Go</code> folder. Delete it to
         remove the identity, PIN, settings, trusted devices and history. Received files stay until
         you delete them.
       </li>
     </ul>
-    <p>
+    <p data-i18n="privacy.the-full-technical-list">
       The full technical list is in <a href={`${repo}/blob/main/docs/app-storage.md`}>docs/app-storage.md</a>.
     </p>
   </section>
 
   <section>
-    <h2>This website</h2>
-    <p>This website uses no cookies and no tracking scripts.</p>
+    <h2 data-i18n="privacy.this-website">This website</h2>
+    <p data-i18n="privacy.this-website-uses-no">This website uses no cookies and no tracking scripts. If you choose a language, your browser remembers that choice on this device. It is never sent anywhere.</p>
   </section>
 </Base>

@@ -6,24 +6,25 @@ const maintainer = { name: 'TheRealSRZ', url: 'https://github.com/TheRealSRZ' };
 ---
 
 <Base
+  i18n="signing"
   title="Code signing policy · Way2Go"
   description="How Way2Go's Windows releases are built, signed and approved, and who is responsible for them."
 >
   <section class="page-intro">
-    <p class="eyebrow">Releases</p>
-    <h1>Code signing policy</h1>
-    <p class="lead">
+    <p class="eyebrow" data-i18n="signing.releases">Releases</p>
+    <h1 data-i18n="signing.code-signing-policy">Code signing policy</h1>
+    <p class="lead" data-i18n="signing.way2gos-windows-releases-are">
       Way2Go's Windows releases are signed so that Windows can confirm where they came from and
       that nobody changed them after they were built.
     </p>
     <div class="callout">
       <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg>
       <div>
-        <p class="callout-title">
+        <p class="callout-title" data-i18n="signing.free-code-signing-provided">
           Free code signing provided by <a href="https://signpath.io/">SignPath.io</a>, certificate
           by <a href="https://signpath.org/">SignPath Foundation</a>.
         </p>
-        <p>
+        <p data-i18n="signing.signing-starts-with-the">
           Signing starts with the first release after the SignPath Foundation accepts Way2Go.
           Releases before that are not signed. From 0.3.1 they come without an installer, only as a
           portable zip.
@@ -33,28 +34,28 @@ const maintainer = { name: 'TheRealSRZ', url: 'https://github.com/TheRealSRZ' };
   </section>
 
   <section data-reveal>
-    <h2>What is signed</h2>
+    <h2 data-i18n="signing.what-is-signed">What is signed</h2>
     <div class="grid">
       <div class="card" data-spotlight>
         <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M8 21h8M12 18v3" /></svg>
-        <h3>Windows</h3>
-        <p>
+        <h3 data-i18n="changelog.windows">Windows</h3>
+        <p data-i18n="signing.the-installer-and-and">
           The installer <code>Way2Go-Setup-x64.exe</code>, and <code>way2go.exe</code>
           and <code>way2go_bridge.dll</code> inside the installer and the portable zip.
         </p>
       </div>
       <div class="card" data-spotlight>
         <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></svg>
-        <h3>Android</h3>
-        <p>
+        <h3 data-i18n="changelog.android">Android</h3>
+        <p data-i18n="signing.the-apks-are-signed">
           The APKs are signed with Way2Go's own Android release key, not through SignPath. Android
           checks that every update comes from the same key.
         </p>
       </div>
       <div class="card" data-spotlight>
         <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z" /><path d="m3 8 9 5 9-5M12 13v8" /></svg>
-        <h3>Not signed by Way2Go</h3>
-        <p>
+        <h3 data-i18n="signing.not-signed-by-way2go">Not signed by Way2Go</h3>
+        <p data-i18n="signing.files-that-other-projects">
           Files that other projects make, such as the Flutter engine, plugin libraries and the
           Microsoft Visual C++ runtime, ship as their makers built them.
         </p>
@@ -63,59 +64,59 @@ const maintainer = { name: 'TheRealSRZ', url: 'https://github.com/TheRealSRZ' };
   </section>
 
   <section data-reveal>
-    <h2>How a release gets signed</h2>
+    <h2 data-i18n="signing.how-a-release-gets">How a release gets signed</h2>
     <ol class="steps">
-      <li data-spotlight>
+      <li data-spotlight data-i18n="signing.github-actions-builds-the">
         GitHub Actions builds the release from the public <a href={repo}>source repository</a>.
         Nothing is built or signed on a personal computer.
       </li>
-      <li data-spotlight>
+      <li data-spotlight data-i18n="signing.the-workflow-sends-the">
         The workflow sends the unsigned Windows files to SignPath, which checks they came from that
         build of this repository.
       </li>
-      <li data-spotlight>
+      <li data-spotlight data-i18n="signing.an-approver-reviews-and">
         An approver reviews and approves each signing request by hand. Only then are the files
         signed and added to the release.
       </li>
     </ol>
-    <p class="aside">
+    <p class="aside" data-i18n="signing.to-check-a-download">
       To check a download, right-click it in File Explorer, choose <strong>Properties</strong>,
       then <strong>Digital Signatures</strong>. A signed release names SignPath Foundation as the signer.
     </p>
   </section>
 
   <section data-reveal>
-    <h2>Team roles</h2>
+    <h2 data-i18n="signing.team-roles">Team roles</h2>
     <div class="grid">
       <div class="card" data-spotlight>
-        <h3>Committers and reviewers</h3>
-        <p>
+        <h3 data-i18n="signing.committers-and-reviewers">Committers and reviewers</h3>
+        <p data-i18n="signing.may-change-the-source">
           May change the source code directly, and review every change from anyone else before it
           is merged.
         </p>
         <p class="member"><a href={maintainer.url}>{maintainer.name}</a></p>
       </div>
       <div class="card" data-spotlight>
-        <h3>Approvers</h3>
-        <p>Approve each signing request in SignPath before anything is signed.</p>
+        <h3 data-i18n="signing.approvers">Approvers</h3>
+        <p data-i18n="signing.approve-each-signing-request">Approve each signing request in SignPath before anything is signed.</p>
         <p class="member"><a href={maintainer.url}>{maintainer.name}</a></p>
       </div>
     </div>
-    <p class="aside">
+    <p class="aside" data-i18n="signing.everyone-in-these-roles">
       Everyone in these roles uses multi-factor authentication on GitHub and on SignPath.
     </p>
   </section>
 
   <section data-reveal>
-    <h2>Privacy</h2>
-    <p>
+    <h2 data-i18n="changelog.privacy">Privacy</h2>
+    <p data-i18n="signing.the-windows-app-contacts">
       The Windows app contacts the internet only if you turn on or press its check for new versions,
       which asks GitHub for the newest version number. Way2Go never downloads or installs updates
       itself. Otherwise it talks only to other devices on your own network: while receiving is turned on, it announces the device name you chose so they can find you,
       and it sends files only when you pick them and the receiver accepts. There are no accounts,
       analytics or crash reports. Read the full <a href="/privacy">privacy policy</a>.
     </p>
-    <p>
+    <p data-i18n="signing.the-windows-installer-which">
       The Windows installer, which signed releases have, asks before it adds a Windows Firewall rule that lets Way2Go receive on
       private networks. Uninstalling Way2Go from <strong>Settings &gt; Apps</strong> removes the app
       and that rule.
@@ -123,8 +124,8 @@ const maintainer = { name: 'TheRealSRZ', url: 'https://github.com/TheRealSRZ' };
   </section>
 
   <section data-reveal>
-    <h2>Report a problem</h2>
-    <p>
+    <h2 data-i18n="signing.report-a-problem">Report a problem</h2>
+    <p data-i18n="signing.if-you-think-a">
       If you think a signed file was misused, or something signed doesn't match this policy,
       report it privately
       through <a href={`${repo}/security/advisories/new`}>GitHub's vulnerability reporting</a>. You can also

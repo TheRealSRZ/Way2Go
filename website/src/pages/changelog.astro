@@ -6,13 +6,14 @@ const docs = `${repo}/blob/main/docs`;
 ---
 
 <Base
+  i18n="changelog"
   title="Changelog · Way2Go"
   description="What changed in each version of Way2Go, the free post-quantum file transfer app for Windows and Android."
 >
   <section class="page-intro">
-    <p class="eyebrow">Changelog</p>
-    <h1>What's new in Way2Go</h1>
-    <p class="lead">
+    <p class="eyebrow" data-i18n="changelog.changelog">Changelog</p>
+    <h1 data-i18n="changelog.whats-new-in-way2go">What's new in Way2Go</h1>
+    <p class="lead" data-i18n="changelog.every-version-and-what">
       Every version and what it changed, newest first. The developer version of this list is
       the <a href={`${repo}/blob/main/CHANGELOG.md`}>CHANGELOG on GitHub</a>.
     </p>
@@ -20,11 +21,11 @@ const docs = `${repo}/blob/main/docs`;
 
   <article class="release" id="v0.3.1">
     <div class="release-head">
-      <h2>Version 0.3.1</h2>
-      <span class="release-tag">Latest</span>
-      <span class="release-date">December 2026</span>
+      <h2 data-i18n="changelog.version-0-3-1">Version 0.3.1</h2>
+      <span class="release-tag" data-i18n="changelog.latest">Latest</span>
+      <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
     </div>
-    <p class="lead">
+    <p class="lead" data-i18n="changelog.version-0-3-1-speaks">
       Version 0.3.1 speaks Mandarin, is a much smaller download on Android, and stays smooth during
       large transfers. It works with devices that have 0.3.0 or 0.2.1.
     </p>
@@ -32,8 +33,8 @@ const docs = `${repo}/blob/main/docs`;
     <div class="callout">
       <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" /></svg>
       <div>
-        <p class="callout-title">Did you use the Windows installer?</p>
-        <p>
+        <p class="callout-title" data-i18n="changelog.did-you-use-the">Did you use the Windows installer?</p>
+        <p data-i18n="changelog.there-is-no-installer">
           There is no installer for now, only the portable zip, because the files are not code-signed
           yet. Quit Way2Go, uninstall it in <strong>Settings &gt; Apps</strong>, then unzip this
           version and open <strong>way2go.exe</strong>. Your settings, history and trusted devices
@@ -42,50 +43,50 @@ const docs = `${repo}/blob/main/docs`;
       </div>
     </div>
 
-    <h3>Everywhere</h3>
+    <h3 data-i18n="changelog.everywhere">Everywhere</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.way2go-speaks-mandarin-in">
         Way2Go speaks Mandarin, in simplified Chinese (<span lang="zh-Hans">简体中文</span>). It
         follows your phone or PC, or your choice in Settings.
       </li>
-      <li>
+      <li data-i18n="changelog.transfers-with-thousands-of">
         Transfers with thousands of files, and very fast ones, no longer make the app stutter.
         Progress bars move smoothly, and speed and time left are easier to read.
       </li>
-      <li>
+      <li data-i18n="changelog.the-page-of-a">
         The page of a transfer shows its percentage in large numbers at the top, and lists every
         file instead of the first 200.
       </li>
-      <li>A cancelled transfer no longer looks as if it was still running.</li>
+      <li data-i18n="changelog.a-cancelled-transfer-no">A cancelled transfer no longer looks as if it was still running.</li>
     </ul>
 
-    <h3>Android</h3>
+    <h3 data-i18n="changelog.android">Android</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.the-download-is-less">
         The download is less than half the size. Android unpacks the app when it installs it, so the
         installed app takes some more space than before.
       </li>
-      <li>
+      <li data-i18n="changelog.copies-of-files-you">
         Copies of files you picked to send no longer stay behind and use up storage. They are deleted
         after the transfer, and those of older versions when Way2Go starts.
       </li>
-      <li>A message shows that Way2Go is getting large files ready after you pick them.</li>
-      <li>Way2Go asks for the highest refresh rate of the screen, for smoother scrolling.</li>
+      <li data-i18n="changelog.a-message-shows-that">A message shows that Way2Go is getting large files ready after you pick them.</li>
+      <li data-i18n="changelog.way2go-asks-for-the">Way2Go asks for the highest refresh rate of the screen, for smoother scrolling.</li>
     </ul>
 
-    <h3>Windows</h3>
+    <h3 data-i18n="changelog.windows">Windows</h3>
     <ul>
-      <li>The download is a little smaller.</li>
-      <li>Verification codes are shown in letters of one width, so they are easier to compare.</li>
+      <li data-i18n="changelog.the-download-is-a">The download is a little smaller.</li>
+      <li data-i18n="changelog.verification-codes-are-shown">Verification codes are shown in letters of one width, so they are easier to compare.</li>
     </ul>
   </article>
 
   <article class="release" id="v0.3.0">
     <div class="release-head">
-      <h2>Version 0.3.0</h2>
-      <span class="release-date">December 2026</span>
+      <h2 data-i18n="changelog.version-0-3-0">Version 0.3.0</h2>
+      <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
     </div>
-    <p class="lead">
+    <p class="lead" data-i18n="changelog.version-0-3-0-makes">
       Version 0.3.0 makes sending quicker and easier: share or drag files straight to Way2Go, queue
       several transfers, keep receiving on Windows with the window closed, and use the app in Bahasa
       Melayu.
@@ -94,75 +95,75 @@ const docs = `${repo}/blob/main/docs`;
     <div class="callout">
       <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" /></svg>
       <div>
-        <p class="callout-title">Works with 0.2.1.</p>
-        <p>
+        <p class="callout-title" data-i18n="changelog.works-with-0-2">Works with 0.2.1.</p>
+        <p data-i18n="changelog.you-dont-have-to">
           You don't have to update both devices at once. Sending to a device with 0.2.0 for the
           first time still needs its QR code.
         </p>
       </div>
     </div>
 
-    <h3>Sending</h3>
+    <h3 data-i18n="changelog.sending">Sending</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.android-share-files-to">
         <strong>Android:</strong> share files to Way2Go from any app, then pick a device.
       </li>
-      <li>
+      <li data-i18n="changelog.windows-drag-files-and">
         <strong>Windows:</strong> drag files and folders onto the Way2Go window, then pick a device.
       </li>
-      <li>
+      <li data-i18n="changelog.transfer-queue-pick-more">
         <strong>Transfer queue.</strong> Pick more files while something is still sending, and they
         wait for their turn. The new Sending page shows every transfer. A failed one doesn't hold up
         the rest and can be tried again.
       </li>
     </ul>
 
-    <h3>Windows</h3>
+    <h3 data-i18n="changelog.windows">Windows</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.way2go-can-keep-running">
         Way2Go can keep running next to the clock when you close its window, so the PC can still
         receive. It asks the first time, and it never starts with Windows by itself.
       </li>
-      <li>
+      <li data-i18n="changelog.notifications-for-incoming-files">
         Notifications for incoming files, codes to compare and finished transfers while another
         window is in front. You can turn them off.
       </li>
-      <li>Opening Way2Go while it's already running shows the running window.</li>
+      <li data-i18n="changelog.opening-way2go-while-its">Opening Way2Go while it's already running shows the running window.</li>
     </ul>
 
-    <h3>Android</h3>
+    <h3 data-i18n="changelog.android">Android</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.qr-codes-are-now">
         QR codes are now read by open-source libraries instead of Google's ML Kit, so the app no
         longer contains Google's usage reporting.
       </li>
-      <li>A notification tells you when a transfer has ended in the background.</li>
-      <li>A newer APK now always installs over an older one, whichever of the two downloads you pick.</li>
+      <li data-i18n="changelog.a-notification-tells-you">A notification tells you when a transfer has ended in the background.</li>
+      <li data-i18n="changelog.a-newer-apk-now">A newer APK now always installs over an older one, whichever of the two downloads you pick.</li>
     </ul>
 
-    <h3>Everywhere</h3>
+    <h3 data-i18n="changelog.everywhere">Everywhere</h3>
     <ul>
-      <li>Way2Go speaks Bahasa Melayu. It follows your phone or PC, or your choice in Settings.</li>
-      <li>A short guide on first start explains connecting, the code, permissions and Windows Firewall.</li>
-      <li>
+      <li data-i18n="changelog.way2go-speaks-bahasa-melayu">Way2Go speaks Bahasa Melayu. It follows your phone or PC, or your choice in Settings.</li>
+      <li data-i18n="changelog.a-short-guide-on">A short guide on first start explains connecting, the code, permissions and Windows Firewall.</li>
+      <li data-i18n="changelog.way2go-can-tell-you">
         Way2Go can tell you when a new version is out. This is off until you turn it on, and Way2Go
         never downloads or installs updates itself. The <a href="/privacy">privacy page</a> says
         what GitHub sees.
       </li>
-      <li>
+      <li data-i18n="changelog.the-accept-button-waits">
         The Accept button waits half a second each time Way2Go comes to the front, so a stray click
         can't accept an offer.
       </li>
-      <li>Settings shows the right version, and long texts are no longer cut off on small phones.</li>
+      <li data-i18n="changelog.settings-shows-the-right">Settings shows the right version, and long texts are no longer cut off on small phones.</li>
     </ul>
   </article>
 
   <article class="release" id="v0.2.1">
     <div class="release-head">
-      <h2>Version 0.2.1</h2>
-      <span class="release-date">December 2026</span>
+      <h2 data-i18n="changelog.version-0-2-1">Version 0.2.1</h2>
+      <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
     </div>
-    <p class="lead">
+    <p class="lead" data-i18n="changelog.version-0-2-1-fixes">
       Version 0.2.1 fixes the problems found in a security review of 0.2.0, and explains when
       Windows Firewall blocks receiving.
     </p>
@@ -170,63 +171,63 @@ const docs = `${repo}/blob/main/docs`;
     <div class="callout">
       <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" /></svg>
       <div>
-        <p class="callout-title">Update both devices.</p>
-        <p>
+        <p class="callout-title" data-i18n="changelog.update-both-devices">Update both devices.</p>
+        <p data-i18n="changelog.the-first-time-0">
           The first time 0.2.1 sends to a device, that device needs 0.2.1 too, or its QR code
           scanned. Devices you already trust keep working with 0.2.0.
         </p>
       </div>
     </div>
 
-    <h3>Security</h3>
+    <h3 data-i18n="changelog.security">Security</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.you-confirm-the-code">
         <strong>You confirm the code before any files are sent.</strong> The first time you send to a
         device, both screens show the verification code and Way2Go waits for you to
         tap <strong>Codes match, send</strong>. File names, your PIN and the files leave your
         device only after that. Before, only the receiving side was asked. Trusted devices and QR
         codes skip this step.
       </li>
-      <li>
+      <li data-i18n="changelog.the-accept-screen-always">
         The accept screen always belongs to one offer, and its buttons ignore taps in the first
         half second, so an offer that appears under your finger isn't accepted by accident.
       </li>
-      <li>Devices can't keep asking: after several offers you didn't accept, more are refused for a minute.</li>
-      <li>
+      <li data-i18n="changelog.devices-cant-keep-asking">Devices can't keep asking: after several offers you didn't accept, more are refused for a minute.</li>
+      <li data-i18n="changelog.only-accept-from-trusted">
         <strong>Only accept from trusted devices</strong> now turns other devices away before
         their offer is read.
       </li>
-      <li>
+      <li data-i18n="changelog.the-warning-about-a">
         The warning about a device using a trusted device's name also recognises look-alike
         letters, invisible characters and nicknames.
       </li>
-      <li>
+      <li data-i18n="changelog.the-receiver-limits-how">
         The receiver limits how long a request may take and uses much less memory to check large
         offers. Only an offer you accept can replace an interrupted transfer.
       </li>
-      <li>Android releases are signed in a separate step that no build code can reach.</li>
+      <li data-i18n="changelog.android-releases-are-signed">Android releases are signed in a separate step that no build code can reach.</li>
     </ul>
 
-    <h3>Windows</h3>
+    <h3 data-i18n="changelog.windows">Windows</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.way2go-tells-you-when">
         Way2Go tells you when Windows Firewall is what keeps other devices from sending to the PC,
         and shows the steps to allow it. This happened most often with the portable version or on a
         phone hotspot.
       </li>
-      <li>
+      <li data-i18n="changelog.the-set-this-network">
         The "set this network to Private" message no longer shows when Way2Go is already allowed on
         Public networks.
       </li>
     </ul>
 
-    <h3>Other changes</h3>
+    <h3 data-i18n="changelog.other-changes">Other changes</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.if-the-files-dont">
         If the files don't fit, the receiver sees the offer with a note that there isn't enough
         space, and the sender is told after the receiver has answered.
       </li>
-      <li>
+      <li data-i18n="changelog.the-privacy-page-now">
         The privacy page now says that the Google library which reads QR codes on Android has its
         own usage reporting. (Removed in 0.3.0.)
       </li>
@@ -235,16 +236,16 @@ const docs = `${repo}/blob/main/docs`;
 
   <article class="release" id="v0.2.0">
     <div class="release-head">
-      <h2>Version 0.2.0</h2>
-      <span class="release-date">December 2026</span>
+      <h2 data-i18n="changelog.version-0-2-0">Version 0.2.0</h2>
+      <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
     </div>
-    <p class="lead">Version 0.2 is about security and reliability.</p>
+    <p class="lead" data-i18n="changelog.version-0-2-is">Version 0.2 is about security and reliability.</p>
 
     <div class="callout">
       <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" /></svg>
       <div>
-        <p class="callout-title">Update both devices.</p>
-        <p>
+        <p class="callout-title" data-i18n="changelog.update-both-devices">Update both devices.</p>
+        <p data-i18n="changelog.way2go-0-2-doesnt">
           Way2Go 0.2 doesn't connect to 0.1, in either direction, because 0.1's verification code
           was too weak. A 0.1 device still shows up in the device list, but sending to it or
           receiving from it stops with a message to update, instead of hanging.
@@ -252,149 +253,149 @@ const docs = `${repo}/blob/main/docs`;
       </div>
     </div>
 
-    <h3>Security</h3>
+    <h3 data-i18n="changelog.security">Security</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.the-verification-code-is">
         The verification code is new for every connection. In 0.1 it depended only on the two
         devices' public identities, so an attacker on the same network could prepare fake
         identities in advance whose codes would match. Now both devices add a fresh random value,
         so matching codes really mean nobody is in between.
         Details: <a href={`${docs}/crypto.md`}>crypto</a> and <a href={`${docs}/threat-model.md`}>threat model</a>.
       </li>
-      <li>
+      <li data-i18n="changelog.trusted-devices-compare-the">
         <strong>Trusted devices.</strong> Compare the code once and tap <strong>Codes match, trust
         this device</strong>. After that Way2Go checks that device's identity for you, shows a
         trusted badge, and never sends to another device at the same address. Rename or remove
         trusted devices in Settings.
       </li>
-      <li>
+      <li data-i18n="changelog.if-a-device-uses">
         If a device uses a trusted device's name with a different identity, Way2Go warns you and
         doesn't send to it.
       </li>
-      <li>
+      <li data-i18n="changelog.new-setting-only-accept">
         New setting <strong>Only accept from trusted devices</strong>: offers from anyone else are
         declined without asking.
       </li>
-      <li>
+      <li data-i18n="changelog.received-files-are-checked">
         Received files are checked more strictly. Names that disguise their type, look-alike
         slashes and dots, Windows device names, and folders that differ only in upper and lower
         case are refused. Way2Go never writes through a link in the save folder and still never
         replaces an existing file.
       </li>
-      <li>
+      <li data-i18n="changelog.the-receiver-limits-how-many">
         The receiver limits how many connections one address can hold and locks out PIN guessing
         more strongly. Discovery is rate limited, so floods of fake devices can't fill the list.
       </li>
-      <li>
+      <li data-i18n="changelog.release-builds-are-harder">
         Release builds are harder to tamper with: every build step is pinned to an exact version
         and each release job gets only the permissions it needs.
         How to check a download: <a href={`${docs}/release-safety.md`}>release safety</a>.
       </li>
     </ul>
 
-    <h3>Reliability</h3>
+    <h3 data-i18n="changelog.reliability">Reliability</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.interrupted-transfers-between-two">
         Interrupted transfers between two 0.2 devices pick up where they stopped. The sender keeps
         trying for about two minutes and shows that it's reconnecting; the receiver keeps the
         partial file for 10 minutes. Every file is still checked with SHA-256 before it's saved.
       </li>
-      <li>
+      <li data-i18n="changelog.the-receiver-checks-for">
         The receiver checks for free space before asking you, so the sender sees "not enough
         space" instead of a transfer that fails halfway.
       </li>
-      <li>Partial files are deleted when a transfer is cancelled, and leftovers from a crash are cleaned up on the next start.</li>
-      <li>A transfer whose connection silently dies now fails after a minute instead of hanging.</li>
-      <li>
+      <li data-i18n="changelog.partial-files-are-deleted">Partial files are deleted when a transfer is cancelled, and leftovers from a crash are cleaned up on the next start.</li>
+      <li data-i18n="changelog.a-transfer-whose-connection">A transfer whose connection silently dies now fails after a minute instead of hanging.</li>
+      <li data-i18n="changelog.way2go-follows-network-changes">
         Way2Go follows network changes on its own: turn on a hotspot, switch Wi-Fi or plug in a
         cable, and devices appear within a few seconds.
       </li>
-      <li>
+      <li data-i18n="changelog.hotspots-are-found-more">
         Hotspots are found more reliably, and mobile data and VPN connections are no longer used
         for discovery, so searching for devices never costs mobile data.
       </li>
-      <li>
+      <li data-i18n="changelog.the-home-screen-explains">
         The home screen explains when devices may not reach each other: a Windows network set to
         Public, no Wi-Fi or hotspot, or a network that keeps devices apart.
         See <a href={`${docs}/networking.md`}>networking</a>.
       </li>
-      <li>
+      <li data-i18n="changelog.new-receive-files-switch">
         New <strong>Receive files</strong> switch: turn receiving off and other devices can
         neither find this one nor send to it. You can still send.
       </li>
-      <li>
+      <li data-i18n="changelog.if-this-devices-identity">
         If this device's identity can't be read, Way2Go says so and offers <strong>Try
         again</strong> or <strong>Reset identity</strong>, instead of quietly making a new one.
       </li>
     </ul>
 
-    <h3>Android</h3>
+    <h3 data-i18n="changelog.android">Android</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.transfers-keep-running-with">
         Transfers keep running with the screen off or the app in the background, with a progress
         notification. An offer that arrives in the background shows a notification that opens
         Way2Go.
       </li>
-      <li>Received photos, videos and music show up in the gallery and other apps straight away.</li>
-      <li>
+      <li data-i18n="changelog.received-photos-videos-and">Received photos, videos and music show up in the gallery and other apps straight away.</li>
+      <li data-i18n="changelog.app-data-including-the">
         App data, including the device's identity, is no longer included in backups or copied to
         a new phone. APKs are signed with APK Signature Scheme v2 and v3.
       </li>
     </ul>
 
-    <h3>Windows</h3>
+    <h3 data-i18n="changelog.windows">Windows</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.the-installer-offers-install">
         The installer offers <strong>Install for me only</strong>, which needs no administrator
         rights, and asks before it adds the firewall rule for private networks.
       </li>
-      <li>
+      <li data-i18n="changelog.the-firewall-rule-is">
         The firewall rule is added through the Windows Firewall API instead of a hidden command,
         which antivirus tools could mistake for malware.
       </li>
-      <li>The home screen says when Windows treats the network as Public, and how to set it to Private.</li>
-      <li>
+      <li data-i18n="changelog.the-home-screen-says">The home screen says when Windows treats the network as Public, and how to set it to Private.</li>
+      <li data-i18n="changelog.windows-releases-are-ready">
         Windows releases are ready to be signed through the SignPath Foundation once the project is
         accepted. See the <a href="/code-signing-policy">code signing policy</a>.
       </li>
     </ul>
 
-    <h3>Privacy</h3>
+    <h3 data-i18n="changelog.privacy">Privacy</h3>
     <ul>
-      <li>
+      <li data-i18n="changelog.the-receive-pin-is">
         The receive PIN is kept in the system's secure storage (Android Keystore, Windows DPAPI).
         A PIN saved in plain text by 0.1 is moved there on first start.
       </li>
-      <li>History can keep entries forever, for 30 days or for 7 days.</li>
-      <li>What the app stores and how to delete it: <a href="/privacy">privacy</a>.</li>
+      <li data-i18n="changelog.history-can-keep-entries">History can keep entries forever, for 30 days or for 7 days.</li>
+      <li data-i18n="changelog.what-the-app-stores">What the app stores and how to delete it: <a href="/privacy">privacy</a>.</li>
     </ul>
   </article>
 
   <article class="release" id="v0.1.0">
     <div class="release-head">
-      <h2>Version 0.1.0</h2>
-      <span class="release-date">20 December 2026</span>
+      <h2 data-i18n="changelog.version-0-1-0">Version 0.1.0</h2>
+      <span class="release-date" data-i18n="changelog.20-december-2026">20 December 2026</span>
     </div>
-    <p class="lead">First public release.</p>
+    <p class="lead" data-i18n="changelog.first-public-release">First public release.</p>
     <ul>
-      <li>
+      <li data-i18n="changelog.encrypted-transfers-between-windows">
         Encrypted transfers between Windows and Android over the post-quantum channel: TLS 1.3
         with X25519 + ML-KEM-768 only, and device identities signed with both Ed25519 and
         ML-DSA-65.
       </li>
-      <li>
+      <li data-i18n="changelog.devices-find-each-other">
         Devices find each other on the same Wi-Fi or hotspot, by typed IP address, by a network
         scan, or by scanning a QR code.
       </li>
-      <li>
+      <li data-i18n="changelog.accept-or-decline-every">
         Accept or decline every transfer, parallel uploads, a SHA-256 check before saving, cancel
         from either side, an optional receive PIN, and existing files are never overwritten.
       </li>
-      <li>
+      <li data-i18n="changelog.settings-for-device-name">
         Settings for device name, where received files go, receive PIN, light or dark theme, and
         transfer history.
       </li>
-      <li>The W-path logo and deep teal and mint look in the app, its icons and this website.</li>
+      <li data-i18n="changelog.the-w-path-logo">The W-path logo and deep teal and mint look in the app, its icons and this website.</li>
     </ul>
   </article>
 </Base>

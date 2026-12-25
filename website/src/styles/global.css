@@ -199,6 +199,125 @@ nav a:hover::after {
   transform: scaleX(1);
 }
 
+/* ---- Language switcher ------------------------------------------------------------------ */
+
+.language {
+  display: none;
+  position: relative;
+}
+
+.has-script .language {
+  display: block;
+}
+
+/* A page that opens in another language doesn't flash its English text first (public/lang.js). */
+.language-pending :is([data-i18n], [data-language]) {
+  visibility: hidden;
+}
+
+.language button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.language button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.language img {
+  flex: none;
+  width: 24px;
+  height: 16px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent);
+}
+
+.language .language-button {
+  padding: 0 12px;
+  border-color: var(--border);
+  background: var(--surface);
+  transition: border-color 150ms ease;
+}
+
+.language .language-button:is(:hover, [aria-expanded='true']) {
+  border-color: var(--highlight);
+}
+
+.language-chevron {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 200ms var(--ease-out);
+}
+
+[aria-expanded='true'] .language-chevron {
+  transform: rotate(180deg);
+}
+
+.language-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 260px;
+  max-height: min(440px, calc(100dvh - 96px));
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 20px 48px -16px rgba(0, 0, 0, 0.45);
+}
+
+.language-menu button {
+  width: 100%;
+  padding: 0 10px;
+}
+
+.language-menu button:hover {
+  background: var(--surface-2);
+}
+
+.language-menu button[aria-checked='true'] {
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+.language-english {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* ---- Type ----------------------------------------------------------------------------- */
 
 section {
@@ -244,6 +363,37 @@ li {
 .lead {
   font-size: 1.125rem;
   color: var(--muted);
+}
+
+/* Chinese characters are about twice as wide as a digit, the unit of ch. */
+:lang(zh, yue, nan) h1 {
+  max-width: 24ch;
+}
+
+:lang(zh, yue, nan) h2 {
+  max-width: 44ch;
+}
+
+/* Tamil letters are tall and wide, and join up: more line height, smaller headings, no tightening. */
+:lang(ta) :is(h1, h2, h3) {
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+:lang(ta) h1 {
+  max-width: 22ch;
+  font-size: clamp(1.75rem, 3.6vw, 2.5rem);
+}
+
+:lang(ta) h2 {
+  max-width: 34ch;
+  font-size: clamp(1.375rem, 2.4vw, 1.75rem);
+}
+
+/* German compounds and Tamil words can be wider than a phone. */
+:lang(de, ta) :is(h1, h2, h3, p, li) {
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 /* ---- Hero ----------------------------------------------------------------------------- */
@@ -852,6 +1002,22 @@ code {
 
 /* ---- Small screens ------------------------------------------------------------------- */
 
+@media (max-width: 980px) {
+  /* The header wraps to two rows here: let it scroll away instead of covering the page. */
+  .site-header {
+    position: relative;
+  }
+
+  .site-header nav {
+    order: 1;
+    width: 100%;
+  }
+
+  html {
+    scroll-padding-top: 16px;
+  }
+}
+
 @media (max-width: 900px) {
   .hero {
     grid-template-columns: 1fr;
@@ -905,15 +1071,6 @@ code {
   nav {
     gap: 4px 16px;
     font-size: 0.9375rem;
-  }
-
-  /* The header wraps to two rows here: let it scroll away instead of covering the page. */
-  .site-header {
-    position: static;
-  }
-
-  html {
-    scroll-padding-top: 16px;
   }
 }
 
