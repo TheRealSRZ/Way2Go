@@ -283,7 +283,7 @@ to the table in section 5.
   ([app-storage.md](app-storage.md)). Trusted devices live in a plain `trusted.json` in the app
   folder, without a MAC: accepted under A4 for now.
 
-### 4.10 Files from other apps (`ShareReceiver.kt`, `drop_target.cpp`)
+### 4.10 Files and text from other apps (`ShareReceiver.kt`, `drop_target.cpp`)
 
 - **Threats:** I (another Android app, A4, shares something that makes Way2Go send its own private
   files), T/E (a file name that escapes the folder or hides its type), D (filling the storage).
@@ -294,6 +294,9 @@ to the table in section 5.
   the user picks a device. Copies are deleted when the transfer is over, and at the next start.
   Way2Go has a single activity (`singleTask`), so a share cannot start a second copy of it.
   On Windows only real files and folders (`CF_HDROP`) are accepted, always as a copy.
+- **Controls for text (after v0.3.3):** shared text and links are read only if there are no files, are
+  refused above 64 KiB, stay in memory and are never logged. The home screen shows the first lines,
+  without invisible characters, before the user picks a device.
 - **Residual risk:** any app can bring Way2Go to the front with files of its choice; the user must
   notice that they did not share them.
 
@@ -302,7 +305,8 @@ to the table in section 5.
 - **Threats:** S/T (a device name that imitates another message or hides text), I (someone looking
   at the screen learns what is sent), T (a click meant for something else accepts an offer), D
   (another program on this PC keeps Way2Go from starting or closes it).
-- **Controls (v0.3):** notifications hold no file names, paths, addresses or verification codes.
+- **Controls (v0.3):** notifications hold no file names, paths, addresses or verification codes, and
+  of text only that it is text, not even its length.
   Device names lose control, invisible and bidirectional characters and are cut to a fixed length.
   A notification can only open the app: accepting still needs the code on screen, and the Accept
   button stays off for half a second each time Way2Go comes to the front. Android notifications
@@ -352,6 +356,55 @@ to the table in section 5.
   (W2G-24). The Gradle download is checked against its published SHA-256, and Dart package
   updates wait 5 days like the others. Windows signing through SignPath is deliberately
   deferred by the maintainer, so SmartScreen and antivirus warnings remain likely until then.
+
+### 4.14 Text and links from other devices (`link.rs`, `plain_text.rs`, `TextTools.kt`)
+
+- **Assets:** what the text says (often a password or a code), and the user's browser.
+- **Threats:**
+  - I: a device in the middle, or one that only claims to be the receiver, gets the text; the text
+    ends up in the history, a file, a log, a notification or another app;
+  - S/T: text that looks like something else, with invisible or direction-changing characters; a link
+    that seems to lead to another site (`https://bank.example@evil.example/`, look-alike letters, a
+    backslash, an address written as a number);
+  - E: a "link" that makes the system run a program, open a file or start another app (`file:`,
+    `ms-settings:`, `intent:`, a UNC path, extra command-line arguments);
+  - D: flooding the user with questions, or the app with huge text.
+- **Controls (after v0.3.3):**
+  - Text goes through every check that files do. To a device the user has not verified, nothing is
+    sent before the codes were compared, not even that it is text. The sender asks for the feature
+    first, so an older device is told nothing.
+  - 64 KiB at most, no control characters, nothing empty; the receiver checks before it asks. The
+    text is handed to the app only after Accept. The app keeps the last 20 texts and does not let a
+    new offer replace one the user has not read.
+  - Characters that cannot be seen are left out of what is shown, and the user is told how many. That
+    includes direction overrides and isolates, zero-width characters and tags. Joiners stay where
+    scripts and emoji need them. **Copy** gives exactly what is on screen; the original is not kept, so
+    nothing hidden can reach the clipboard.
+  - A link can be opened only if it is the whole text. One parser, in the core and without `unsafe`,
+    takes it apart: `http` or `https` only, no user name, no white space, control, hidden or backslash
+    characters, a plain host name, IPv4 or IPv6 address, 2,048 bytes at most. It then writes the
+    address again from the checked parts, in ASCII, with quotes and everything unusual
+    percent-encoded. The host shown above **Open link** is the host in that address: in full, and
+    with letters of other scripts in their `xn--` form.
+  - Nothing opens or copies by itself, and links in longer text cannot be tapped. The address is
+    checked once more right before the call. On Windows, `ShellExecuteW` can only be given an address
+    that passed the parser, never a string from the app. On Android the link opens as a browsable
+    `http(s)` page.
+  - The text is never written to a file or a log. The history says "Text", without its length, which
+    would help to guess a password. Types that hold text leave it out of their debug output.
+  - On Android, copied text is marked as sensitive, because Way2Go cannot know that it is not a
+    password. Android 13 and newer then do not show it on screen. The menu of a selection offers only
+    Copy and Select all, not sharing or a web search.
+- **Residual risk:**
+  - The text reaches the other device with the offer, so a changed app there could read it even if
+    its user declines. Way2Go's own app does not show it.
+  - A link can still lead to a harmful site. The user sees which one, but Way2Go does not judge it. A
+    name in one script that resembles another in the same script (`rn` for `m`) is not caught.
+  - On Windows the clipboard history, and its sync if the user turned that on, may keep copied text.
+    On either system, other programs can read the clipboard as usual.
+  - If the connection breaks between Accept and the answer, the receiver has the text while the
+    sender is told that it failed. Sending it again asks the user again.
+- **Status:** good.
 
 ## 5. Findings and their status
 
