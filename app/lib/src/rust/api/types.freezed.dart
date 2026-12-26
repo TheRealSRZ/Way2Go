@@ -56,7 +56,7 @@ extension NodeEventPatterns on NodeEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( NodeEvent_DeviceFound value)?  deviceFound,TResult Function( NodeEvent_DeviceLost value)?  deviceLost,TResult Function( NodeEvent_DeviceIncompatible value)?  deviceIncompatible,TResult Function( NodeEvent_IncomingVerifying value)?  incomingVerifying,TResult Function( NodeEvent_IncomingOffer value)?  incomingOffer,TResult Function( NodeEvent_IncomingProgress value)?  incomingProgress,TResult Function( NodeEvent_FileReceived value)?  fileReceived,TResult Function( NodeEvent_IncomingInterrupted value)?  incomingInterrupted,TResult Function( NodeEvent_IncomingResumed value)?  incomingResumed,TResult Function( NodeEvent_FileFailed value)?  fileFailed,TResult Function( NodeEvent_IncomingFinished value)?  incomingFinished,TResult Function( NodeEvent_IncomingCancelled value)?  incomingCancelled,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( NodeEvent_DeviceFound value)?  deviceFound,TResult Function( NodeEvent_DeviceLost value)?  deviceLost,TResult Function( NodeEvent_DeviceIncompatible value)?  deviceIncompatible,TResult Function( NodeEvent_IncomingVerifying value)?  incomingVerifying,TResult Function( NodeEvent_IncomingOffer value)?  incomingOffer,TResult Function( NodeEvent_IncomingText value)?  incomingText,TResult Function( NodeEvent_IncomingProgress value)?  incomingProgress,TResult Function( NodeEvent_FileReceived value)?  fileReceived,TResult Function( NodeEvent_IncomingInterrupted value)?  incomingInterrupted,TResult Function( NodeEvent_IncomingResumed value)?  incomingResumed,TResult Function( NodeEvent_FileFailed value)?  fileFailed,TResult Function( NodeEvent_IncomingFinished value)?  incomingFinished,TResult Function( NodeEvent_IncomingCancelled value)?  incomingCancelled,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case NodeEvent_DeviceFound() when deviceFound != null:
@@ -64,7 +64,8 @@ return deviceFound(_that);case NodeEvent_DeviceLost() when deviceLost != null:
 return deviceLost(_that);case NodeEvent_DeviceIncompatible() when deviceIncompatible != null:
 return deviceIncompatible(_that);case NodeEvent_IncomingVerifying() when incomingVerifying != null:
 return incomingVerifying(_that);case NodeEvent_IncomingOffer() when incomingOffer != null:
-return incomingOffer(_that);case NodeEvent_IncomingProgress() when incomingProgress != null:
+return incomingOffer(_that);case NodeEvent_IncomingText() when incomingText != null:
+return incomingText(_that);case NodeEvent_IncomingProgress() when incomingProgress != null:
 return incomingProgress(_that);case NodeEvent_FileReceived() when fileReceived != null:
 return fileReceived(_that);case NodeEvent_IncomingInterrupted() when incomingInterrupted != null:
 return incomingInterrupted(_that);case NodeEvent_IncomingResumed() when incomingResumed != null:
@@ -89,7 +90,7 @@ return incomingCancelled(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( NodeEvent_DeviceFound value)  deviceFound,required TResult Function( NodeEvent_DeviceLost value)  deviceLost,required TResult Function( NodeEvent_DeviceIncompatible value)  deviceIncompatible,required TResult Function( NodeEvent_IncomingVerifying value)  incomingVerifying,required TResult Function( NodeEvent_IncomingOffer value)  incomingOffer,required TResult Function( NodeEvent_IncomingProgress value)  incomingProgress,required TResult Function( NodeEvent_FileReceived value)  fileReceived,required TResult Function( NodeEvent_IncomingInterrupted value)  incomingInterrupted,required TResult Function( NodeEvent_IncomingResumed value)  incomingResumed,required TResult Function( NodeEvent_FileFailed value)  fileFailed,required TResult Function( NodeEvent_IncomingFinished value)  incomingFinished,required TResult Function( NodeEvent_IncomingCancelled value)  incomingCancelled,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( NodeEvent_DeviceFound value)  deviceFound,required TResult Function( NodeEvent_DeviceLost value)  deviceLost,required TResult Function( NodeEvent_DeviceIncompatible value)  deviceIncompatible,required TResult Function( NodeEvent_IncomingVerifying value)  incomingVerifying,required TResult Function( NodeEvent_IncomingOffer value)  incomingOffer,required TResult Function( NodeEvent_IncomingText value)  incomingText,required TResult Function( NodeEvent_IncomingProgress value)  incomingProgress,required TResult Function( NodeEvent_FileReceived value)  fileReceived,required TResult Function( NodeEvent_IncomingInterrupted value)  incomingInterrupted,required TResult Function( NodeEvent_IncomingResumed value)  incomingResumed,required TResult Function( NodeEvent_FileFailed value)  fileFailed,required TResult Function( NodeEvent_IncomingFinished value)  incomingFinished,required TResult Function( NodeEvent_IncomingCancelled value)  incomingCancelled,}){
 final _that = this;
 switch (_that) {
 case NodeEvent_DeviceFound():
@@ -97,7 +98,8 @@ return deviceFound(_that);case NodeEvent_DeviceLost():
 return deviceLost(_that);case NodeEvent_DeviceIncompatible():
 return deviceIncompatible(_that);case NodeEvent_IncomingVerifying():
 return incomingVerifying(_that);case NodeEvent_IncomingOffer():
-return incomingOffer(_that);case NodeEvent_IncomingProgress():
+return incomingOffer(_that);case NodeEvent_IncomingText():
+return incomingText(_that);case NodeEvent_IncomingProgress():
 return incomingProgress(_that);case NodeEvent_FileReceived():
 return fileReceived(_that);case NodeEvent_IncomingInterrupted():
 return incomingInterrupted(_that);case NodeEvent_IncomingResumed():
@@ -118,7 +120,7 @@ return incomingCancelled(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( NodeEvent_DeviceFound value)?  deviceFound,TResult? Function( NodeEvent_DeviceLost value)?  deviceLost,TResult? Function( NodeEvent_DeviceIncompatible value)?  deviceIncompatible,TResult? Function( NodeEvent_IncomingVerifying value)?  incomingVerifying,TResult? Function( NodeEvent_IncomingOffer value)?  incomingOffer,TResult? Function( NodeEvent_IncomingProgress value)?  incomingProgress,TResult? Function( NodeEvent_FileReceived value)?  fileReceived,TResult? Function( NodeEvent_IncomingInterrupted value)?  incomingInterrupted,TResult? Function( NodeEvent_IncomingResumed value)?  incomingResumed,TResult? Function( NodeEvent_FileFailed value)?  fileFailed,TResult? Function( NodeEvent_IncomingFinished value)?  incomingFinished,TResult? Function( NodeEvent_IncomingCancelled value)?  incomingCancelled,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( NodeEvent_DeviceFound value)?  deviceFound,TResult? Function( NodeEvent_DeviceLost value)?  deviceLost,TResult? Function( NodeEvent_DeviceIncompatible value)?  deviceIncompatible,TResult? Function( NodeEvent_IncomingVerifying value)?  incomingVerifying,TResult? Function( NodeEvent_IncomingOffer value)?  incomingOffer,TResult? Function( NodeEvent_IncomingText value)?  incomingText,TResult? Function( NodeEvent_IncomingProgress value)?  incomingProgress,TResult? Function( NodeEvent_FileReceived value)?  fileReceived,TResult? Function( NodeEvent_IncomingInterrupted value)?  incomingInterrupted,TResult? Function( NodeEvent_IncomingResumed value)?  incomingResumed,TResult? Function( NodeEvent_FileFailed value)?  fileFailed,TResult? Function( NodeEvent_IncomingFinished value)?  incomingFinished,TResult? Function( NodeEvent_IncomingCancelled value)?  incomingCancelled,}){
 final _that = this;
 switch (_that) {
 case NodeEvent_DeviceFound() when deviceFound != null:
@@ -126,7 +128,8 @@ return deviceFound(_that);case NodeEvent_DeviceLost() when deviceLost != null:
 return deviceLost(_that);case NodeEvent_DeviceIncompatible() when deviceIncompatible != null:
 return deviceIncompatible(_that);case NodeEvent_IncomingVerifying() when incomingVerifying != null:
 return incomingVerifying(_that);case NodeEvent_IncomingOffer() when incomingOffer != null:
-return incomingOffer(_that);case NodeEvent_IncomingProgress() when incomingProgress != null:
+return incomingOffer(_that);case NodeEvent_IncomingText() when incomingText != null:
+return incomingText(_that);case NodeEvent_IncomingProgress() when incomingProgress != null:
 return incomingProgress(_that);case NodeEvent_FileReceived() when fileReceived != null:
 return fileReceived(_that);case NodeEvent_IncomingInterrupted() when incomingInterrupted != null:
 return incomingInterrupted(_that);case NodeEvent_IncomingResumed() when incomingResumed != null:
@@ -150,14 +153,15 @@ return incomingCancelled(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( NearbyDevice device)?  deviceFound,TResult Function( String fingerprint)?  deviceLost,TResult Function( String ip,  String name,  int version)?  deviceIncompatible,TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode)?  incomingVerifying,TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode,  List<TransferFile> files,  BigInt totalSize,  bool enoughSpace)?  incomingOffer,TResult Function( String session,  String fileId,  BigInt received,  BigInt size)?  incomingProgress,TResult Function( String session,  String fileId,  String path)?  fileReceived,TResult Function( String session,  String fileId)?  incomingInterrupted,TResult Function( String session,  String fileId)?  incomingResumed,TResult Function( String session,  String fileId,  String error)?  fileFailed,TResult Function( String session)?  incomingFinished,TResult Function( String session,  bool byPeer)?  incomingCancelled,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( NearbyDevice device)?  deviceFound,TResult Function( String fingerprint)?  deviceLost,TResult Function( String ip,  String name,  int version)?  deviceIncompatible,TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode)?  incomingVerifying,TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode,  List<TransferFile> files,  BigInt totalSize,  bool enoughSpace,  int? textChars)?  incomingOffer,TResult Function( String session,  ReceivedText text)?  incomingText,TResult Function( String session,  String fileId,  BigInt received,  BigInt size)?  incomingProgress,TResult Function( String session,  String fileId,  String path)?  fileReceived,TResult Function( String session,  String fileId)?  incomingInterrupted,TResult Function( String session,  String fileId)?  incomingResumed,TResult Function( String session,  String fileId,  String error)?  fileFailed,TResult Function( String session)?  incomingFinished,TResult Function( String session,  bool byPeer)?  incomingCancelled,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case NodeEvent_DeviceFound() when deviceFound != null:
 return deviceFound(_that.device);case NodeEvent_DeviceLost() when deviceLost != null:
 return deviceLost(_that.fingerprint);case NodeEvent_DeviceIncompatible() when deviceIncompatible != null:
 return deviceIncompatible(_that.ip,_that.name,_that.version);case NodeEvent_IncomingVerifying() when incomingVerifying != null:
 return incomingVerifying(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode);case NodeEvent_IncomingOffer() when incomingOffer != null:
-return incomingOffer(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode,_that.files,_that.totalSize,_that.enoughSpace);case NodeEvent_IncomingProgress() when incomingProgress != null:
+return incomingOffer(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode,_that.files,_that.totalSize,_that.enoughSpace,_that.textChars);case NodeEvent_IncomingText() when incomingText != null:
+return incomingText(_that.session,_that.text);case NodeEvent_IncomingProgress() when incomingProgress != null:
 return incomingProgress(_that.session,_that.fileId,_that.received,_that.size);case NodeEvent_FileReceived() when fileReceived != null:
 return fileReceived(_that.session,_that.fileId,_that.path);case NodeEvent_IncomingInterrupted() when incomingInterrupted != null:
 return incomingInterrupted(_that.session,_that.fileId);case NodeEvent_IncomingResumed() when incomingResumed != null:
@@ -182,14 +186,15 @@ return incomingCancelled(_that.session,_that.byPeer);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( NearbyDevice device)  deviceFound,required TResult Function( String fingerprint)  deviceLost,required TResult Function( String ip,  String name,  int version)  deviceIncompatible,required TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode)  incomingVerifying,required TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode,  List<TransferFile> files,  BigInt totalSize,  bool enoughSpace)  incomingOffer,required TResult Function( String session,  String fileId,  BigInt received,  BigInt size)  incomingProgress,required TResult Function( String session,  String fileId,  String path)  fileReceived,required TResult Function( String session,  String fileId)  incomingInterrupted,required TResult Function( String session,  String fileId)  incomingResumed,required TResult Function( String session,  String fileId,  String error)  fileFailed,required TResult Function( String session)  incomingFinished,required TResult Function( String session,  bool byPeer)  incomingCancelled,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( NearbyDevice device)  deviceFound,required TResult Function( String fingerprint)  deviceLost,required TResult Function( String ip,  String name,  int version)  deviceIncompatible,required TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode)  incomingVerifying,required TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode,  List<TransferFile> files,  BigInt totalSize,  bool enoughSpace,  int? textChars)  incomingOffer,required TResult Function( String session,  ReceivedText text)  incomingText,required TResult Function( String session,  String fileId,  BigInt received,  BigInt size)  incomingProgress,required TResult Function( String session,  String fileId,  String path)  fileReceived,required TResult Function( String session,  String fileId)  incomingInterrupted,required TResult Function( String session,  String fileId)  incomingResumed,required TResult Function( String session,  String fileId,  String error)  fileFailed,required TResult Function( String session)  incomingFinished,required TResult Function( String session,  bool byPeer)  incomingCancelled,}) {final _that = this;
 switch (_that) {
 case NodeEvent_DeviceFound():
 return deviceFound(_that.device);case NodeEvent_DeviceLost():
 return deviceLost(_that.fingerprint);case NodeEvent_DeviceIncompatible():
 return deviceIncompatible(_that.ip,_that.name,_that.version);case NodeEvent_IncomingVerifying():
 return incomingVerifying(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode);case NodeEvent_IncomingOffer():
-return incomingOffer(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode,_that.files,_that.totalSize,_that.enoughSpace);case NodeEvent_IncomingProgress():
+return incomingOffer(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode,_that.files,_that.totalSize,_that.enoughSpace,_that.textChars);case NodeEvent_IncomingText():
+return incomingText(_that.session,_that.text);case NodeEvent_IncomingProgress():
 return incomingProgress(_that.session,_that.fileId,_that.received,_that.size);case NodeEvent_FileReceived():
 return fileReceived(_that.session,_that.fileId,_that.path);case NodeEvent_IncomingInterrupted():
 return incomingInterrupted(_that.session,_that.fileId);case NodeEvent_IncomingResumed():
@@ -210,14 +215,15 @@ return incomingCancelled(_that.session,_that.byPeer);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( NearbyDevice device)?  deviceFound,TResult? Function( String fingerprint)?  deviceLost,TResult? Function( String ip,  String name,  int version)?  deviceIncompatible,TResult? Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode)?  incomingVerifying,TResult? Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode,  List<TransferFile> files,  BigInt totalSize,  bool enoughSpace)?  incomingOffer,TResult? Function( String session,  String fileId,  BigInt received,  BigInt size)?  incomingProgress,TResult? Function( String session,  String fileId,  String path)?  fileReceived,TResult? Function( String session,  String fileId)?  incomingInterrupted,TResult? Function( String session,  String fileId)?  incomingResumed,TResult? Function( String session,  String fileId,  String error)?  fileFailed,TResult? Function( String session)?  incomingFinished,TResult? Function( String session,  bool byPeer)?  incomingCancelled,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( NearbyDevice device)?  deviceFound,TResult? Function( String fingerprint)?  deviceLost,TResult? Function( String ip,  String name,  int version)?  deviceIncompatible,TResult? Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode)?  incomingVerifying,TResult? Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode,  List<TransferFile> files,  BigInt totalSize,  bool enoughSpace,  int? textChars)?  incomingOffer,TResult? Function( String session,  ReceivedText text)?  incomingText,TResult? Function( String session,  String fileId,  BigInt received,  BigInt size)?  incomingProgress,TResult? Function( String session,  String fileId,  String path)?  fileReceived,TResult? Function( String session,  String fileId)?  incomingInterrupted,TResult? Function( String session,  String fileId)?  incomingResumed,TResult? Function( String session,  String fileId,  String error)?  fileFailed,TResult? Function( String session)?  incomingFinished,TResult? Function( String session,  bool byPeer)?  incomingCancelled,}) {final _that = this;
 switch (_that) {
 case NodeEvent_DeviceFound() when deviceFound != null:
 return deviceFound(_that.device);case NodeEvent_DeviceLost() when deviceLost != null:
 return deviceLost(_that.fingerprint);case NodeEvent_DeviceIncompatible() when deviceIncompatible != null:
 return deviceIncompatible(_that.ip,_that.name,_that.version);case NodeEvent_IncomingVerifying() when incomingVerifying != null:
 return incomingVerifying(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode);case NodeEvent_IncomingOffer() when incomingOffer != null:
-return incomingOffer(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode,_that.files,_that.totalSize,_that.enoughSpace);case NodeEvent_IncomingProgress() when incomingProgress != null:
+return incomingOffer(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode,_that.files,_that.totalSize,_that.enoughSpace,_that.textChars);case NodeEvent_IncomingText() when incomingText != null:
+return incomingText(_that.session,_that.text);case NodeEvent_IncomingProgress() when incomingProgress != null:
 return incomingProgress(_that.session,_that.fileId,_that.received,_that.size);case NodeEvent_FileReceived() when fileReceived != null:
 return fileReceived(_that.session,_that.fileId,_that.path);case NodeEvent_IncomingInterrupted() when incomingInterrupted != null:
 return incomingInterrupted(_that.session,_that.fileId);case NodeEvent_IncomingResumed() when incomingResumed != null:
@@ -530,7 +536,7 @@ as String,
 
 
 class NodeEvent_IncomingOffer extends NodeEvent {
-  const NodeEvent_IncomingOffer({required this.session, required this.fingerprint, required this.senderName, required this.senderKind, required this.verificationCode, required  List<TransferFile> files, required this.totalSize, required this.enoughSpace}): _files = files,super._();
+  const NodeEvent_IncomingOffer({required this.session, required this.fingerprint, required this.senderName, required this.senderKind, required this.verificationCode, required  List<TransferFile> files, required this.totalSize, required this.enoughSpace, this.textChars}): _files = files,super._();
   
 
 /// Session id.
@@ -557,6 +563,9 @@ class NodeEvent_IncomingOffer extends NodeEvent {
 /// Whether the save folder has room for the files. If not, the offer can only be
 /// declined, which tells the sender why.
  final  bool enoughSpace;
+/// If text is on offer, how many characters it has; there are no files then. The text
+/// itself comes with `IncomingText`, once the user has accepted.
+ final  int? textChars;
 
 /// Create a copy of NodeEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -568,18 +577,18 @@ $NodeEvent_IncomingOfferCopyWith<NodeEvent_IncomingOffer> get copyWith => _$Node
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is NodeEvent_IncomingOffer&&(identical(other.session, session) || other.session == session)&&(identical(other.fingerprint, fingerprint) || other.fingerprint == fingerprint)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.senderKind, senderKind) || other.senderKind == senderKind)&&(identical(other.verificationCode, verificationCode) || other.verificationCode == verificationCode)&&const DeepCollectionEquality().equals(other.files, _files)&&(identical(other.totalSize, totalSize) || other.totalSize == totalSize)&&(identical(other.enoughSpace, enoughSpace) || other.enoughSpace == enoughSpace));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is NodeEvent_IncomingOffer&&(identical(other.session, session) || other.session == session)&&(identical(other.fingerprint, fingerprint) || other.fingerprint == fingerprint)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.senderKind, senderKind) || other.senderKind == senderKind)&&(identical(other.verificationCode, verificationCode) || other.verificationCode == verificationCode)&&const DeepCollectionEquality().equals(other.files, _files)&&(identical(other.totalSize, totalSize) || other.totalSize == totalSize)&&(identical(other.enoughSpace, enoughSpace) || other.enoughSpace == enoughSpace)&&(identical(other.textChars, textChars) || other.textChars == textChars));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,session,fingerprint,senderName,senderKind,verificationCode,const DeepCollectionEquality().hash(_files),totalSize,enoughSpace);
+    return Object.hash(runtimeType,session,fingerprint,senderName,senderKind,verificationCode,const DeepCollectionEquality().hash(_files),totalSize,enoughSpace,textChars);
 }
 
 @override
 String toString() {
-    return 'NodeEvent.incomingOffer(session: $session, fingerprint: $fingerprint, senderName: $senderName, senderKind: $senderKind, verificationCode: $verificationCode, files: $files, totalSize: $totalSize, enoughSpace: $enoughSpace)';
+    return 'NodeEvent.incomingOffer(session: $session, fingerprint: $fingerprint, senderName: $senderName, senderKind: $senderKind, verificationCode: $verificationCode, files: $files, totalSize: $totalSize, enoughSpace: $enoughSpace, textChars: $textChars)';
 }
 
 
@@ -590,7 +599,7 @@ abstract mixin class $NodeEvent_IncomingOfferCopyWith<$Res> implements $NodeEven
   factory $NodeEvent_IncomingOfferCopyWith(NodeEvent_IncomingOffer value, $Res Function(NodeEvent_IncomingOffer) _then) = _$NodeEvent_IncomingOfferCopyWithImpl;
 @useResult
 $Res call({
- String session, String fingerprint, String senderName, DeviceKind senderKind, String verificationCode, List<TransferFile> files, BigInt totalSize, bool enoughSpace
+ String session, String fingerprint, String senderName, DeviceKind senderKind, String verificationCode, List<TransferFile> files, BigInt totalSize, bool enoughSpace, int? textChars
 });
 
 
@@ -607,7 +616,7 @@ class _$NodeEvent_IncomingOfferCopyWithImpl<$Res>
 
 /// Create a copy of NodeEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? session = null,Object? fingerprint = null,Object? senderName = null,Object? senderKind = null,Object? verificationCode = null,Object? files = null,Object? totalSize = null,Object? enoughSpace = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? session = null,Object? fingerprint = null,Object? senderName = null,Object? senderKind = null,Object? verificationCode = null,Object? files = null,Object? totalSize = null,Object? enoughSpace = null,Object? textChars = freezed,}) {
   return _then(NodeEvent_IncomingOffer(
 session: null == session ? _self.session : session // ignore: cast_nullable_to_non_nullable
 as String,fingerprint: null == fingerprint ? _self.fingerprint : fingerprint // ignore: cast_nullable_to_non_nullable
@@ -617,7 +626,80 @@ as DeviceKind,verificationCode: null == verificationCode ? _self.verificationCod
 as String,files: null == files ? _self._files : files // ignore: cast_nullable_to_non_nullable
 as List<TransferFile>,totalSize: null == totalSize ? _self.totalSize : totalSize // ignore: cast_nullable_to_non_nullable
 as BigInt,enoughSpace: null == enoughSpace ? _self.enoughSpace : enoughSpace // ignore: cast_nullable_to_non_nullable
-as bool,
+as bool,textChars: freezed == textChars ? _self.textChars : textChars // ignore: cast_nullable_to_non_nullable
+as int?,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class NodeEvent_IncomingText extends NodeEvent {
+  const NodeEvent_IncomingText({required this.session, required this.text}): super._();
+  
+
+/// Session id.
+ final  String session;
+/// The text, ready to show.
+ final  ReceivedText text;
+
+/// Create a copy of NodeEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$NodeEvent_IncomingTextCopyWith<NodeEvent_IncomingText> get copyWith => _$NodeEvent_IncomingTextCopyWithImpl<NodeEvent_IncomingText>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is NodeEvent_IncomingText&&(identical(other.session, session) || other.session == session)&&(identical(other.text, text) || other.text == text));
+}
+
+
+@override
+int get hashCode {
+    return Object.hash(runtimeType,session,text);
+}
+
+@override
+String toString() {
+    return 'NodeEvent.incomingText(session: $session, text: $text)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $NodeEvent_IncomingTextCopyWith<$Res> implements $NodeEventCopyWith<$Res> {
+  factory $NodeEvent_IncomingTextCopyWith(NodeEvent_IncomingText value, $Res Function(NodeEvent_IncomingText) _then) = _$NodeEvent_IncomingTextCopyWithImpl;
+@useResult
+$Res call({
+ String session, ReceivedText text
+});
+
+
+
+
+}
+/// @nodoc
+class _$NodeEvent_IncomingTextCopyWithImpl<$Res>
+    implements $NodeEvent_IncomingTextCopyWith<$Res> {
+  _$NodeEvent_IncomingTextCopyWithImpl(this._self, this._then);
+
+  final NodeEvent_IncomingText _self;
+  final $Res Function(NodeEvent_IncomingText) _then;
+
+/// Create a copy of NodeEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? session = null,Object? text = null,}) {
+  return _then(NodeEvent_IncomingText(
+session: null == session ? _self.session : session // ignore: cast_nullable_to_non_nullable
+as String,text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
+as ReceivedText,
   ));
 }
 

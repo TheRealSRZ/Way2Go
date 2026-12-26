@@ -1,7 +1,7 @@
 /// What notifications say, on Android and Windows alike, and when there is something to say.
 ///
-/// Notifications can be seen by whoever looks at the screen, so they hold no file names, folders
-/// or verification codes. Device names were chosen by other devices, so they go through
+/// Notifications can be seen by whoever looks at the screen, so they hold no file names, folders,
+/// verification codes or text that was sent, nor how long it is. Device names were chosen by other devices, so they go through
 /// [noticeName].
 library;
 
@@ -15,7 +15,7 @@ import 'state/outgoing.dart';
 
 /// Why there is a notification.
 enum NoticeKind {
-  /// Another device wants to send files.
+  /// Another device wants to send something.
   offer,
 
   /// This user has to compare codes before a transfer in line can start.
@@ -108,11 +108,15 @@ TransferNotice? describeTransfers(
   OutgoingTransfer? outgoing, {
   int waiting = 0,
 }) {
-  final receiving = incoming?.running;
+  var receiving = incoming?.running;
+  // Accepted text is there at once.
+  if (receiving != null && receiving.isText) {
+    receiving = receiving.paused?.running;
+  }
   final sending = outgoing != null && outgoing.isActive ? outgoing : null;
   final more = waiting == 0 ? '' : ' · ${l10n.moreWaiting(waiting)}';
 
-  if (receiving != null && sending != null) {
+  if (receiving != null && sending != null && !sending.isText) {
     final total = receiving.totalSize + sending.totalSize;
     final done = receiving.receivedBytes + sending.sentBytes;
     return TransferNotice(
@@ -139,10 +143,17 @@ TransferNotice? describeTransfers(
   }
   if (sending != null) {
     final name = noticeName(l10n, sending.device.name);
-    final files = sending.files.isEmpty
+    final files = sending.isText
+        ? l10n.kindText
+        : sending.files.isEmpty
         ? 'Way2Go'
         : l10n.fileCount(sending.files.length);
     switch (sending.status) {
+      case SendStatus.sending when sending.isText:
+        return TransferNotice(
+          title: l10n.ongoingSending(name),
+          text: '$files$more',
+        );
       case SendStatus.sending:
         final percent = _percent(sending.sentBytes, sending.totalSize);
         return TransferNotice(
@@ -180,14 +191,25 @@ int _percent(int done, int total) {
   return (done * 100 ~/ total).clamp(0, 100);
 }
 
+/// Says what a sender waiting for an answer wants, as far as this device knows. `name` is the
+/// sender's name as it is to be shown.
+String wantsToSend(AppLocalizations l10n, IncomingTransfer t, String name) =>
+    t.status == IncomingStatus.verifying
+    ? l10n.wantsToSendSomething(name)
+    : t.isText
+    ? l10n.wantsToSendText(name)
+    : l10n.wantsToSendFiles(name);
+
 /// The notification for a sender waiting for an answer, or null.
 OfferNotice? describeOffer(AppLocalizations l10n, IncomingTransfer? incoming) {
   if (incoming == null || !incoming.isPrompt) return null;
   return OfferNotice(
     session: incoming.session,
-    title: l10n.wantsToSendFiles(_titleName(l10n, incoming.senderName)),
+    title: wantsToSend(l10n, incoming, _titleName(l10n, incoming.senderName)),
     text: incoming.status == IncomingStatus.verifying
         ? l10n.noticeOpenToCompare
+        : incoming.isText
+        ? l10n.noticeOfferText
         : l10n.noticeOffer(
             incoming.files.length,
             formatBytes(l10n, incoming.totalSize),
@@ -207,12 +229,13 @@ Notice? describeCode(AppLocalizations l10n, OutgoingTransfer t) {
 
 /// The notification for an incoming transfer that ended, or null if there is nothing to tell:
 /// it is not over, this user ended it, or it never got past the question whether to accept it
-/// (`accepted` is false).
+/// (`accepted` is false). Text needs none either: it is on screen as soon as it is accepted.
 Notice? describeReceived(
   AppLocalizations l10n,
   IncomingTransfer t, {
   required bool accepted,
 }) {
+  if (t.isText) return null;
   final name = _titleName(l10n, t.senderName);
   final total = t.files.length;
   final saved = t.saved.length;
@@ -246,14 +269,24 @@ Notice? describeSent(AppLocalizations l10n, OutgoingTransfer t) {
   final name = _titleName(l10n, t.device.name);
   final (String title, String text) message;
   switch (t.status) {
+    case SendStatus.done when t.isText:
+      message = (l10n.textSent, l10n.toDevice(name));
     case SendStatus.done:
       message = (l10n.noticeSent(t.files.length), l10n.toDevice(name));
     case SendStatus.failed when t.failure == SendFailure.pinRequired:
       message = (l10n.noticeAsksForPin(name), l10n.noticeOpenToEnterPin);
     case SendStatus.failed when t.failure == SendFailure.declined:
-      message = (l10n.noticeNotAccepted(name), l10n.noticeOpenToRetry);
+      message = (
+        t.isText
+            ? l10n.noticeTextNotAccepted(name)
+            : l10n.noticeNotAccepted(name),
+        l10n.noticeOpenToRetry,
+      );
     case SendStatus.failed:
-      message = (l10n.noticeNotSent(name), l10n.noticeSeeWhatWentWrong);
+      message = (
+        t.isText ? l10n.noticeTextNotSent(name) : l10n.noticeNotSent(name),
+        l10n.noticeSeeWhatWentWrong,
+      );
     default:
       return null;
   }

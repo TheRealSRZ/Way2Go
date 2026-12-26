@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../rust/api/types.dart';
 import 'progress.dart';
+import 'received_texts.dart';
 import 'providers.dart';
 import 'settings.dart';
 import 'trusted.dart';
@@ -34,6 +35,7 @@ class IncomingTransfer {
     required this.verificationCode,
     required this.files,
     required this.totalSize,
+    this.textChars,
     this.enoughSpace = true,
     this.status = IncomingStatus.asking,
     this.received = const {},
@@ -52,6 +54,12 @@ class IncomingTransfer {
   final String verificationCode;
   final List<TransferFile> files;
   final int totalSize;
+
+  /// How many characters the text has, if text is on offer instead of files. The text itself goes
+  /// to [receivedTextsProvider] once it is accepted.
+  final int? textChars;
+
+  bool get isText => textChars != null;
 
   /// Whether the files fit. If not, the offer can only be declined.
   final bool enoughSpace;
@@ -114,6 +122,7 @@ class IncomingTransfer {
     verificationCode: verificationCode,
     files: files,
     totalSize: totalSize,
+    textChars: textChars,
     enoughSpace: enoughSpace,
     status: status ?? this.status,
     received: received ?? this.received,
@@ -208,6 +217,7 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
           verificationCode: event.verificationCode,
           files: event.files,
           totalSize: event.totalSize.toInt(),
+          textChars: event.textChars,
           enoughSpace: event.enoughSpace,
           paused: _running,
         );
@@ -221,8 +231,25 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
         } else if (paused != null && session == paused.session) {
           state = current.copyWith(paused: _advance(paused, event));
         }
+        if (event is NodeEvent_IncomingText) {
+          for (final t in [current, ?paused]) {
+            if (t.session == session) _keepText(t, event.text);
+          }
+        }
     }
   }
+
+  /// Hands over the text of `t`, which this user has accepted. It is not kept here, where the next
+  /// offer takes the place of this one.
+  void _keepText(IncomingTransfer t, ReceivedText text) => ref
+      .read(receivedTextsProvider.notifier)
+      .add(
+        session: t.session,
+        fingerprint: t.fingerprint,
+        senderName: t.senderName,
+        senderKind: t.senderKind,
+        text: text,
+      );
 
   /// Whether a sender may ask at all. The core has turned away devices that are not on the
   /// list already; this covers a change of the setting in the meantime.
@@ -243,6 +270,7 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
 
   static String? _sessionOf(NodeEvent event) => switch (event) {
     NodeEvent_IncomingProgress(:final session) => session,
+    NodeEvent_IncomingText(:final session) => session,
     NodeEvent_FileReceived(:final session) => session,
     NodeEvent_IncomingInterrupted(:final session) => session,
     NodeEvent_IncomingResumed(:final session) => session,
@@ -301,7 +329,7 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
           failed: {...t.failed, fileId: error},
           interrupted: t.interrupted.difference({fileId}),
         );
-      case NodeEvent_IncomingFinished():
+      case NodeEvent_IncomingFinished() || NodeEvent_IncomingText():
         return t.copyWith(
           status: IncomingStatus.finished,
           interrupted: const {},

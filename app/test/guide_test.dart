@@ -315,7 +315,10 @@ void main() {
       expect(find.text('Two optional permissions'), findsOneWidget);
       expect(find.textContaining('Firewall'), findsNothing);
       await tapNext(tester);
-      expect(find.textContaining('share files to Way2Go'), findsOneWidget);
+      expect(
+        find.textContaining('share files, text or a link to Way2Go'),
+        findsOneWidget,
+      );
       expect(find.textContaining('drag files'), findsNothing);
     });
 

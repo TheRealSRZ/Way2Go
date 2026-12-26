@@ -1,11 +1,12 @@
 //! The Windows calls behind [`crate::api::network`] and [`crate::api::app`]: the Network List
-//! Manager, the Windows Firewall API, and opening Settings or Way2Go's website. This is the only
+//! Manager, the Windows Firewall API, and opening Settings or a web page. This is the only
 //! module of the app with `unsafe` code of its own, because COM needs it. It only reads; it never
 //! changes the network or the firewall.
 
 use std::path::Path;
 
 use way2go_core::firewall::{FirewallProfile, FirewallProfiles, FirewallRule, expand_variables};
+use way2go_core::link::WebLink;
 use way2go_core::net::{ConnectedNetwork, NetworkCategory};
 use windows::Win32::Foundation::E_FAIL;
 use windows::Win32::NetworkManagement::WindowsFirewall::{
@@ -59,7 +60,19 @@ pub(crate) fn read(exe: &Path) -> Option<(Vec<ConnectedNetwork>, FirewallPolicy)
 pub(crate) fn open_address(address: PCWSTR) -> bool {
     // PCWSTR is a raw pointer and cannot move to the thread below; a copy of the text can.
     // SAFETY: the only callers pass `w!` literals, which are valid and NUL-terminated.
-    let address = windows::core::HSTRING::from_wide(unsafe { address.as_wide() });
+    shell_open(windows::core::HSTRING::from_wide(unsafe {
+        address.as_wide()
+    }))
+}
+
+/// Opens a link another device sent, as clicking it in a browser would. The shell would also run
+/// programs and open folders, so this takes only a [`WebLink`]: always `http` or `https`, plain
+/// ASCII, of limited length, and without quotes, spaces or backslashes.
+pub(crate) fn open_link(link: &WebLink) -> bool {
+    shell_open(windows::core::HSTRING::from(link.address()))
+}
+
+fn shell_open(address: windows::core::HSTRING) -> bool {
     // The shell asks for a single-threaded apartment.
     in_new_apartment(COINIT_APARTMENTTHREADED, move || {
         // SAFETY: every string is NUL-terminated and outlives the call; no window owns it.

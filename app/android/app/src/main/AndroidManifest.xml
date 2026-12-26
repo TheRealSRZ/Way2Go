@@ -57,8 +57,8 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- Puts Way2Go in the share menu for any kind of file. ShareReceiver.kt treats
-                 what arrives as untrusted, and the user still picks the device. -->
+            <!-- Puts Way2Go in the share menu for any kind of file, and for text and links.
+                 ShareReceiver.kt treats what arrives as untrusted, and the user still picks the device. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <action android:name="android.intent.action.SEND_MULTIPLE"/>

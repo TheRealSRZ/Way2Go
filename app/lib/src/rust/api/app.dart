@@ -7,7 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `checked_link`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`
 
 /// The version of this build, such as `0.3.0`. It comes from this crate's `Cargo.toml`; tests
 /// check that it is the same as the version in `pubspec.yaml`.
@@ -18,8 +19,18 @@ String appVersion() => RustLib.instance.api.crateApiAppAppVersion();
 Future<bool> openWebPage({required WebPage page}) =>
     RustLib.instance.api.crateApiAppOpenWebPage(page: page);
 
+/// Opens a link from received text in the default browser on Windows, after the user saw its host
+/// and asked for it. Returns whether Windows opened it; always false on other systems (Android has
+/// its own way, in `TextTools.kt`).
+///
+/// The address must be one that `ReceivedText::link` gave. It has been through the app since, so
+/// everything is checked again here, right before the call.
+Future<bool> openWebLink({required String address}) =>
+    RustLib.instance.api.crateApiAppOpenWebLink(address: address);
+
 /// A page of Way2Go's website that the app can open in the user's browser. The addresses are
-/// fixed here, so nothing that came from the network can ever choose one.
+/// fixed here, so nothing that came from the network can choose one. A link another device sent
+/// goes through [`open_web_link`].
 enum WebPage {
   /// What changed in each version: <https://way2go.fyi/changelog>.
   changelog,

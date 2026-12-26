@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
 import 'rust/api/types.dart';
+import 'screens/write_text_screen.dart';
 import 'screens/send_screen.dart';
 import 'screens/transfers_screen.dart';
 import 'state/outgoing.dart';
@@ -20,12 +21,22 @@ typedef PathPicker = Future<List<String>?> Function(BuildContext context);
 /// The picker the app uses. Tests override it.
 final pathPickerProvider = Provider<PathPicker>((ref) => pickPaths);
 
-/// Files on Android; files or a folder on Windows.
-Future<List<String>?> pickPaths(BuildContext context) async {
-  final l10n = context.l10n;
-  var folder = false;
-  if (Platform.isWindows) {
-    final choice = await showModalBottomSheet<bool>(
+/// What a send can hold.
+enum SendKind { files, folder, text }
+
+/// Asks what to send. Returns null if the user cancelled.
+typedef KindChooser = Future<SendKind?> Function(BuildContext context);
+
+/// How [sendTo] asks what to send, or null to go straight to the files. Windows has to ask anyway,
+/// because its dialogs show either files or folders. On Android that would be one more tap for
+/// every file, so text starts with a button of its own on the home screen. Tests override it.
+final kindChooserProvider = Provider<KindChooser?>(
+  (ref) => Platform.isWindows ? chooseKind : null,
+);
+
+/// Files, a folder, or text (without `text`, only the first two).
+Future<SendKind?> chooseKind(BuildContext context, {bool text = true}) =>
+    showModalBottomSheet<SendKind>(
       context: context,
       showDragHandle: true,
       builder: (context) => SafeArea(
@@ -35,20 +46,38 @@ Future<List<String>?> pickPaths(BuildContext context) async {
             ListTile(
               leading: const Icon(Icons.insert_drive_file_outlined),
               title: Text(context.l10n.chooseFiles),
-              onTap: () => Navigator.pop(context, false),
+              onTap: () => Navigator.pop(context, SendKind.files),
             ),
             ListTile(
               leading: const Icon(Icons.folder_outlined),
               title: Text(context.l10n.chooseFolder),
-              onTap: () => Navigator.pop(context, true),
+              onTap: () => Navigator.pop(context, SendKind.folder),
             ),
+            if (text)
+              ListTile(
+                leading: const Icon(Icons.notes),
+                title: Text(context.l10n.writeTextOrPasteLink),
+                onTap: () => Navigator.pop(context, SendKind.text),
+              ),
           ],
         ),
       ),
     );
-    if (choice == null) return null;
-    folder = choice;
-  }
+
+/// Files on Android; files or a folder on Windows.
+Future<List<String>?> pickPaths(BuildContext context) async {
+  final kind = Platform.isWindows
+      ? await chooseKind(context, text: false)
+      : SendKind.files;
+  if (kind == null || !context.mounted) return null;
+  return _pick(context, folder: kind == SendKind.folder);
+}
+
+Future<List<String>?> _pick(
+  BuildContext context, {
+  required bool folder,
+}) async {
+  final l10n = context.l10n;
   if (folder) {
     final uri = await FilePicker.pickDirectory(
       dialogTitle: l10n.chooseFolderTitle,
@@ -118,8 +147,8 @@ class PreparingDialog extends StatelessWidget {
   );
 }
 
-/// Takes the files that were shared to or dropped on Way2Go, or else asks for some, puts them in
-/// line for `device` and opens the progress screen.
+/// Takes the files or text waiting on the home screen, or else asks what to send, puts it in line
+/// for `device` and opens the progress screen.
 ///
 /// A device using the name of a trusted device with another identity is not sent to: the
 /// user is warned instead, and must remove the trusted entry and verify again.
@@ -148,12 +177,19 @@ Future<void> sendTo(
     return;
   }
   final handedOver = ref.read(readyFilesProvider.notifier).take();
-  final paths =
-      handedOver?.paths ?? await ref.read(pathPickerProvider)(context);
+  final (paths, text) = handedOver == null
+      ? await _askWhat(context, ref, device)
+      : (handedOver.paths, handedOver.text);
   if (paths == null || !context.mounted) return;
   final id = ref
       .read(sendQueueProvider.notifier)
-      .add(device, paths, verified: verified, shareId: handedOver?.shareId);
+      .add(
+        device,
+        paths,
+        text: text,
+        verified: verified,
+        shareId: handedOver?.shareId,
+      );
   // One that has to wait its turn is better seen among the others.
   final waits = ref
       .read(sendQueueProvider)
@@ -166,4 +202,24 @@ Future<void> sendTo(
   } else {
     await Navigator.of(context).push(route);
   }
+}
+
+/// Asks what to send to `device`: paths, or none and a text. Without paths, the user cancelled.
+Future<(List<String>?, String?)> _askWhat(
+  BuildContext context,
+  WidgetRef ref,
+  NearbyDevice device,
+) async {
+  final ask = ref.read(kindChooserProvider);
+  if (ask == null) return (await ref.read(pathPickerProvider)(context), null);
+  final kind = await ask(context);
+  if (kind == null || !context.mounted) return (null, null);
+  if (kind == SendKind.text) {
+    final name =
+        ref.read(trustedProvider)[device.fingerprint]?.displayName ??
+        device.name;
+    final text = await writeText(context, deviceName: name);
+    return (text == null ? null : const <String>[], text);
+  }
+  return (await _pick(context, folder: kind == SendKind.folder), null);
 }

@@ -7,9 +7,11 @@ import '../format.dart';
 import '../l10n.dart';
 import '../state/incoming.dart';
 import '../state/providers.dart';
+import '../state/received_texts.dart';
 import '../state/trusted.dart';
 import '../widgets/common.dart';
 import '../widgets/trust.dart';
+import 'received_text_screen.dart';
 
 /// Opens [ReceiveScreen], of which there is never more than one: it always shows the current
 /// transfer, so a second one would only bury the first.
@@ -26,6 +28,24 @@ class ReceiveRoute {
     );
     _route = route;
     unawaited(navigator.push(route));
+  }
+
+  /// Opens `text`, which this user has just accepted, in the place of the screen, or with `keep` on
+  /// top of it.
+  void showText(
+    NavigatorState navigator,
+    IncomingMessage text, {
+    required bool keep,
+  }) {
+    final open = _route;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => ReceivedTextScreen(message: text),
+    );
+    if (!keep && open != null && open.isCurrent) {
+      unawaited(navigator.pushReplacement(route));
+    } else {
+      unawaited(navigator.push(route));
+    }
   }
 
   /// Whether `route` is this screen.
@@ -105,8 +125,9 @@ class ReceiveScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 // First, because it is what people look for once files move.
-                if (t.status == IncomingStatus.receiving ||
-                    t.status == IncomingStatus.finished)
+                if (!t.isText &&
+                    (t.status == IncomingStatus.receiving ||
+                        t.status == IncomingStatus.finished))
                   OverallProgress(
                     done: t.receivedBytes,
                     total: t.totalSize,
@@ -122,6 +143,7 @@ class ReceiveScreen extends ConsumerWidget {
                         : null,
                   ),
                 if (t.status == IncomingStatus.finished &&
+                    !t.isText &&
                     saveDir.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(l10n.savedIn, style: theme.textTheme.labelMedium),
@@ -155,6 +177,11 @@ class ReceiveScreen extends ConsumerWidget {
                   Text(
                     '${l10n.fileCount(t.files.length)} · '
                     '${formatBytes(l10n, t.totalSize)}',
+                    style: theme.textTheme.labelLarge,
+                  ),
+                if (t.textChars case final chars?)
+                  Text(
+                    l10n.textLength(chars),
                     style: theme.textTheme.labelLarge,
                   ),
               ],
@@ -208,7 +235,10 @@ class ReceiveScreen extends ConsumerWidget {
     final files = t.files.length;
     final size = formatBytes(l10n, t.totalSize);
     return switch (t.status) {
-      IncomingStatus.verifying => l10n.wantsToSendFiles(t.senderName),
+      IncomingStatus.verifying => l10n.wantsToSendSomething(t.senderName),
+      IncomingStatus.asking when t.isText => l10n.wantsToSendText(t.senderName),
+      IncomingStatus.receiving ||
+      IncomingStatus.finished when t.isText => l10n.textArrived,
       IncomingStatus.asking => l10n.wantsToSend(t.senderName, files, size),
       IncomingStatus.receiving when t.waitingForSender => l10n.waitingForSender,
       IncomingStatus.receiving => l10n.receiving(files, size),

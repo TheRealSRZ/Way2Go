@@ -144,7 +144,7 @@ async fn accepted_text_arrives_once_and_unchanged() {
     let mut sending = rx.send(SECRET);
     let offer = rx.next_offer().await;
     assert_eq!(offer.text_chars, Some(SECRET.chars().count()));
-    assert!(offer.files.is_empty());
+    assert_eq!(offer.files.len(), 0);
     assert_eq!(offer.total_size(), 0);
     assert!(offer.enough_space);
     // Whoever logs the offer does not log the text.

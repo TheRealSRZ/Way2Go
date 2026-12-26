@@ -261,9 +261,7 @@ async fn receive(
             }
             ReceiverEvent::Interrupted { file_id, .. } => {
                 progress.clear_line();
-                println!(
-                    "Connection lost during file {file_id}; waiting for the sender to resume."
-                );
+                println!("Connection lost during file {file_id}; waiting for the sender.");
             }
             ReceiverEvent::Resumed { file_id, .. } => {
                 progress.clear_line();

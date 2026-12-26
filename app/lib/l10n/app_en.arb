@@ -412,12 +412,12 @@
       }
     }
   },
-  "shareNoFilesTitle": "No files in that share",
+  "shareNoFilesTitle": "Nothing to send in that share",
   "@shareNoFilesTitle": {
     "description": "Another app shared something that is not a file"
   },
   "shareFailedTitle": "The shared files could not be read",
-  "shareNoFilesBody": "Way2Go sends files. To send text or a link, save it as a file first.",
+  "shareNoFilesBody": "Way2Go sends files, text and links. That share had none of them.",
   "shareUnreadableBody": "The other app did not let Way2Go read them. Save the files to this phone, then share them from the Files app.",
   "shareNoSpaceBody": "This phone needs free space for a temporary copy of shared files. Free some space, or pick a device below and choose the files there.",
   "chooseDeviceBelow": "Choose a device below. {names}",
@@ -1555,8 +1555,151 @@
   "guideSendTitle": "Send your first files",
   "guideChooseAndroid": "Choose a device on the home screen, then choose your files.",
   "guideChoosePc": "Choose a device on the home screen, then choose files or a folder.",
-  "guideShare": "Or start in another app: share files to Way2Go, then choose a device.",
+  "guideShare": "Or start in another app: share files, text or a link to Way2Go, then choose a device.",
   "guideDrag": "Or drag files onto the Way2Go window, then choose a device.",
   "guideReceive": "To receive, keep Way2Go open. You see who is sending, then choose Accept or Decline.",
-  "guideOpenAgain": "You can open this guide again from Settings."
+  "guideOpenAgain": "You can open this guide again from Settings.",
+  "writeText": "Write text",
+  "@writeText": {
+    "description": "Button that opens a screen to write or paste text to send. Little room"
+  },
+  "writeTextOrPasteLink": "Write text or paste a link",
+  "@writeTextOrPasteLink": {
+    "description": "Choice next to choosing files or a folder"
+  },
+  "textOrLink": "Text or link",
+  "@textOrLink": {
+    "description": "Label of the text field"
+  },
+  "pasteText": "Paste",
+  "@pasteText": {
+    "description": "Button that puts what was copied into the text field"
+  },
+  "textEmpty": "Type or paste something first.",
+  "@textEmpty": {
+    "description": "Shown when the user sends without typing anything"
+  },
+  "textTooLongTitle": "That text is too long",
+  "textTooLongBody": "Save it as a file, then send the file.",
+  "textTooLong": "That text is too long. Save it as a file, then send the file.",
+  "@textTooLong": {
+    "description": "Below the text field"
+  },
+  "textReady": "Text ready to send",
+  "@textReady": {
+    "description": "Text that waits for the user to pick a device"
+  },
+  "chooseDeviceForText": "Choose a device below.",
+  "kindText": "Text",
+  "@kindText": {
+    "description": "What a transfer holds, where files have their name. The text itself is not shown"
+  },
+  "wantsToSendSomething": "{name} wants to send you something",
+  "@wantsToSendSomething": {
+    "description": "The other device does not say what before the codes were compared. Also a notification title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "wantsToSendText": "{name} wants to send you text",
+  "@wantsToSendText": {
+    "description": "Also a notification title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "textLength": "The text has {count, plural, one{1 character} other{{count} characters}}.",
+  "@textLength": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "textArrived": "The text arrived",
+  "textNotSaved": "Way2Go does not save this text. Copy it if you want to keep it.",
+  "@textNotSaved": {
+    "description": "Below text from another device"
+  },
+  "hiddenLeftOut": "{count, plural, one{1 hidden character was left out.} other{{count} hidden characters were left out.}}",
+  "@hiddenLeftOut": {
+    "description": "Characters that cannot be seen and could hide what a text really says",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "copyText": "Copy",
+  "@copyText": {
+    "description": "Button that copies the text"
+  },
+  "textCopied": "Copied",
+  "@textCopied": {
+    "description": "The Copy button says this for a moment after it was used"
+  },
+  "openLink": "Open link",
+  "@openLink": {
+    "description": "Button that opens the browser"
+  },
+  "linkLeadsTo": "This link opens a page on",
+  "@linkLeadsTo": {
+    "description": "Above the name of a website"
+  },
+  "linkNotOpened": "No browser opened the link. You can copy it instead.",
+  "textFrom": "Text from {name}",
+  "@textFrom": {
+    "description": "Opens text that arrived",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sendingTextTo": "Sending text to {name}",
+  "@sendingTextTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "textSent": "Text sent",
+  "@textSent": {
+    "description": "Also a notification title"
+  },
+  "failTextNotSupported": "{name} needs a newer Way2Go to receive text. Update Way2Go there, or send the text as a file.",
+  "@failTextNotSupported": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeOfferText": "Open Way2Go to check the code and accept.",
+  "@noticeOfferText": {
+    "description": "Notification text"
+  },
+  "noticeTextNotAccepted": "{name} did not accept the text",
+  "@noticeTextNotAccepted": {
+    "description": "Notification title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeTextNotSent": "The text was not sent to {name}",
+  "@noticeTextNotSent": {
+    "description": "Notification title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }
