@@ -1,4 +1,4 @@
-Way2Go sends files and folders straight from one device to another, over the Wi-Fi network or phone hotspot they share. There is no account, no cloud and no size limit, and it works without an internet connection. You need Way2Go on both devices: Android or Windows.
+Way2Go sends files, folders and text straight from one device to another, over the Wi-Fi network or phone hotspot they share. There is no account, no cloud and no size limit, and it works without an internet connection. Way2Go runs on Android and Windows. An iPhone, a Mac or any other device can download your files in its browser.
 
 <b>How it works</b>
 <ul>
@@ -26,6 +26,7 @@ If a device does not show up, scan its QR code, type its IP address or let Way2G
 
 <b>Handy</b>
 <ul>
+<li>Send to a device without Way2Go: it scans a QR code and downloads the files in its browser. This is encrypted, but weaker than sending from app to app.</li>
 <li>Pick more files while something is sending, and they wait in a queue.</li>
 <li>Interrupted transfers continue where they stopped.</li>
 <li>Transfers keep running with the screen off.</li>
@@ -33,7 +34,7 @@ If a device does not show up, scan its QR code, type its IP address or let Way2G
 
 <b>Permissions</b>
 <ul>
-<li>Network: to find other devices and send files to them.</li>
+<li>Network: to find other devices and send files to them. On Android 17 and newer this is the Nearby devices permission.</li>
 <li>Camera: only to scan a pairing QR code, and only when you open the scanner.</li>
 <li>Notifications: to show the progress of a transfer and files that arrive.</li>
 </ul>

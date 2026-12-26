@@ -1,0 +1,5 @@
+- Send files to an iPhone, a Mac or any device without Way2Go: it downloads them in its browser.
+- Send text and links. They are shown only after Accept, and never saved.
+- Folders with many small files arrive much faster.
+- A warning before you accept files that can run code.
+- Ready for Android 17, which asks before an app may use the local network.

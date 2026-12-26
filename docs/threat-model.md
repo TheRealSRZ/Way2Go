@@ -236,7 +236,7 @@ to the table in section 5.
   handshake, and discovery ignores their datagrams (W2G-27). Allowed are loopback, private and
   link-local addresses, 100.64.0.0/10 (Tailscale, but also carrier networks) and the device's own
   networks.
-- **After v0.3.3, batches of small files** ([protocol.md](protocol.md#batches-of-small-files),
+- **v0.4.0, batches of small files** ([protocol.md](protocol.md#batches-of-small-files),
   `core/src/transfer/server/batch.rs`): a new binary format that is read from the network.
   - *Who can reach it:* only the device whose offer the user accepted, on a connection that proved
     its fingerprint, in a session where both sides agreed on batches. Each file needs its token,

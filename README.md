@@ -201,7 +201,7 @@ cd app && flutter_rust_bridge_codegen generate
 | 7. v0.3.1 | Mandarin, smaller downloads, smoother transfers, portable Windows app only until it is signed (done) |
 | 8. v0.3.2 | Notifications that pop up during and after transfers (done) |
 | 9. v0.3.3 | Security fixes from a review of the code and the downloads (done) |
-| 10. v0.4 | Send to a browser, text and links, faster small files, Android 17, warnings about programs (next release) |
+| 10. v0.4 | Send to a browser, text and links, faster small files, Android 17, warnings about programs (done) |
 | 11. Later | Sending to several devices at once |
 
 ## Contributing

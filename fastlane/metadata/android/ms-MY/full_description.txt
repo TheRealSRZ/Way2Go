@@ -1,4 +1,4 @@
-Way2Go menghantar fail dan folder terus dari satu peranti ke peranti lain, melalui rangkaian Wi-Fi atau hotspot telefon yang dikongsi. Tiada akaun, tiada awan dan tiada had saiz, dan ia berfungsi tanpa sambungan internet. Anda memerlukan Way2Go pada kedua-dua peranti: Android atau Windows.
+Way2Go menghantar fail, folder dan teks terus dari satu peranti ke peranti lain, melalui rangkaian Wi-Fi atau hotspot telefon yang dikongsi. Tiada akaun, tiada awan dan tiada had saiz, dan ia berfungsi tanpa sambungan internet. Way2Go berjalan pada Android dan Windows. iPhone, Mac atau peranti lain boleh memuat turun fail anda dalam penyemak imbasnya.
 
 <b>Cara ia berfungsi</b>
 <ul>
@@ -26,6 +26,7 @@ Jika peranti tidak muncul, imbas kod QRnya, taip alamat IPnya atau biarkan Way2G
 
 <b>Memudahkan</b>
 <ul>
+<li>Hantar ke peranti tanpa Way2Go: peranti itu mengimbas kod QR dan memuat turun fail dalam penyemak imbasnya. Cara ini disulitkan, tetapi lebih lemah daripada penghantaran antara apl.</li>
 <li>Pilih lebih banyak fail semasa penghantaran berjalan, dan fail itu menunggu giliran.</li>
 <li>Pemindahan yang terganggu disambung dari tempat ia berhenti.</li>
 <li>Pemindahan terus berjalan walaupun skrin dimatikan.</li>
@@ -33,7 +34,7 @@ Jika peranti tidak muncul, imbas kod QRnya, taip alamat IPnya atau biarkan Way2G
 
 <b>Kebenaran</b>
 <ul>
-<li>Rangkaian: untuk mencari peranti lain dan menghantar fail kepadanya.</li>
+<li>Rangkaian: untuk mencari peranti lain dan menghantar fail kepadanya. Pada Android 17 dan lebih baharu, ini ialah kebenaran Peranti berdekatan.</li>
 <li>Kamera: hanya untuk mengimbas kod QR, dan hanya apabila anda membuka pengimbas.</li>
 <li>Pemberitahuan: untuk menunjukkan kemajuan pemindahan dan fail yang sampai.</li>
 </ul>
