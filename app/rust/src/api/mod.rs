@@ -2,6 +2,7 @@
 //! or in [`crate::node`].
 
 pub mod app;
+pub mod browser_share;
 pub mod device;
 pub mod network;
 pub mod node;

@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/app.dart';
+import 'api/browser_share.dart';
 import 'api/device.dart';
 import 'api/network.dart';
 import 'api/node.dart';
@@ -73,7 +74,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -326997733;
+  int get rustContentHash => -145919596;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -85,6 +86,28 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  String crateApiBrowserShareBrowserShareCode({required BrowserShare that});
+
+  Stream<BrowserShareEvent> crateApiBrowserShareBrowserShareEvents({
+    required BrowserShare that,
+  });
+
+  List<TransferFile> crateApiBrowserShareBrowserShareFiles({
+    required BrowserShare that,
+  });
+
+  List<BrowserShareLink> crateApiBrowserShareBrowserShareLinks({
+    required BrowserShare that,
+  });
+
+  Future<BrowserShare> crateApiBrowserShareBrowserShareStart({
+    required List<String> paths,
+    required String deviceName,
+    required int utcOffset,
+  });
+
+  void crateApiBrowserShareBrowserShareStop({required BrowserShare that});
+
   bool crateApiNodeWay2GoNodeCancelIncoming({
     required Way2GoNode that,
     required String session,
@@ -179,6 +202,14 @@ abstract class RustLibApi extends BaseApi {
   SendTarget crateApiNodeParsePairingLink({required String link});
 
   RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_BrowserShare;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_BrowserShare;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_BrowserSharePtr;
+
+  RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_Way2GoNode;
 
   RustArcDecrementStrongCountFnType
@@ -196,6 +227,193 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  String crateApiBrowserShareBrowserShareCode({required BrowserShare that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBrowserShareBrowserShareCodeConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBrowserShareBrowserShareCodeConstMeta =>
+      const TaskConstMeta(debugName: "BrowserShare_code", argNames: ["that"]);
+
+  @override
+  Stream<BrowserShareEvent> crateApiBrowserShareBrowserShareEvents({
+    required BrowserShare that,
+  }) {
+    final sink = RustStreamSink<BrowserShareEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_browser_share_event_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 2,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: null,
+          ),
+          constMeta: kCrateApiBrowserShareBrowserShareEventsConstMeta,
+          argValues: [that, sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiBrowserShareBrowserShareEventsConstMeta =>
+      const TaskConstMeta(
+        debugName: "BrowserShare_events",
+        argNames: ["that", "sink"],
+      );
+
+  @override
+  List<TransferFile> crateApiBrowserShareBrowserShareFiles({
+    required BrowserShare that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_transfer_file,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBrowserShareBrowserShareFilesConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBrowserShareBrowserShareFilesConstMeta =>
+      const TaskConstMeta(debugName: "BrowserShare_files", argNames: ["that"]);
+
+  @override
+  List<BrowserShareLink> crateApiBrowserShareBrowserShareLinks({
+    required BrowserShare that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_browser_share_link,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBrowserShareBrowserShareLinksConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBrowserShareBrowserShareLinksConstMeta =>
+      const TaskConstMeta(debugName: "BrowserShare_links", argNames: ["that"]);
+
+  @override
+  Future<BrowserShare> crateApiBrowserShareBrowserShareStart({
+    required List<String> paths,
+    required String deviceName,
+    required int utcOffset,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_String(paths, serializer);
+          sse_encode_String(deviceName, serializer);
+          sse_encode_i_32(utcOffset, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiBrowserShareBrowserShareStartConstMeta,
+        argValues: [paths, deviceName, utcOffset],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBrowserShareBrowserShareStartConstMeta =>
+      const TaskConstMeta(
+        debugName: "BrowserShare_start",
+        argNames: ["paths", "deviceName", "utcOffset"],
+      );
+
+  @override
+  void crateApiBrowserShareBrowserShareStop({required BrowserShare that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBrowserShareBrowserShareStopConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBrowserShareBrowserShareStopConstMeta =>
+      const TaskConstMeta(debugName: "BrowserShare_stop", argNames: ["that"]);
+
+  @override
   bool crateApiNodeWay2GoNodeCancelIncoming({
     required Way2GoNode that,
     required String session,
@@ -209,7 +427,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(session, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -242,7 +460,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -275,7 +493,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_u_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -310,7 +528,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 4,
+              funcId: 10,
               port: port_,
             );
           },
@@ -343,7 +561,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -379,7 +597,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 12,
             port: port_,
           );
         },
@@ -410,7 +628,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_nearby_device,
@@ -438,7 +656,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_pairing_link,
@@ -467,7 +685,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_16,
@@ -493,7 +711,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -522,7 +740,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -554,7 +772,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(session, serializer);
           sse_encode_bool(accept, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -588,7 +806,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 19,
             port: port_,
           );
         },
@@ -632,7 +850,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 14,
+              funcId: 20,
               port: port_,
             );
           },
@@ -668,7 +886,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_opt_list_String(fingerprints, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -704,7 +922,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 22,
             port: port_,
           );
         },
@@ -735,7 +953,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 23,
             port: port_,
           );
         },
@@ -775,7 +993,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 24,
             port: port_,
           );
         },
@@ -802,7 +1020,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -827,7 +1045,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 26,
             port: port_,
           );
         },
@@ -851,7 +1069,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -879,7 +1097,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 28,
             port: port_,
           );
         },
@@ -909,7 +1127,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 29,
             port: port_,
           );
         },
@@ -936,7 +1154,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 30,
             port: port_,
           );
         },
@@ -964,7 +1182,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 31,
             port: port_,
           );
         },
@@ -994,7 +1212,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1022,7 +1240,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(link, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_send_target,
@@ -1039,6 +1257,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "parse_pairing_link", argNames: ["link"]);
 
   RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_BrowserShare => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_BrowserShare => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare;
+
+  RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_Way2GoNode => wire
       .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode;
 
@@ -1053,12 +1279,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BrowserShare
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BrowserShareImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   Way2GoNode
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return Way2GoNodeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  BrowserShare
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BrowserShareImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -1071,12 +1315,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BrowserShare
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BrowserShareImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   Way2GoNode
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return Way2GoNodeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  RustStreamSink<BrowserShareEvent>
+  dco_decode_StreamSink_browser_share_event_Sse(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
   }
 
   @protected
@@ -1124,9 +1384,70 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
   WindowsFirewall dco_decode_box_autoadd_windows_firewall(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_windows_firewall(raw);
+  }
+
+  @protected
+  BrowserShareEvent dco_decode_browser_share_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return BrowserShareEvent_Opened(
+          visitor: dco_decode_u_32(raw[1]),
+          ip: dco_decode_String(raw[2]),
+          browser: dco_decode_opt_String(raw[3]),
+          system: dco_decode_opt_String(raw[4]),
+          quantumSafe: dco_decode_bool(raw[5]),
+        );
+      case 1:
+        return BrowserShareEvent_Started(
+          visitor: dco_decode_u_32(raw[1]),
+          file: dco_decode_opt_box_autoadd_u_32(raw[2]),
+          sent: dco_decode_u_64(raw[3]),
+          size: dco_decode_u_64(raw[4]),
+        );
+      case 2:
+        return BrowserShareEvent_Progress(
+          visitor: dco_decode_u_32(raw[1]),
+          file: dco_decode_opt_box_autoadd_u_32(raw[2]),
+          sent: dco_decode_u_64(raw[3]),
+        );
+      case 3:
+        return BrowserShareEvent_Finished(
+          visitor: dco_decode_u_32(raw[1]),
+          file: dco_decode_opt_box_autoadd_u_32(raw[2]),
+        );
+      case 4:
+        return BrowserShareEvent_Stopped(
+          visitor: dco_decode_u_32(raw[1]),
+          file: dco_decode_opt_box_autoadd_u_32(raw[2]),
+        );
+      case 5:
+        return BrowserShareEvent_Ended(idle: dco_decode_bool(raw[1]));
+      default:
+        throw Exception("unreachable");
+    }
+  }
+
+  @protected
+  BrowserShareLink dco_decode_browser_share_link(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return BrowserShareLink(
+      interfaceName: dco_decode_String(arr[0]),
+      address: dco_decode_String(arr[1]),
+      link: dco_decode_String(arr[2]),
+    );
   }
 
   @protected
@@ -1157,6 +1478,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<String> dco_decode_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_String).toList();
+  }
+
+  @protected
+  List<BrowserShareLink> dco_decode_list_browser_share_link(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_browser_share_link).toList();
   }
 
   @protected
@@ -1341,6 +1668,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
+  }
+
+  @protected
   WindowsFirewall? dco_decode_opt_box_autoadd_windows_firewall(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_windows_firewall(raw);
@@ -1509,12 +1842,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BrowserShare
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return BrowserShareImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   Way2GoNode
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return Way2GoNodeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  BrowserShare
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return BrowserShareImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -1533,6 +1890,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BrowserShare
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return BrowserShareImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   Way2GoNode
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
     SseDeserializer deserializer,
@@ -1542,6 +1911,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
+  }
+
+  @protected
+  RustStreamSink<BrowserShareEvent>
+  sse_decode_StreamSink_browser_share_event_Sse(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
   }
 
   @protected
@@ -1594,11 +1970,87 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_32(deserializer));
+  }
+
+  @protected
   WindowsFirewall sse_decode_box_autoadd_windows_firewall(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_windows_firewall(deserializer));
+  }
+
+  @protected
+  BrowserShareEvent sse_decode_browser_share_event(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_visitor = sse_decode_u_32(deserializer);
+        var var_ip = sse_decode_String(deserializer);
+        var var_browser = sse_decode_opt_String(deserializer);
+        var var_system = sse_decode_opt_String(deserializer);
+        var var_quantumSafe = sse_decode_bool(deserializer);
+        return BrowserShareEvent_Opened(
+          visitor: var_visitor,
+          ip: var_ip,
+          browser: var_browser,
+          system: var_system,
+          quantumSafe: var_quantumSafe,
+        );
+      case 1:
+        var var_visitor = sse_decode_u_32(deserializer);
+        var var_file = sse_decode_opt_box_autoadd_u_32(deserializer);
+        var var_sent = sse_decode_u_64(deserializer);
+        var var_size = sse_decode_u_64(deserializer);
+        return BrowserShareEvent_Started(
+          visitor: var_visitor,
+          file: var_file,
+          sent: var_sent,
+          size: var_size,
+        );
+      case 2:
+        var var_visitor = sse_decode_u_32(deserializer);
+        var var_file = sse_decode_opt_box_autoadd_u_32(deserializer);
+        var var_sent = sse_decode_u_64(deserializer);
+        return BrowserShareEvent_Progress(
+          visitor: var_visitor,
+          file: var_file,
+          sent: var_sent,
+        );
+      case 3:
+        var var_visitor = sse_decode_u_32(deserializer);
+        var var_file = sse_decode_opt_box_autoadd_u_32(deserializer);
+        return BrowserShareEvent_Finished(visitor: var_visitor, file: var_file);
+      case 4:
+        var var_visitor = sse_decode_u_32(deserializer);
+        var var_file = sse_decode_opt_box_autoadd_u_32(deserializer);
+        return BrowserShareEvent_Stopped(visitor: var_visitor, file: var_file);
+      case 5:
+        var var_idle = sse_decode_bool(deserializer);
+        return BrowserShareEvent_Ended(idle: var_idle);
+      default:
+        throw UnimplementedError('');
+    }
+  }
+
+  @protected
+  BrowserShareLink sse_decode_browser_share_link(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_interfaceName = sse_decode_String(deserializer);
+    var var_address = sse_decode_String(deserializer);
+    var var_link = sse_decode_String(deserializer);
+    return BrowserShareLink(
+      interfaceName: var_interfaceName,
+      address: var_address,
+      link: var_link,
+    );
   }
 
   @protected
@@ -1630,6 +2082,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <String>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BrowserShareLink> sse_decode_list_browser_share_link(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BrowserShareLink>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_browser_share_link(deserializer));
     }
     return ans_;
   }
@@ -1897,6 +2363,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_32(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   WindowsFirewall? sse_decode_opt_box_autoadd_windows_firewall(
     SseDeserializer deserializer,
   ) {
@@ -2097,6 +2574,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    BrowserShare self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as BrowserShareImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
     Way2GoNode self,
     SseSerializer serializer,
@@ -2104,6 +2594,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as Way2GoNodeImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    BrowserShare self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as BrowserShareImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
@@ -2123,6 +2626,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    BrowserShare self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as BrowserShareImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
     Way2GoNode self,
     SseSerializer serializer,
@@ -2130,6 +2646,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as Way2GoNodeImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_StreamSink_browser_share_event_Sse(
+    RustStreamSink<BrowserShareEvent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_browser_share_event,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
       serializer,
     );
   }
@@ -2208,12 +2741,83 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_windows_firewall(
     WindowsFirewall self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_windows_firewall(self, serializer);
+  }
+
+  @protected
+  void sse_encode_browser_share_event(
+    BrowserShareEvent self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case BrowserShareEvent_Opened(
+        visitor: final visitor,
+        ip: final ip,
+        browser: final browser,
+        system: final system,
+        quantumSafe: final quantumSafe,
+      ):
+        sse_encode_i_32(0, serializer);
+        sse_encode_u_32(visitor, serializer);
+        sse_encode_String(ip, serializer);
+        sse_encode_opt_String(browser, serializer);
+        sse_encode_opt_String(system, serializer);
+        sse_encode_bool(quantumSafe, serializer);
+      case BrowserShareEvent_Started(
+        visitor: final visitor,
+        file: final file,
+        sent: final sent,
+        size: final size,
+      ):
+        sse_encode_i_32(1, serializer);
+        sse_encode_u_32(visitor, serializer);
+        sse_encode_opt_box_autoadd_u_32(file, serializer);
+        sse_encode_u_64(sent, serializer);
+        sse_encode_u_64(size, serializer);
+      case BrowserShareEvent_Progress(
+        visitor: final visitor,
+        file: final file,
+        sent: final sent,
+      ):
+        sse_encode_i_32(2, serializer);
+        sse_encode_u_32(visitor, serializer);
+        sse_encode_opt_box_autoadd_u_32(file, serializer);
+        sse_encode_u_64(sent, serializer);
+      case BrowserShareEvent_Finished(visitor: final visitor, file: final file):
+        sse_encode_i_32(3, serializer);
+        sse_encode_u_32(visitor, serializer);
+        sse_encode_opt_box_autoadd_u_32(file, serializer);
+      case BrowserShareEvent_Stopped(visitor: final visitor, file: final file):
+        sse_encode_i_32(4, serializer);
+        sse_encode_u_32(visitor, serializer);
+        sse_encode_opt_box_autoadd_u_32(file, serializer);
+      case BrowserShareEvent_Ended(idle: final idle):
+        sse_encode_i_32(5, serializer);
+        sse_encode_bool(idle, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_browser_share_link(
+    BrowserShareLink self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.interfaceName, serializer);
+    sse_encode_String(self.address, serializer);
+    sse_encode_String(self.link, serializer);
   }
 
   @protected
@@ -2244,6 +2848,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_browser_share_link(
+    List<BrowserShareLink> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_browser_share_link(item, serializer);
     }
   }
 
@@ -2483,6 +3099,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_32(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_windows_firewall(
     WindowsFirewall? self,
     SseSerializer serializer,
@@ -2652,6 +3278,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
   }
+}
+
+@sealed
+class BrowserShareImpl extends RustOpaque implements BrowserShare {
+  // Not to be used by end users
+  BrowserShareImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  BrowserShareImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_BrowserShare,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_BrowserShare,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_BrowserSharePtr,
+  );
+
+  /// The code to type in the browser, as `XXXX-XXXX-XXXX`.
+  String get code =>
+      RustLib.instance.api.crateApiBrowserShareBrowserShareCode(that: this);
+
+  /// Streams what happens, ending after `Ended`. Call once.
+  Stream<BrowserShareEvent> events() =>
+      RustLib.instance.api.crateApiBrowserShareBrowserShareEvents(that: this);
+
+  /// The files, in the order their numbers refer to.
+  List<TransferFile> files() =>
+      RustLib.instance.api.crateApiBrowserShareBrowserShareFiles(that: this);
+
+  /// One address for each network this device is on now.
+  List<BrowserShareLink> links() =>
+      RustLib.instance.api.crateApiBrowserShareBrowserShareLinks(that: this);
+
+  /// Ends the share and its downloads.
+  void stop() =>
+      RustLib.instance.api.crateApiBrowserShareBrowserShareStop(that: this);
 }
 
 @sealed

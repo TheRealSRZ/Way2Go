@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/app.dart';
+import 'api/browser_share.dart';
 import 'api/device.dart';
 import 'api/network.dart';
 import 'api/node.dart';
@@ -26,6 +27,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_BrowserSharePtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserSharePtr;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_Way2GoNodePtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNodePtr;
 
@@ -33,8 +38,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
+  BrowserShare
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    dynamic raw,
+  );
+
+  @protected
   Way2GoNode
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    dynamic raw,
+  );
+
+  @protected
+  BrowserShare
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
     dynamic raw,
   );
 
@@ -45,10 +62,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BrowserShare
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    dynamic raw,
+  );
+
+  @protected
   Way2GoNode
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
     dynamic raw,
   );
+
+  @protected
+  RustStreamSink<BrowserShareEvent>
+  dco_decode_StreamSink_browser_share_event_Sse(dynamic raw);
 
   @protected
   RustStreamSink<NodeEvent> dco_decode_StreamSink_node_event_Sse(dynamic raw);
@@ -72,7 +99,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SendTarget dco_decode_box_autoadd_send_target(dynamic raw);
 
   @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
   WindowsFirewall dco_decode_box_autoadd_windows_firewall(dynamic raw);
+
+  @protected
+  BrowserShareEvent dco_decode_browser_share_event(dynamic raw);
+
+  @protected
+  BrowserShareLink dco_decode_browser_share_link(dynamic raw);
 
   @protected
   DeviceIdentity dco_decode_device_identity(dynamic raw);
@@ -85,6 +121,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<BrowserShareLink> dco_decode_list_browser_share_link(dynamic raw);
 
   @protected
   List<NearbyDevice> dco_decode_list_nearby_device(dynamic raw);
@@ -123,6 +162,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
   WindowsFirewall? dco_decode_opt_box_autoadd_windows_firewall(dynamic raw);
@@ -176,8 +218,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
+  BrowserShare
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Way2GoNode
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BrowserShare
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
     SseDeserializer deserializer,
   );
 
@@ -188,10 +242,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BrowserShare
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Way2GoNode
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
     SseDeserializer deserializer,
   );
+
+  @protected
+  RustStreamSink<BrowserShareEvent>
+  sse_decode_StreamSink_browser_share_event_Sse(SseDeserializer deserializer);
 
   @protected
   RustStreamSink<NodeEvent> sse_decode_StreamSink_node_event_Sse(
@@ -221,9 +285,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SendTarget sse_decode_box_autoadd_send_target(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
   WindowsFirewall sse_decode_box_autoadd_windows_firewall(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BrowserShareEvent sse_decode_browser_share_event(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BrowserShareLink sse_decode_browser_share_link(SseDeserializer deserializer);
 
   @protected
   DeviceIdentity sse_decode_device_identity(SseDeserializer deserializer);
@@ -236,6 +311,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<BrowserShareLink> sse_decode_list_browser_share_link(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<NearbyDevice> sse_decode_list_nearby_device(
@@ -282,6 +362,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
   WindowsFirewall? sse_decode_opt_box_autoadd_windows_firewall(
@@ -343,8 +426,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    BrowserShare self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
     Way2GoNode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    BrowserShare self,
     SseSerializer serializer,
   );
 
@@ -357,8 +454,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    BrowserShare self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
     Way2GoNode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_browser_share_event_Sse(
+    RustStreamSink<BrowserShareEvent> self,
     SseSerializer serializer,
   );
 
@@ -399,8 +509,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_windows_firewall(
     WindowsFirewall self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_browser_share_event(
+    BrowserShareEvent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_browser_share_link(
+    BrowserShareLink self,
     SseSerializer serializer,
   );
 
@@ -418,6 +543,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_browser_share_link(
+    List<BrowserShareLink> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_nearby_device(
@@ -475,6 +606,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_windows_firewall(
@@ -547,6 +681,40 @@ class RustLibWire implements BaseWire {
   /// The symbols are looked up in [dynamicLibrary].
   RustLibWire(ffi.DynamicLibrary dynamicLibrary)
     : _lookup = dynamicLibrary.lookup;
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserSharePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_way2go_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserSharePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserSharePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_way2go_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserSharePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
