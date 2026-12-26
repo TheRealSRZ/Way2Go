@@ -195,7 +195,9 @@ fingerprint simply fails channel binding.
 ## File integrity
 
 Each file is hashed with SHA-256 while it is written to a `.way2go-part` file. The file is renamed into
-place only if the hash matches the value the sender sends after the last byte.
+place only if the hash matches the value the sender sends after the last byte. A small file that
+arrives in a [batch](protocol.md#batches-of-small-files) is checked the same way, before any of it
+is written.
 
 ## Crypto agility
 

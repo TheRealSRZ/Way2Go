@@ -19,6 +19,10 @@
 //! last byte the receiver holds (`HEAD` then `PUT` with `Upload-Offset`); the receiver rebuilds
 //! the hash from disk and the final SHA-256 check still decides.
 //!
+//! Files of up to 1 MiB travel many at a time in one request between devices that both support it
+//! (`POST .../batch`), so a folder of small files does not wait for the network once or twice per
+//! file. Each is still checked, saved and reported on its own.
+//!
 //! [`Receiver`] is the server side and [`send_files`] the client side.
 
 mod client;

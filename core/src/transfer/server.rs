@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::{IpAddr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -30,15 +30,17 @@ use super::paths::{
     SafePath, check_collisions, create_dirs, create_unique, persist_no_replace, remove_stale_parts,
 };
 use super::protocol::{
-    CompleteRequest, ErrorBody, FEATURE_RESUME, FEATURE_VERIFY, FileOffer, InfoResponse,
-    MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER, OfferRequest, OfferResponse, UPLOAD_COMPLETE,
-    UPLOAD_OFFSET, VerifyRequest, has_feature,
+    CompleteRequest, ErrorBody, FEATURE_BATCH, FEATURE_RESUME, FEATURE_VERIFY, FileOffer,
+    InfoResponse, MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER, OfferRequest, OfferResponse,
+    UPLOAD_COMPLETE, UPLOAD_OFFSET, VerifyRequest, has_feature,
 };
 use crate::channel::{AUTH_TIMEOUT, Authenticated, SUITE, authenticate_server_within};
 use crate::device::{DeviceInfo, clean_name};
 use crate::error::{Error, Result};
 use crate::identity::{Fingerprint, Identity};
 use crate::tls::{SessionCertificate, server_config};
+
+mod batch;
 
 /// Default for [`ReceiverConfig::handshake_timeout`]. A phone's post-quantum handshake over a
 /// busy hotspot takes well under a second; ten is generous and still frees a slot held by a
@@ -147,6 +149,8 @@ pub struct ReceiverConfig {
     /// How long after its last activity an interrupted session waits for its sender to resume
     /// before it is dropped and its partial files deleted.
     pub resume_window: Duration,
+    /// Offer to take many small files in one request to senders that support it. On by default.
+    pub batch: bool,
 }
 
 impl ReceiverConfig {
@@ -167,6 +171,7 @@ impl ReceiverConfig {
             body_timeout: BODY_TIMEOUT,
             resume: true,
             resume_window: RESUME_WINDOW,
+            batch: true,
         }
     }
 }
@@ -490,9 +495,17 @@ struct Session {
     /// Both sides support resume: interrupted uploads are kept for `resume_window`.
     resumable: bool,
     resume_window: Duration,
+    /// Both sides support batches of small files.
+    batch: bool,
     last_activity: Instant,
     cancel: CancellationToken,
     files: HashMap<String, FileSlot>,
+    /// Files that are neither saved nor failed. Counted, because looking through all of them
+    /// after each one takes ever longer the more there are.
+    open_files: usize,
+    /// A batch broke off and the sender has not been heard since. The files of a batch do not turn
+    /// [`FileState::Interrupted`], so this is what tells that the sender may have given up.
+    batch_broken: bool,
 }
 
 impl Session {
@@ -549,6 +562,13 @@ enum FileState {
         sha256: [u8; 32],
     },
     Failed,
+}
+
+impl FileState {
+    /// The file has its outcome: saved or failed.
+    fn settled(&self) -> bool {
+        matches!(self, Self::Done { .. } | Self::Failed)
+    }
 }
 
 /// The bytes of an interrupted upload. The file stays open so it is never reopened by path.
@@ -666,7 +686,8 @@ impl State {
             }
             inner
                 .session
-                .take_if(|s| !s.busy() && s.last_activity.elapsed() > s.idle_limit())
+                // The time first: this runs for every request, and `busy` looks at every file.
+                .take_if(|s| s.last_activity.elapsed() > s.idle_limit() && !s.busy())
         };
         if let Some(session) = expired {
             let id = discard(session);
@@ -692,14 +713,14 @@ impl State {
                 return Err(state);
             };
             session.last_activity = Instant::now();
-            match session.files.get_mut(file_id) {
-                Some(slot) => slot.state = state,
-                None => return Err(state),
+            let Some(slot) = session.files.get_mut(file_id) else {
+                return Err(state);
+            };
+            if state.settled() && !slot.state.settled() {
+                session.open_files -= 1;
             }
-            let done = session
-                .files
-                .values()
-                .all(|f| matches!(f.state, FileState::Done { .. } | FileState::Failed));
+            slot.state = state;
+            let done = session.open_files == 0;
             if done {
                 let session = inner.session.take().expect("checked above");
                 inner.finished = session.resumable.then(|| Finished {
@@ -734,6 +755,16 @@ impl State {
         if let Err(state) = self.set_file_state(session_id, file_id, state) {
             remove_part(state);
         }
+    }
+
+    /// Reports a file as received and marks it saved.
+    fn file_saved(&self, session_id: &str, file_id: &str, path: PathBuf, sha256: [u8; 32]) {
+        self.emit(ReceiverEvent::FileReceived {
+            session: session_id.to_owned(),
+            file_id: file_id.to_owned(),
+            path,
+        });
+        self.settle(session_id, file_id, FileState::Done { sha256 });
     }
 
     fn fail_file(&self, session_id: &str, file_id: &str, error: &Error) {
@@ -1023,6 +1054,10 @@ async fn route(state: &Arc<State>, client: &Client, req: Request<Incoming>) -> R
             let (session, file) = ((*session).to_owned(), (*file).to_owned());
             complete(state, peer, &session, &file, req.into_body()).await
         }
+        (Method::POST, ["transfers", session, "batch"]) => {
+            let session = (*session).to_owned();
+            batch::batch(state, peer, &session, req).await
+        }
         (Method::DELETE, ["transfers", session]) => {
             if state.cancel_session(session, Some(peer.peer_fingerprint), true) {
                 no_content()
@@ -1085,6 +1120,9 @@ fn features(config: &ReceiverConfig) -> Vec<String> {
     let mut features = vec![FEATURE_VERIFY.to_owned()];
     if config.resume {
         features.push(FEATURE_RESUME.to_owned());
+    }
+    if config.batch {
+        features.push(FEATURE_BATCH.to_owned());
     }
     features
 }
@@ -1406,6 +1444,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
         Err(reply) => return reply,
     };
     let resumable = config.resume && has_feature(&request.features, FEATURE_RESUME);
+    let batch = config.batch && has_feature(&request.features, FEATURE_BATCH);
     state.expire_idle_session();
     state.expire_prompt();
 
@@ -1461,7 +1500,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
             return declined();
         }
     }
-    let tokens = match start_session(state, &id, client, &config, files, resumable) {
+    let tokens = match start_session(state, &id, client, &config, files, (resumable, batch)) {
         Ok(tokens) => tokens,
         Err(reply) => {
             state.emit(ReceiverEvent::Cancelled {
@@ -1476,11 +1515,11 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
         &OfferResponse {
             session: id.clone(),
             tokens,
-            features: if resumable {
-                vec![FEATURE_RESUME.to_owned()]
-            } else {
-                Vec::new()
-            },
+            features: [(resumable, FEATURE_RESUME), (batch, FEATURE_BATCH)]
+                .into_iter()
+                .filter(|(used, _)| *used)
+                .map(|(_, feature)| feature.to_owned())
+                .collect(),
         },
     )
 }
@@ -1494,7 +1533,7 @@ fn start_session(
     client: &Client,
     config: &ReceiverConfig,
     files: Vec<(FileOffer, SafePath)>,
-    resumable: bool,
+    (resumable, batch): (bool, bool),
 ) -> std::result::Result<HashMap<String, String>, Reply> {
     let peer = client.peer.peer_fingerprint;
     let files: HashMap<String, FileSlot> = files
@@ -1531,8 +1570,11 @@ fn start_session(
             save_dir: config.save_dir.clone(),
             resumable,
             resume_window: config.resume_window,
+            batch,
             last_activity: Instant::now(),
             cancel: CancellationToken::new(),
+            open_files: files.len(),
+            batch_broken: false,
             files,
         })
     };
@@ -1554,23 +1596,20 @@ fn may_replace(current: &Session, peer: Fingerprint) -> bool {
     current.resumable
         && !current.busy()
         && ((current.peer == peer
-            && current
-                .files
-                .values()
-                .any(|f| matches!(f.state, FileState::Interrupted(_))))
+            && (current.batch_broken
+                || current
+                    .files
+                    .values()
+                    .any(|f| matches!(f.state, FileState::Interrupted(_)))))
             || current.last_activity.elapsed() > SESSION_IDLE_TIMEOUT)
 }
 
-/// Looks up a session of `peer` and runs `f` on one of its files.
-fn with_slot<T>(
-    state: &State,
+/// The session `session_id`, if it is still on and belongs to `peer`.
+fn own_session<'a>(
+    inner: &'a mut Inner,
     peer: &Authenticated,
     session_id: &str,
-    file_id: &str,
-    f: impl FnOnce(&mut Session, &str) -> std::result::Result<T, Reply>,
-) -> std::result::Result<T, Reply> {
-    state.expire_idle_session();
-    let mut inner = state.lock();
+) -> std::result::Result<&'a mut Session, Reply> {
     let session = inner
         .session
         .as_mut()
@@ -1583,10 +1622,25 @@ fn with_slot<T>(
             "session belongs to another device",
         ));
     }
+    Ok(session)
+}
+
+/// Looks up a session of `peer` and runs `f` on one of its files.
+fn with_slot<T>(
+    state: &State,
+    peer: &Authenticated,
+    session_id: &str,
+    file_id: &str,
+    f: impl FnOnce(&mut Session, &str) -> std::result::Result<T, Reply>,
+) -> std::result::Result<T, Reply> {
+    state.expire_idle_session();
+    let mut inner = state.lock();
+    let session = own_session(&mut inner, peer, session_id)?;
     if !session.files.contains_key(file_id) {
         return Err(error(StatusCode::NOT_FOUND, "no such file"));
     }
     session.last_activity = Instant::now();
+    session.batch_broken = false;
     f(session, file_id)
 }
 
@@ -1732,18 +1786,40 @@ enum Reopened {
     Failed(PathBuf, Error),
 }
 
+/// Creates the folders of `path` and a new partial file in the innermost one.
+fn create_part(
+    save_dir: &Path,
+    path: &SafePath,
+    protected: &[PathBuf],
+) -> Result<(PathBuf, std::fs::File)> {
+    let dir = create_dirs(save_dir, &path.dirs, protected)?;
+    create_unique(&dir, &path.name, PART_SUFFIX)
+}
+
+/// Gives a checked partial file its real name, or deletes it if that fails. The folders are
+/// checked again, since another program may have put a link in their place meanwhile.
+fn move_into_place(
+    part: &Path,
+    save_dir: &Path,
+    path: &SafePath,
+    protected: &[PathBuf],
+) -> Result<PathBuf> {
+    create_dirs(save_dir, &path.dirs, protected)
+        .and_then(|dir| persist_no_replace(part, &dir, &path.name))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(part);
+        })
+}
+
 /// Creates the folders and a new partial file for a fresh upload.
 async fn open_new(job: &Job) -> Result<Opened> {
     let save_dir = job.save_dir.clone();
-    let dirs = job.path.dirs.clone();
-    let name = job.path.name.clone();
+    let path = job.path.clone();
     let protected = job.state.config().protected_dirs;
-    let (part, file) = tokio::task::spawn_blocking(move || {
-        let dir = create_dirs(&save_dir, &dirs, &protected)?;
-        create_unique(&dir, &name, PART_SUFFIX)
-    })
-    .await
-    .map_err(|_| Error::Cancelled)??;
+    let (part, file) =
+        tokio::task::spawn_blocking(move || create_part(&save_dir, &path, &protected))
+            .await
+            .map_err(|_| Error::Cancelled)??;
     Ok(Opened {
         part,
         file,
@@ -1865,21 +1941,26 @@ async fn receive(job: Job, resume: Option<Partial>, body: Incoming) -> Reply {
 
 /// Marks a file failed, deletes its partial data and builds the reply.
 #[allow(clippy::needless_pass_by_value)] // Takes the error over, as its last use.
-fn fail(job: &Job, part: Option<&std::path::Path>, e: Error) -> Reply {
+fn fail(job: &Job, part: Option<&Path>, e: Error) -> Reply {
     if let Some(part) = part {
         let _ = std::fs::remove_file(part);
     }
-    let status = match e {
+    if !matches!(e, Error::Cancelled) {
+        job.state.fail_file(&job.session_id, &job.file_id, &e);
+    }
+    error(failure_status(&e), e.to_string())
+}
+
+/// The status that tells the sender why an upload failed.
+fn failure_status(e: &Error) -> StatusCode {
+    match e {
         Error::Cancelled => StatusCode::GONE,
         Error::MessageTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         Error::Protocol(_) | Error::InvalidPath(_) => StatusCode::BAD_REQUEST,
         Error::Timeout => StatusCode::REQUEST_TIMEOUT,
+        Error::HashMismatch => StatusCode::UNPROCESSABLE_ENTITY,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
-    };
-    if !matches!(e, Error::Cancelled) {
-        job.state.fail_file(&job.session_id, &job.file_id, &e);
     }
-    error(status, e.to_string())
 }
 
 /// Records how an upload ended.
@@ -2175,24 +2256,15 @@ async fn complete(
     }
 
     let protected = state.config().protected_dirs;
-    let moved = tokio::task::spawn_blocking(move || -> Result<PathBuf> {
-        let dir = create_dirs(&save_dir, &path.dirs, &protected)?;
-        persist_no_replace(&part, &dir, &path.name).inspect_err(|_| {
-            let _ = std::fs::remove_file(&part);
-        })
-    })
-    .await
-    .map_err(|_| Error::Cancelled)
-    .and_then(|r| r);
+    let moved =
+        tokio::task::spawn_blocking(move || move_into_place(&part, &save_dir, &path, &protected))
+            .await
+            .map_err(|_| Error::Cancelled)
+            .and_then(|r| r);
 
     match moved {
         Ok(target) => {
-            state.emit(ReceiverEvent::FileReceived {
-                session: session_id.to_owned(),
-                file_id: file_id.to_owned(),
-                path: target,
-            });
-            state.settle(session_id, file_id, FileState::Done { sha256 });
+            state.file_saved(session_id, file_id, target, sha256);
             no_content()
         }
         Err(e) => {

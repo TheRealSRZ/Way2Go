@@ -93,6 +93,7 @@ device" error instead of hanging. There is no fallback to the 0.1 exchange
 | `POST /api/v1/transfers` | Offer files; returns a session id and per-file tokens |
 | `PUT /api/v1/transfers/{id}/files/{fileId}?token=...` | Upload one file's bytes |
 | `POST /api/v1/transfers/{id}/files/{fileId}/complete` | Send the file's SHA-256 |
+| `POST /api/v1/transfers/{id}/batch` | Upload many small files at once ([batches](#batches-of-small-files), after v0.3.3) |
 | `HEAD /api/v1/transfers/{id}/files/{fileId}?token=...` | Bytes received so far ([resume](#resume), v0.2) |
 | `DELETE /api/v1/transfers/{id}` | Cancel from either side |
 
@@ -106,7 +107,7 @@ to 4 MiB for an offer and 4 KiB for everything else (`413`).
 
 `GET /api/v1/info` answers with the device's name and type, `v`, `suite`, `fingerprint`,
 `version` (app version) and, from v0.2, `features`: a list of optional protocol features the
-device supports: `"resume"` (v0.2) and `"verify"` (v0.2.1). A missing list means none (v0.1).
+device supports: `"resume"` (v0.2), `"verify"` (v0.2.1) and `"batch"` (after v0.3.3). A missing list means none (v0.1).
 Unknown features and unknown JSON fields are ignored, which is what lets v0.1 and v0.2 devices
 talk to each other.
 
@@ -143,7 +144,7 @@ with newer receivers.
     { "id": "1", "name": "holiday.mp4", "size": 734003200, "type": "video/mp4", "path": "Trip/" }
   ],
   "pin": "123456",
-  "features": ["resume"]
+  "features": ["resume", "batch"]
 }
 ```
 
@@ -184,11 +185,11 @@ with newer receivers.
   told any device how much space is free.)
 - `pin` is present only if the receiver requires one.
 - `features` (v0.2, optional) lists what the sender supports; `"resume"` asks the receiver to keep
-  interrupted uploads.
+  interrupted uploads, and `"batch"` whether it takes [batches of small files](#batches-of-small-files).
 
 The receiver asks its user, who has 120 seconds to answer. Responses:
 
-- `200` with `{ "session": "<id>", "tokens": { "1": "<token>" }, "features": ["resume"] }` once
+- `200` with `{ "session": "<id>", "tokens": { "1": "<token>" }, "features": ["resume", "batch"] }` once
   the user taps Accept. `features` (v0.2, optional) lists the features the receiver will use for
   this session: those the sender offered that it also supports.
 - `403` if declined or unanswered, or at once, before the offer is read, if the receiver only
@@ -317,6 +318,87 @@ to the same pinned fingerprint and starts with a resume check. It does not retry
 cancelling stops it at once, including during a pause. A resumed upload allows extra time before
 counting as stalled (one second per 50 MiB already held), since the receiver re-reads those bytes
 before taking new ones.
+
+### Batches of small files
+
+Uploading a file on its own costs two round trips (`PUT`, then `complete`). At the 10 ms that are
+common on Wi-Fi, a thousand small photos or documents spend nearly all their time waiting. A
+batch carries many small files in one request and gets one answer with an outcome for each.
+
+It is negotiated like resume and independent of it: the sender lists `"batch"` in the offer's
+`features`, and the receiver uses it only if the answer's `features` lists it too. Without it on
+either side, both behave exactly as before, so 0.3.3 and older keep working with newer devices.
+
+```
+POST /api/v1/transfers/{id}/batch
+Content-Length: <length of all of the below>
+```
+
+The body holds the files back to back with nothing around them. For each file:
+
+| Bytes | Content |
+| --- | --- |
+| 1 | Length of the file id, 1 to 64 |
+| that many | File id from the offer |
+| 1 | Length of the token, 1 to 64 |
+| that many | The file's token |
+| `size` from the offer | The file's bytes |
+| 32 | SHA-256 of these bytes |
+
+The file's size is not repeated: the receiver knows it from the offer, so a file that goes wrong
+never makes it lose its place. The token is in the body, not in the address.
+
+**Limits.** Only files of at most 1 MiB (1,048,576 bytes) may travel this way; larger ones use
+`PUT`. A batch has at most 128 files and 8 MiB of file bytes, which keeps cancelling and retrying
+quick: `Content-Length` is required (`411`) and may not be over 8 MiB plus 162 bytes for each of
+128 files (`413`). Lengths are checked before memory is set aside, and a receiver holds at most
+five files of a batch in memory. Uploads, single or in batches, still share 3 connections.
+
+**Receiver.** The request must come from the device that made the offer (`403`). For each file the
+receiver checks the token and that the file is still wanted, reads it and its hash, and answers
+for it separately. The rules for names, folders, links, protected folders, the exclusive partial
+file, the flush to disk and the free name are those of a single upload, and so is the code. One
+thing is different: since the file is small, the receiver checks its hash before it writes
+anything, so a damaged file never reaches the disk, and a batch that breaks off leaves no partial
+file. Up to four files of a batch are written and flushed at the same time. Every file is still
+flushed to disk before it is moved into place, and the answer waits for all of them: `204` for a
+file means what it means after `complete`.
+
+`200` answers with one entry for each file, in the order of the request:
+
+```json
+{ "files": [ { "id": "1", "status": 204 }, { "id": "2", "status": 422, "error": "file was corrupted in transit" } ] }
+```
+
+`status` is `204` for a file that is saved, or what its own upload would have ended with: `422`
+for a wrong hash, `400` for a folder that is a link or protected, `500` for a disk error, `410` if
+the file had already failed. A file that is already saved is skipped, with `204` if it has the
+same hash and `409` if not, so sending it again saves nothing twice. `409` also means that another
+request is still at that file. None of these stop the files after it.
+
+Anything the receiver cannot read past ends the request: `400` for a malformed batch (a bad length,
+an id or token that is not UTF-8, an end inside a file, more than 128 files, a file over 1 MiB, an
+empty batch), `403` for a wrong token, `404` for an unknown file or if batches were not agreed on,
+`410` once the session is cancelled, and `408` if nothing arrives for 30 seconds. Files of the
+batch that were whole by then are still saved.
+
+**Interruptions.** In a resumable session the file that was under way when a batch broke off
+simply counts as not received. The sender reconnects with the pauses and the limit of
+[Resume](#resume), one count for the whole batch, and sends the resume check for its files in
+order. It confirms those with `Upload-Complete: ?1` with `complete` and their hash, and sends the
+others again in a new batch. After eight files in a row that the receiver does not have, it stops
+asking and sends the rest, since files are taken in order. A resume check for a file that a stale
+batch is still busy with stops that batch, as it stops a single upload. Without resume, the file
+under way fails and the transfer ends.
+
+The sender reports a file as sent only when its own `204` has arrived. If any file failed, it
+reports the saved ones as sent and then ends the transfer with the error, as after a single
+upload that failed.
+
+**Sender.** Files that fit are packed in the order of the offer. One connection begins with the
+batches and the others with the large files, each going over to the other kind when its own runs
+out. That way the small files, which wait mostly for answers and disks, go along while the large
+ones fill the network. A sender may give up on a batch that makes no progress for 60 seconds.
 
 ### Leftover partial files
 

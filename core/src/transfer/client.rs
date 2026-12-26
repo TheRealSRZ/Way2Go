@@ -1,6 +1,5 @@
 //! The sending side: connects to a receiver, offers files and uploads them.
 
-use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -28,14 +27,19 @@ use tokio_util::sync::CancellationToken;
 
 use super::MAX_PARALLEL_UPLOADS;
 use super::protocol::{
-    CompleteRequest, ErrorBody, FEATURE_RESUME, FEATURE_VERIFY, FileOffer, InfoResponse,
-    OfferRequest, OfferResponse, UPLOAD_COMPLETE, UPLOAD_OFFSET, VerifyRequest, has_feature,
+    CompleteRequest, ErrorBody, FEATURE_BATCH, FEATURE_RESUME, FEATURE_VERIFY, FileOffer,
+    InfoResponse, OfferRequest, OfferResponse, UPLOAD_COMPLETE, UPLOAD_OFFSET, VerifyRequest,
+    has_feature,
 };
 use crate::channel::{Authenticated, authenticate_client};
 use crate::device::{DeviceInfo, clean_name, clean_text};
 use crate::error::{Error, Result};
 use crate::identity::{Fingerprint, Identity};
 use crate::tls::{SERVER_NAME, client_config, server_name};
+
+mod batch;
+
+use batch::{Queue, Queued, Work};
 
 /// Time allowed for TCP connect, TLS handshake and channel binding.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -551,6 +555,15 @@ async fn read_body(response: Response<Incoming>) -> Result<(StatusCode, Bytes)> 
 }
 
 fn status_error(status: StatusCode, body: &[u8]) -> Error {
+    refusal(status, || {
+        serde_json::from_slice::<ErrorBody>(body)
+            .map(|b| b.error)
+            .unwrap_or_default()
+    })
+}
+
+/// What a status other than success means. `message` is the receiver's own text.
+fn refusal(status: StatusCode, message: impl FnOnce() -> String) -> Error {
     match status {
         StatusCode::UNAUTHORIZED => Error::PinRequired,
         StatusCode::FORBIDDEN => Error::Declined,
@@ -561,9 +574,7 @@ fn status_error(status: StatusCode, body: &[u8]) -> Error {
         StatusCode::INSUFFICIENT_STORAGE => Error::InsufficientStorage,
         StatusCode::REQUEST_TIMEOUT => Error::Timeout,
         _ => {
-            let message = serde_json::from_slice::<ErrorBody>(body)
-                .map(|b| clean_text(&b.error, MAX_ERROR_CHARS))
-                .unwrap_or_default();
+            let message = clean_text(&message(), MAX_ERROR_CHARS);
             Error::Protocol(format!("HTTP {status}: {message}"))
         }
     }
@@ -670,6 +681,8 @@ pub struct SendOptions {
     pub retries: u32,
     /// An upload that makes no progress for this long counts as a dropped connection.
     pub stall_timeout: Duration,
+    /// Send small files many at a time to receivers that support it. On by default.
+    pub batch: bool,
 }
 
 impl SendOptions {
@@ -682,6 +695,7 @@ impl SendOptions {
             parallel: MAX_PARALLEL_UPLOADS,
             retries: DEFAULT_RETRIES,
             stall_timeout: STALL_TIMEOUT,
+            batch: true,
         }
     }
 }
@@ -845,11 +859,14 @@ pub async fn send_files(
             })
             .collect(),
         pin: options.pin.clone(),
-        features: if options.retries > 0 {
-            vec![FEATURE_RESUME.to_owned()]
-        } else {
-            Vec::new()
-        },
+        features: [
+            (options.retries > 0, FEATURE_RESUME),
+            (options.batch, FEATURE_BATCH),
+        ]
+        .into_iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, feature)| feature.to_owned())
+        .collect(),
     };
     let accepted = tokio::select! {
         () = cancel.cancelled() => return Err(Error::Cancelled),
@@ -860,19 +877,23 @@ pub async fn send_files(
         session: session.clone(),
     });
 
-    let mut queue = VecDeque::new();
+    let mut queue = Queue::new(options.batch && has_feature(&accepted.features, FEATURE_BATCH));
     for (file, offered) in files.into_iter().zip(&offer.files) {
         let token = accepted
             .tokens
             .get(&offered.id)
             .ok_or_else(|| Error::Protocol("receiver sent no token for a file".into()))?
             .clone();
-        queue.push_back((offered.id.clone(), file, token));
+        queue.push(Queued {
+            id: offered.id.clone(),
+            file,
+            token,
+        });
     }
     let workers = options
         .parallel
         .clamp(1, MAX_PARALLEL_UPLOADS)
-        .min(queue.len());
+        .min(queue.requests());
     let queue = Arc::new(Mutex::new(queue));
     let job = Upload {
         identity: identity.clone(),
@@ -893,7 +914,7 @@ pub async fn send_files(
 
     let mut first = Some(first);
     let mut uploads = Box::pin(try_join_all(
-        (0..workers).map(|_| job.clone().run(first.take())),
+        (0..workers).map(|lane| job.clone().run(lane, first.take())),
     ));
     let outcome = tokio::select! {
         () = cancel.cancelled() => Err(Error::Cancelled),
@@ -920,7 +941,7 @@ struct Upload {
     addr: SocketAddr,
     peer: Fingerprint,
     session: String,
-    queue: Arc<Mutex<VecDeque<(String, OutgoingFile, String)>>>,
+    queue: Arc<Mutex<Queue>>,
     events: mpsc::UnboundedSender<SendEvent>,
     /// Resume attempts per file; `0` if the receiver cannot resume.
     retries: u32,
@@ -944,20 +965,38 @@ fn backoff(attempt: u32) -> Duration {
 }
 
 impl Upload {
-    /// One upload lane: takes files from the shared queue until it is empty.
-    async fn run(self, mut conn: Option<Connection>) -> Result<()> {
+    /// One upload lane: takes files from the shared queue until it is empty. The first lane
+    /// begins with the small files and the others with the large ones, so that the small ones,
+    /// which mostly wait for answers and disks, go along while the large ones fill the network.
+    async fn run(self, lane: usize, mut conn: Option<Connection>) -> Result<()> {
         loop {
             let next = self
                 .queue
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .pop_front();
-            let Some((file_id, file, token)) = next else {
-                return Ok(());
-            };
-            self.send_file(&mut conn, &file_id, &file, &token).await?;
-            let _ = self.events.send(SendEvent::FileSent { file_id });
+                .next(lane == 0);
+            match next {
+                Some(Work::File(Queued { id, file, token })) => {
+                    self.send_file(&mut conn, &id, &file, &token).await?;
+                    self.file_sent(id);
+                }
+                Some(Work::Batch(files)) => self.send_batch(&mut conn, files).await?,
+                None => return Ok(()),
+            }
         }
+    }
+
+    fn file_sent(&self, file_id: String) {
+        let _ = self.events.send(SendEvent::FileSent { file_id });
+    }
+
+    /// The lane's connection, or a new one. Extra lanes and reconnections must reach the very
+    /// device that accepted the offer.
+    async fn connected<'a>(&self, conn: &'a mut Option<Connection>) -> Result<&'a mut Connection> {
+        Ok(match conn {
+            Some(conn) => conn,
+            None => conn.insert(connect(&self.identity, self.addr, Some(self.peer)).await?),
+        })
     }
 
     /// Sends one file, resuming it on a new connection when the old one drops.
@@ -1002,11 +1041,7 @@ impl Upload {
         token: &str,
         resuming: bool,
     ) -> Result<()> {
-        let conn = match conn {
-            Some(conn) => conn,
-            // Extra lanes and reconnections must reach the very device that accepted the offer.
-            None => conn.insert(connect(&self.identity, self.addr, Some(self.peer)).await?),
-        };
+        let conn = self.connected(conn).await?;
         let status = if resuming {
             Some(
                 tokio::time::timeout(

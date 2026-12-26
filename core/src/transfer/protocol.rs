@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::device::DeviceInfo;
+use crate::error::{Error, Result};
 use crate::identity::Fingerprint;
 
 /// Most files one offer may list.
@@ -16,6 +17,22 @@ pub const FEATURE_RESUME: &str = "resume";
 /// Feature name for showing the verification code on the receiver before an offer
 /// (`docs/protocol.md`, "Comparing codes first"). Not in v0.2.0 and older.
 pub const FEATURE_VERIFY: &str = "verify";
+/// Feature name for sending many small files in one request (`docs/protocol.md`, "Batches of
+/// small files"). Not in v0.3.3 and older.
+pub const FEATURE_BATCH: &str = "batch";
+/// Largest file that may travel in a batch. Bounds what the receiver holds in memory per file; a
+/// larger file spends so long under way that its own two round trips hardly matter.
+pub const MAX_BATCH_FILE: u64 = 1 << 20;
+/// Most files in one batch. Their answer comes only once all of them are on disk, so this keeps
+/// that wait short on a slow disk too.
+pub const MAX_BATCH_FILES: usize = 128;
+/// Most file bytes in one batch, so that a dropped connection costs little.
+pub const MAX_BATCH_BYTES: u64 = 8 << 20;
+/// Longest token in a batch, in bytes.
+pub const MAX_TOKEN_LEN: usize = 64;
+/// Longest body of a batch: the bytes of its files, and around each a header and a hash.
+pub const MAX_BATCH_BODY: u64 =
+    MAX_BATCH_BYTES + (MAX_BATCH_FILES * (2 + MAX_FILE_ID_LEN + MAX_TOKEN_LEN + 32)) as u64;
 /// Header that carries the bytes a receiver holds (`HEAD`) and where an upload starts (`PUT`).
 /// The name follows the IETF resumable uploads draft.
 pub const UPLOAD_OFFSET: &str = "upload-offset";
@@ -108,6 +125,42 @@ pub struct CompleteRequest {
     /// SHA-256 of the file's bytes, as the sender read them.
     #[serde(with = "crate::hexser::array")]
     pub sha256: [u8; 32],
+}
+
+/// `200` answer to a batch: what became of each file, in the order they were sent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BatchResponse {
+    /// One entry for each file.
+    pub files: Vec<BatchResult>,
+}
+
+/// What became of one file of a batch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BatchResult {
+    /// File id from the offer.
+    pub id: String,
+    /// `204` if the file was checked and saved, otherwise the HTTP status that uploading it alone
+    /// would have ended with, such as `422` for a hash mismatch.
+    pub status: u16,
+    /// Short English description of a failure, for logs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// Appends what goes before a file's bytes in a batch: its id and its token, each after one byte
+/// with its length. The bytes follow, exactly as many as the offer says, and then their SHA-256.
+///
+/// Fails if either is empty or longer than a receiver accepts.
+pub fn push_batch_header(out: &mut Vec<u8>, id: &str, token: &str) -> Result<()> {
+    for (text, max) in [(id, MAX_FILE_ID_LEN), (token, MAX_TOKEN_LEN)] {
+        let len = u8::try_from(text.len())
+            .ok()
+            .filter(|&len| len > 0 && usize::from(len) <= max)
+            .ok_or_else(|| Error::Protocol("file id or token does not fit a batch".into()))?;
+        out.push(len);
+        out.extend_from_slice(text.as_bytes());
+    }
+    Ok(())
 }
 
 /// Body of every error response.

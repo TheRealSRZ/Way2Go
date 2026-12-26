@@ -233,6 +233,26 @@ to the table in section 5.
   handshake, and discovery ignores their datagrams (W2G-27). Allowed are loopback, private and
   link-local addresses, 100.64.0.0/10 (Tailscale, but also carrier networks) and the device's own
   networks.
+- **After v0.3.3, batches of small files** ([protocol.md](protocol.md#batches-of-small-files),
+  `core/src/transfer/server/batch.rs`): a new binary format that is read from the network.
+  - *Who can reach it:* only the device whose offer the user accepted, on a connection that proved
+    its fingerprint, in a session where both sides agreed on batches. Each file needs its token,
+    compared in constant time. Another device on the Wi-Fi gets `403`, and learns nothing more.
+  - *Malformed or hostile input:* there are two length fields of one byte, each checked against 64
+    before it is used; a file's size comes from the accepted offer, not from the batch. A body
+    without `Content-Length` or over 8.02 MiB is refused before it is read. Memory for a file is
+    set aside only once its first bytes arrive, and a batch holds at most five files of 1 MiB. With
+    8 connections per address that is 40 MiB at most, for the one accepted sender. Anything that
+    does not fit the format ends the request.
+  - *Trickling:* as with single uploads, 30 seconds without a byte ends the request. A sender that
+    sends one byte now and then keeps its own accepted session busy, which the user can cancel.
+  - *Tampering and mix-ups:* a file is saved only if its bytes match the hash that follows them, and
+    under the checked path from the offer, through the same functions as single uploads (links,
+    protected folders, no replacing). A repeated file is saved once, and cannot be changed by
+    sending it again with other bytes.
+  - *False confirmations:* the answer goes out only after every file is flushed to disk and in
+    place. The sender compares the ids in the answer with what it sent, and counts a file as sent
+    only with that file's own `204`.
 
 ### 4.8 File system (`core/src/transfer/paths.rs`, server)
 

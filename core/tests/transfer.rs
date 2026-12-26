@@ -830,7 +830,8 @@ async fn received_folders_never_merge_into_the_programs_own() {
     let protected = app.clone();
     let rx = TestReceiver::start_with(downloads, |c| c.protected_dirs = vec![protected]).await;
     let (addr, receiver_fp) = (rx.addr(), rx.fingerprint);
-    let handle = rx.answer_offers(true, |e| matches!(e, ReceiverEvent::Cancelled { .. }));
+    // All three files travel in one batch, so each gets its own outcome and the session finishes.
+    let handle = rx.answer_offers(true, is_ending);
     let (identity, options) = sender();
     let (result, _) = send(identity, addr, receiver_fp, files, options).await;
     assert!(result.is_err());
@@ -838,6 +839,7 @@ async fn received_folders_never_merge_into_the_programs_own() {
     let (rx, log) = timeout(WAIT, handle).await.unwrap().unwrap();
     assert!(log.iter().any(|e| e.contains("runs from")), "{log:?}");
     assert_eq!(tree(&app), ["way2go.exe"]);
+    assert!(rx.dir.path().join("photo.jpg").exists());
     drop(rx);
 }
 
@@ -1464,7 +1466,7 @@ async fn info_advertises_features() {
         .info()
         .await
         .unwrap();
-    assert_eq!(info.features, ["verify", "resume"]);
+    assert_eq!(info.features, ["verify", "resume", "batch"]);
 }
 
 /// Waits until nothing is left in `dir`: partial files are deleted by the upload handler once it
