@@ -148,6 +148,24 @@ The hint goes away within 15 seconds, or as soon as you switch back to Way2Go. A
 Public networks also makes it reachable on cafe and airport Wi-Fi; it still asks before it accepts
 anything, but setting your own hotspot to Private is the tighter choice.
 
+## Sharing with a browser
+
+While you share files with a browser, Way2Go also listens on TCP port `52021`, or on another free port
+if that one is taken; the address on the screen has the right one. The port closes when sharing ends.
+It answers over IPv4 and only to nearby addresses, like transfers do. Both devices must be on the same
+Wi-Fi or hotspot, and client isolation (below) blocks browsers too.
+
+On Windows no extra firewall rule is needed. The rule from the installer (up to 0.3.0), and the one
+Windows makes when you allow Way2Go in its prompt, are for the program and not for a port. They cover
+the page wherever they cover receiving, and so the screen shows the same hints as above when the
+firewall is in the way. If you wrote a rule of your own for port 52020 only, add 52021.
+
+Opening `http://` instead of `https://` leads to the right address. A browser that says "connection
+refused" or keeps loading, with no warning first, did not reach this device: check the network and
+the firewall.
+
+The command line tool does the same: `way2go-cli share photo.jpg Trip/`.
+
 ## Client isolation
 
 Many guest networks, public hotspots, mesh systems and some routers keep wireless devices from

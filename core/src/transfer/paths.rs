@@ -27,10 +27,10 @@ pub const MAX_DEPTH: usize = 32;
 /// paths anyway.
 pub const MAX_PATH_BYTES: usize = 4096;
 /// Characters Windows does not allow in names, plus both path separators.
-const FORBIDDEN: &[char] = &['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
+pub(crate) const FORBIDDEN: &[char] = &['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
 /// Characters that look like `/` or `\` but are not folded into them by Unicode normalisation.
 /// They have no place in a file name and only serve to make a name look like a path.
-const SEPARATOR_LOOKALIKES: &[char] = &[
+pub(crate) const SEPARATOR_LOOKALIKES: &[char] = &[
     '\u{2044}', // FRACTION SLASH
     '\u{2215}', // DIVISION SLASH
     '\u{2216}', // SET MINUS
@@ -138,7 +138,7 @@ fn path_key(hash: digest::Context) -> PathKey {
 /// compatibility normalisation (NFKC, which also merges NFC and NFD forms) and then lower case.
 /// This is broader than what NTFS, APFS or Android's case-folding storage merge, so it may refuse
 /// a few offers that would have been fine, but never misses a real clash.
-pub(super) fn fold(part: &str) -> String {
+pub(crate) fn fold(part: &str) -> String {
     part.nfkc().collect::<String>().to_lowercase()
 }
 
@@ -226,7 +226,7 @@ fn check_component(part: &str) -> Result<()> {
 }
 
 /// `CON`, `con.txt`, `COM¹.log`, `AUX .txt`: Windows treats these as devices.
-fn is_reserved(name: &str) -> bool {
+pub(crate) fn is_reserved(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or(name).trim_end();
     RESERVED.iter().any(|r| r.eq_ignore_ascii_case(stem))
 }

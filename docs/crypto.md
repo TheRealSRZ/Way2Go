@@ -192,6 +192,42 @@ fingerprint simply fails channel binding.
 - File names from the network are validated against Windows and Unix rules and rejected, never
   rewritten, so no name can reach outside the save folder.
 
+## Sharing with a browser
+
+For someone without Way2Go, the app can open a page on the sending device that any browser can
+download from ([`core/src/webshare`](../core/src/webshare)). **This is weaker than `w2g-pq1`**, and the
+app says so next to the QR code. It is a separate server with its own TLS settings, open only while the
+user shares something. The channel between two Way2Go devices is unchanged and never falls back to it.
+
+What is missing, and why:
+
+- **The browser cannot check who it is talking to.** A browser trusts certificates of public
+  authorities, which cannot exist for a private address, and it has no way to do Way2Go's channel
+  binding or show its verification code. So the page has a throwaway self-signed certificate (ECDSA
+  P-256, new for every share, for this device's addresses) and the browser shows a warning. Someone
+  who controls the network (attackers A1 and A3 in the threat model) can stand in between with a
+  certificate of their own, and then read the code and the files, or change them. The warning looks
+  the same either way.
+- **The key exchange is post-quantum only if the browser is.** The page prefers X25519MLKEM768 and
+  uses it whenever the browser offers it, even if the browser guessed otherwise in its first message.
+  Browsers without it get X25519 alone, which a future quantum computer could break in a recording made
+  today. The app shows which of the two each visitor has.
+- **No end-to-end file check.** TLS protects every byte on the way, but the browser does not compare
+  a hash with the sender. If a file changes while it is being sent, the last byte is held back, so the
+  browser reports a failed download instead of keeping a mixed file.
+
+What it still guarantees:
+
+- Someone who only listens on the network, such as anyone on an open Wi-Fi, learns neither the files,
+  their names nor the code.
+- TLS 1.3 only, with the same AES-256-GCM and ChaCha20-Poly1305 suites, no resumption, tickets or early
+  data.
+- Nobody gets in without the code: 60 random bits, new for each share, compared in constant time and
+  with few tries. It is swapped for a 256-bit session token in a `__Host-` cookie that scripts and
+  other sites cannot use.
+
+If it matters who receives the files, or the network is not yours, install Way2Go on both devices.
+
 ## File integrity
 
 Each file is hashed with SHA-256 while it is written to a `.way2go-part` file. The file is renamed into
@@ -218,3 +254,5 @@ See [threat-model.md](threat-model.md) for the full list with status. In short:
   only if the users really compare it. A user who confirms or accepts without looking is not
   protected; the QR code avoids that.
 - Way2Go does not protect files after they are saved; they are ordinary files on disk.
+- Sharing with a browser has none of the identity checks above, and is post-quantum only with
+  browsers that support it (see Sharing with a browser).

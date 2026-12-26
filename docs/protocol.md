@@ -94,7 +94,7 @@ device" error instead of hanging. There is no fallback to the 0.1 exchange
 | `POST /api/v1/transfers` | Offer files; returns a session id and per-file tokens. Or offer [text](#text), which needs nothing after it |
 | `PUT /api/v1/transfers/{id}/files/{fileId}?token=...` | Upload one file's bytes |
 | `POST /api/v1/transfers/{id}/files/{fileId}/complete` | Send the file's SHA-256 |
-| `POST /api/v1/transfers/{id}/batch` | Upload many small files at once ([batches](#batches-of-small-files), after v0.3.3) |
+| `POST /api/v1/transfers/{id}/batch` | Upload many small files at once ([batches](#batches-of-small-files), v0.4.0) |
 | `HEAD /api/v1/transfers/{id}/files/{fileId}?token=...` | Bytes received so far ([resume](#resume), v0.2) |
 | `DELETE /api/v1/transfers/{id}` | Cancel from either side |
 
@@ -108,7 +108,7 @@ to 4 MiB for an offer and 4 KiB for everything else (`413`).
 
 `GET /api/v1/info` answers with the device's name and type, `v`, `suite`, `fingerprint`,
 `version` (app version) and, from v0.2, `features`: a list of optional protocol features the
-device supports: `"resume"` (v0.2), `"verify"` (v0.2.1), `"batch"` and `"text"` (both v0.4). A missing
+device supports: `"resume"` (v0.2), `"verify"` (v0.2.1), `"batch"` and `"text"` (both v0.4.0). A missing
 list means none (v0.1).
 Unknown features and unknown JSON fields are ignored, which is what lets v0.1 and v0.2 devices
 talk to each other.
@@ -444,6 +444,26 @@ When the receiver starts, and when its save folder changes, it deletes `*.way2go
 the save folder tree that were last written more than an hour ago (left by a crash). The sweep
 never follows or deletes links, goes at most 32 folders deep and looks at no more than 100,000
 entries.
+
+## 4. Pages for browsers
+
+Not part of the protocol between Way2Go devices: a separate HTTPS server, only while the user shares
+files with a browser ([why it is weaker](crypto.md#sharing-with-a-browser)). TLS 1.3 with ALPN
+`http/1.1`, TCP port `52021` or any free one. Other apps should not build on it; it can change at any time.
+
+| Request | Answer |
+| --- | --- |
+| `GET /` | The list of files with a session, else a form for the code (`200`) |
+| `POST /` | `code=...`, at most 256 bytes. Right: a session cookie and `303` to `/`. Wrong: `403`; too many: `429` |
+| `GET /s/<code>` | The link in the QR code. As above, by `GET` |
+| `GET /f/<n>` | File number `n`, from 0 |
+| `GET /all.zip` | All files, stored without compression, ZIP64 where needed |
+| `GET /style.css`, `GET /icon.svg` | What the page looks like |
+
+`HEAD` works wherever `GET` does, except for the link. Downloads have a `Content-Length`, a strong `ETag` and
+`Accept-Ranges: bytes`, and honour one `Range` with `If-Range`, so browsers can resume them; the ZIP
+too, since it is built the same way each time. The code has 12 characters of the alphabet of the
+verification code, and capitals, spaces and dashes do not matter.
 
 ## Versioning
 

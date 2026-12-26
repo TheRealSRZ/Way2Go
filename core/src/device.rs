@@ -66,7 +66,7 @@ pub(crate) fn clean_text(text: &str, max: usize) -> String {
 /// Bidirectional controls (they can reorder the text around a name on screen, as in "Trojan
 /// Source", CVE-2021-42574) and invisible characters that no script needs. Zero-width joiner and
 /// non-joiner (U+200C, U+200D) are kept: Persian, Indic scripts and emoji sequences use them.
-fn is_invisible_format(c: char) -> bool {
+pub(crate) fn is_invisible_format(c: char) -> bool {
     matches!(
         c,
         '\u{00AD}'

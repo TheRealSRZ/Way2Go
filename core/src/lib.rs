@@ -16,6 +16,7 @@
 //! - [`discovery`] finds nearby devices with signed UDP hellos; [`scan`] and [`uri`] are the
 //!   fallbacks for networks that drop multicast.
 //! - [`transfer`] moves files: offer, accept, upload and a SHA-256 check before anything is saved.
+//! - [`webshare`] lets someone without Way2Go download files with a browser, over ordinary HTTPS.
 
 pub mod channel;
 pub mod device;
@@ -32,6 +33,7 @@ pub mod scan;
 pub mod tls;
 pub mod transfer;
 pub mod uri;
+pub mod webshare;
 
 pub use channel::{Authenticated, SUITE, authenticate_client, authenticate_server};
 pub use device::{DeviceInfo, DeviceType};

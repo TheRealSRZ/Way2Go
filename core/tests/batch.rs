@@ -553,6 +553,7 @@ impl Raw {
             path: path.map(str::to_owned),
         });
         let request = OfferRequest {
+            text: None,
             sender: DeviceInfo::new("Raw", DeviceType::Desktop),
             files: files.collect(),
             pin: None,

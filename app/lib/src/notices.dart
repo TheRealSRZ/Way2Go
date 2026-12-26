@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'format.dart';
 import 'l10n.dart';
 import 'rust/api/types.dart';
+import 'state/browser_share.dart';
 import 'state/incoming.dart';
 import 'state/outgoing.dart';
 
@@ -184,6 +185,30 @@ TransferNotice? describeTransfers(
     }
   }
   return null;
+}
+
+/// The notification for a page that browsers can download from, or null while there is none. It
+/// lasts as long as the page, also while nobody is downloading: the page is only there while
+/// Android keeps Way2Go awake.
+TransferNotice? describeBrowserShare(
+  AppLocalizations l10n,
+  BrowserShareState? share,
+) {
+  if (share == null || !share.isOpen) return null;
+  final files = l10n.fileCount(share.files.length);
+  final running = share.running;
+  final percent = running.isEmpty
+      ? null
+      : _percent(
+          running.fold(0, (sum, d) => sum + d.sent),
+          running.fold(0, (sum, d) => sum + d.size),
+        );
+  return TransferNotice(
+    title: l10n.browserShareTitle,
+    text: percent == null ? files : '$files · $percent%',
+    textBesidePercent: files,
+    percent: percent,
+  );
 }
 
 int _percent(int done, int total) {
