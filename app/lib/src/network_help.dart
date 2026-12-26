@@ -278,9 +278,17 @@ class _NetworkHintsState extends ConsumerState<NetworkHints> {
 
 /// One hint, as a card.
 class NetworkHintCard extends ConsumerWidget {
-  const NetworkHintCard({super.key, required this.hint, this.onDismiss});
+  const NetworkHintCard({
+    super.key,
+    required this.hint,
+    this.text,
+    this.onDismiss,
+  });
 
   final NetworkHint hint;
+
+  /// Says something else than [networkHintText] above the steps.
+  final String? text;
 
   /// Hides the hint; null for hints that stay until the problem is fixed.
   final VoidCallback? onDismiss;
@@ -337,7 +345,7 @@ class NetworkHintCard extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        networkHintText(l10n, hint),
+                        text ?? networkHintText(l10n, hint),
                         style: theme.textTheme.bodyMedium,
                       ),
                       for (final (i, step) in steps.indexed)

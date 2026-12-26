@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../notices.dart';
 import '../platform.dart';
+import '../state/browser_share.dart';
 import '../state/incoming.dart';
 import '../state/language.dart';
 import '../state/outgoing.dart';
@@ -20,7 +21,7 @@ final backgroundHostProvider = Provider<AndroidPlatform?>(
 ///
 /// Watches the current send and receive and, on Android:
 /// - runs the foreground service (with its progress notification) only while a transfer is
-///   active, and stops it as soon as none is;
+///   active or browsers can download from this device, and stops it as soon as neither is;
 /// - shows a notification for an incoming offer while the app is not on screen, which only
 ///   opens the app: accepting needs the verification code, which only the app shows;
 /// - shows a notification when a transfer ends, also while the app is on screen;
@@ -62,7 +63,8 @@ class _BackgroundTransfersState extends ConsumerState<BackgroundTransfers> {
       controller
         ..onOffer(describeOffer(l10n, incoming))
         ..onTransfers(
-          describeTransfers(l10n, incoming, outgoing, waiting: waiting),
+          describeTransfers(l10n, incoming, outgoing, waiting: waiting) ??
+              describeBrowserShare(l10n, ref.read(browserShareProvider)),
         );
       final receiving = incoming?.running ?? incoming;
       if (receiving != null) {
@@ -72,7 +74,8 @@ class _BackgroundTransfersState extends ConsumerState<BackgroundTransfers> {
 
     ref
       ..listenManual(incomingProvider, (_, _) => update())
-      ..listenManual(sendQueueProvider, (_, _) => update());
+      ..listenManual(sendQueueProvider, (_, _) => update())
+      ..listenManual(browserShareProvider, (_, _) => update());
     // Puts the notification of a running transfer in the new language.
     listenToLanguage(ref, update);
     update();

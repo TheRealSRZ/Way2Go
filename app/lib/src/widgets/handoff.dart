@@ -4,14 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import '../format.dart';
 import '../handoff.dart';
 import '../l10n.dart';
+import '../screens/browser_share_screen.dart';
 import '../screens/receive_screen.dart';
 import '../state/incoming.dart';
 import '../state/ready_files.dart';
 
 /// Returns to the home screen, where the devices are, whenever files are shared or dropped.
 ///
-/// An offer that is waiting for an answer, or a transfer being received, stays on top: the
-/// files wait on the home screen behind it.
+/// An offer that is waiting for an answer, a transfer being received, or a page that browsers can
+/// download from stays on top: the files wait on the home screen behind it.
 class HandoffWatcher extends ConsumerWidget {
   const HandoffWatcher({required this.child, super.key});
 
@@ -33,7 +34,10 @@ class HandoffWatcher extends ConsumerWidget {
           (incoming.isPrompt || incoming.status == IncomingStatus.receiving);
       final receiveRoute = ref.read(receiveRouteProvider);
       Navigator.of(context).popUntil(
-        (route) => route.isFirst || (receiving && receiveRoute.owns(route)),
+        (route) =>
+            route.isFirst ||
+            (receiving && receiveRoute.owns(route)) ||
+            keepsBrowserShare(ref, route),
       );
     });
     return child;

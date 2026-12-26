@@ -17,6 +17,7 @@ import '../widgets/common.dart';
 import '../widgets/handoff.dart';
 import '../widgets/trust.dart';
 import '../widgets/updates.dart';
+import 'browser_share_screen.dart';
 import 'guide_screen.dart';
 import 'history_screen.dart';
 import 'pairing_screen.dart';
@@ -124,6 +125,8 @@ class HomeScreen extends ConsumerWidget {
                     style: theme.textTheme.bodySmall,
                   ),
                 ),
+              const SizedBox(height: 8),
+              const BrowserShareTile(),
               const SizedBox(height: 24),
               const _ThisDeviceCard(),
             ],

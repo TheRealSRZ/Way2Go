@@ -1558,5 +1558,72 @@
   "guideShare": "Or start in another app: share files to Way2Go, then choose a device.",
   "guideDrag": "Or drag files onto the Way2Go window, then choose a device.",
   "guideReceive": "To receive, keep Way2Go open. You see who is sending, then choose Accept or Decline.",
-  "guideOpenAgain": "You can open this guide again from Settings."
+  "guideOpenAgain": "You can open this guide again from Settings.",
+  "browserShareTile": "Send through their browser",
+  "browserShareTileBody": "For an iPhone, a Mac or any device without Way2Go",
+  "browserShareTitle": "Share with a browser",
+  "@browserShareTitle": {
+    "description": "Title of the screen where others download files in a web browser, and of its notification"
+  },
+  "browserStarting": "Getting the page ready…",
+  "browserScan": "Put the other device on the same Wi-Fi or hotspot as this one. Then scan this code with its camera. The browser will show a warning, which is explained below.",
+  "browserQrLabel": "QR code that opens the page with your files",
+  "browserType": "Or type this address in the browser, and then the code:",
+  "browserAddress": "Address",
+  "browserCode": "Code",
+  "browserCodeOpens": "Anyone with this code can download the files until you stop sharing.",
+  "@browserCodeOpens": {
+    "description": "Security advice"
+  },
+  "browserWarningTitle": "The browser will show a warning",
+  "browserWarningBody": "It cannot check who runs this page. Way2Go encrypts the connection, but this is weaker than sending from app to app.",
+  "@browserWarningBody": {
+    "description": "Security advice"
+  },
+  "browserWarningSteps": "If the address is the one shown here, open Advanced or Show details in the warning and choose to continue.",
+  "@browserWarningSteps": {
+    "description": "Security advice. Advanced and Show details are buttons in web browsers; the names differ a little"
+  },
+  "browserVisitors": "Who opened the page",
+  "browserNobodyYet": "Nobody yet.",
+  "browserUnknown": "A browser",
+  "@browserUnknown": {
+    "description": "Someone whose web browser is not known"
+  },
+  "browserQuantumSafe": "Encrypted, also against future quantum computers",
+  "browserNotQuantumSafe": "Encrypted, but not against future quantum computers",
+  "browserAllFiles": "All files as a ZIP",
+  "browserAllDone": "Everything downloaded",
+  "browserFilesDone": "{count, plural, one{1 file downloaded} other{{count} files downloaded}}",
+  "@browserFilesDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "browserStoppedEarly": "A download stopped early. They can start it again on the page.",
+  "browserFiles": "Files on the page",
+  "browserKeepOpen": "Keep this screen open. Leaving it stops sharing.",
+  "browserDownloading": "{count, plural, one{1 download running} other{{count} downloads running}}",
+  "@browserDownloading": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stopSharing": "Stop sharing",
+  "keepSharing": "Keep sharing",
+  "browserLeaveTitle": "Stop sharing?",
+  "browserLeaveBody": "Someone is still downloading. If you stop now, they do not get the rest.",
+  "browserEndedTitle": "Sharing has ended",
+  "browserEndedBody": "Nobody used the page for 30 minutes, so Way2Go closed it. Your files were not changed.",
+  "browserShareAgain": "Share again",
+  "browserFailedTitle": "Way2Go could not share these files",
+  "browserNetworkPublic": "Windows treats this network as Public, so browsers cannot open the page. If it is your own Wi-Fi or hotspot, set it to Private:",
+  "@browserNetworkPublic": {
+    "description": "Public and Private are the names Windows shows in English"
+  },
+  "browserFirewallBlocks": "Windows Firewall is blocking Way2Go, so browsers cannot open the page. To allow it:"
 }

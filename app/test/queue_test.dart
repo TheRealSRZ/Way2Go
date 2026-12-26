@@ -196,6 +196,9 @@ void main() {
 
     await tester.pageBack();
     await settle(tester);
+    // Back to the top: picking the laptop scrolled the page.
+    await tester.drag(find.byType(ListView), const Offset(0, 1000));
+    await settle(tester);
     expect(find.text('1 more waiting'), findsOneWidget);
     await tester.tap(find.text('1 more waiting'));
     await settle(tester);
