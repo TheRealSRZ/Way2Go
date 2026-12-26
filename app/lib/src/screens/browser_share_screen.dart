@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../android/local_network.dart';
 import '../brand.dart';
 import '../format.dart';
 import '../l10n.dart';
@@ -26,8 +27,16 @@ bool keepsBrowserShare(WidgetRef ref, Route<dynamic> route) =>
 
 /// Takes the files that were shared to or dropped on Way2Go, or else asks for some, and opens a
 /// page where browsers can download them. The page is there for as long as its screen is.
+///
+/// Text that waits for a device stays where it is: browsers only get files.
 Future<void> shareWithBrowser(BuildContext context, WidgetRef ref) async {
-  final handedOver = ref.read(readyFilesProvider.notifier).take();
+  // Without Android's permission no browser could open the page. Whoever says no still gets to the
+  // screen, which explains it.
+  await ref.read(localNetworkProvider.notifier).ask();
+  if (!context.mounted) return;
+  final handedOver = ref.read(readyFilesProvider)?.paths.isNotEmpty ?? false
+      ? ref.read(readyFilesProvider.notifier).take()
+      : null;
   final paths =
       handedOver?.paths ?? await ref.read(pathPickerProvider)(context);
   if (paths == null || !context.mounted) return;
@@ -201,6 +210,7 @@ class _BrowserShareScreenState extends ConsumerState<BrowserShareScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        const LocalNetworkCard(),
         if (link == null)
           const NetworkHintCard(hint: NetworkHint.noNetwork)
         else ...[

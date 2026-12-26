@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:way2go/src/android/background_transfers.dart';
+import 'package:way2go/src/android/local_network.dart';
 import 'package:way2go/src/handoff.dart';
 import 'package:way2go/src/l10n.dart';
 import 'package:way2go/src/network_help.dart';
@@ -20,6 +21,7 @@ import 'package:way2go/src/screens/home_screen.dart';
 import 'package:way2go/src/screens/receive_screen.dart';
 import 'package:way2go/src/state/browser_share.dart';
 import 'package:way2go/src/state/history.dart';
+import 'package:way2go/src/state/ready_files.dart';
 import 'package:way2go/src/state/settings.dart';
 
 import 'background_transfers_test.dart' show FakeHost, offerEvent;
@@ -27,6 +29,7 @@ import 'desktop_test.dart' show FakeShell;
 import 'fake_backend.dart';
 import 'handoff_test.dart' show FakeHandoff;
 import 'helpers.dart';
+import 'local_network_test.dart' show FakeNetworkHost, leaveAndReturn;
 
 BrowserShareLink link(String network, String ip) => BrowserShareLink(
   interfaceName: network,
@@ -262,6 +265,36 @@ void main() {
     expect(find.byType(BrowserShareScreen), findsNothing);
     expect(handoff.discarded, [7]);
   });
+
+  testWidgets('text that waits for a device is not lost, and not shared', (
+    tester,
+  ) async {
+    await pump(tester);
+    handoff.emit(const HandoffReady(text: 'my secret', shareId: 9));
+    await settle(tester);
+    await openShare(tester);
+    expect(starter.paths.single, ['/tmp/photo.jpg'], reason: 'asked for files');
+    expect(container(tester).read(readyFilesProvider)?.text, 'my secret');
+  });
+
+  testWidgets(
+    'asks for the network on Android 17, and says when it is blocked',
+    (tester) async {
+      final host = FakeNetworkHost(answers: [LocalNetworkAnswer.refused]);
+      await pump(
+        tester,
+        overrides: [localNetworkHostProvider.overrideWithValue(host)],
+      );
+      await openShare(tester);
+      expect(host.questions, 1);
+      expect(find.byKey(const Key('local-network-blocked')), findsOneWidget);
+
+      host.access = LocalNetworkAccess.granted;
+      await leaveAndReturn(tester);
+      expect(find.byKey(const Key('local-network-blocked')), findsNothing);
+      expect(starter.last.stops, 0);
+    },
+  );
 
   testWidgets('new files wait behind a page that is open', (tester) async {
     await pump(tester);
