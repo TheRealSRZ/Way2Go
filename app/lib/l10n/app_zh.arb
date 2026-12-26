@@ -371,5 +371,18 @@
   "localNetworkAskHelp": "没有这项权限，本设备无法发送或接收。安卓系统询问时，请选择“允许”。",
   "localNetworkSettingsHelp": "没有这项权限，本设备无法发送或接收。请在打开的页面中依次选择“权限”“附近的设备”“允许”。",
   "allowLocalNetwork": "允许访问",
-  "guideLocalNetwork": "安卓系统会询问是否允许 Way2Go 连接附近的设备。请选择“允许”，否则你的设备无法互相连接。"
+  "guideLocalNetwork": "安卓系统会询问是否允许 Way2Go 连接附近的设备。请选择“允许”，否则你的设备无法互相连接。",
+  "riskTitle": "{count} 个文件打开后可能造成危害",
+  "riskDisguised": "{count} 个程序的名称伪装成文档或图片。这是常见的骗术。",
+  "riskPrograms": "{count} 个程序、脚本或快捷方式",
+  "riskAndroidApps": "{count} 个安卓应用",
+  "riskMacros": "{count} 个可能含有宏的文档",
+  "riskDiskImages": "{count} 个磁盘映像，其中可能有程序",
+  "riskAdvice": "只有当你认识发送者，并且知道对方会发来这些文件时，才接受。程序一旦打开，就可能危害你的设备。",
+  "riskAdviceTrusted": "这些文件来自你信任的设备。不过，只有当你知道对方会发来这些文件时，才打开它们。",
+  "riskMarkDisguised": "名称伪装成文档或图片的程序",
+  "riskMarkProgram": "程序、脚本或快捷方式",
+  "riskMarkAndroidApp": "安卓应用",
+  "riskMarkMacros": "可能含有宏的文档",
+  "riskMarkDiskImage": "磁盘映像，其中可能有程序"
 }

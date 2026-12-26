@@ -24,8 +24,8 @@ use way2go_core::{
 use zeroize::Zeroizing;
 
 use crate::api::types::{
-    NearbyDevice, NodeConfig, NodeEvent, PairingLink, SendFailure, SendTarget, SendUpdate,
-    TransferFile,
+    FileRisk, NearbyDevice, NodeConfig, NodeEvent, PairingLink, SendFailure, SendTarget,
+    SendUpdate, TransferFile,
 };
 
 /// Where events go: the app's stream, or a channel in tests.
@@ -636,6 +636,7 @@ async fn run_send(
                 name: f.name.clone(),
                 folder: f.folder.clone(),
                 size: f.size,
+                risk: FileRisk::of(&f.name),
             })
             .collect(),
         total_size: files.iter().map(|f| f.size).sum(),

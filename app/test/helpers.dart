@@ -51,8 +51,19 @@ NearbyDevice self({String ip = '192.168.56.1'}) => NearbyDevice(
   port: 52020,
 );
 
-TransferFile file(String id, String name, int size, {String? folder}) =>
-    TransferFile(id: id, name: name, folder: folder, size: BigInt.from(size));
+TransferFile file(
+  String id,
+  String name,
+  int size, {
+  String? folder,
+  FileRisk? risk,
+}) => TransferFile(
+  id: id,
+  name: name,
+  folder: folder,
+  size: BigInt.from(size),
+  risk: risk,
+);
 
 /// Runs the whole app against a [FakeBackend].
 Future<FakeBackend> pumpApp(

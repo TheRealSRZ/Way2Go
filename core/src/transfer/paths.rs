@@ -138,7 +138,7 @@ fn path_key(hash: digest::Context) -> PathKey {
 /// compatibility normalisation (NFKC, which also merges NFC and NFD forms) and then lower case.
 /// This is broader than what NTFS, APFS or Android's case-folding storage merge, so it may refuse
 /// a few offers that would have been fine, but never misses a real clash.
-fn fold(part: &str) -> String {
+pub(super) fn fold(part: &str) -> String {
     part.nfkc().collect::<String>().to_lowercase()
 }
 

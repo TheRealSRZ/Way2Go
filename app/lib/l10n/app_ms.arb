@@ -371,5 +371,18 @@
   "localNetworkAskHelp": "Tanpa kebenaran ini, peranti ini tidak dapat menghantar atau menerima. Apabila Android bertanya, pilih Benarkan.",
   "localNetworkSettingsHelp": "Tanpa kebenaran ini, peranti ini tidak dapat menghantar atau menerima. Pada halaman yang dibuka, pilih Kebenaran, kemudian Peranti berdekatan, kemudian Benarkan.",
   "allowLocalNetwork": "Benarkan akses",
-  "guideLocalNetwork": "Android akan bertanya sama ada Way2Go boleh menyambung ke peranti berdekatan. Pilih Benarkan. Jika tidak, peranti anda tidak dapat berhubung antara satu sama lain."
+  "guideLocalNetwork": "Android akan bertanya sama ada Way2Go boleh menyambung ke peranti berdekatan. Pilih Benarkan. Jika tidak, peranti anda tidak dapat berhubung antara satu sama lain.",
+  "riskTitle": "{count} fail boleh mendatangkan bahaya apabila dibuka",
+  "riskDisguised": "{count} program dengan nama seperti dokumen atau gambar. Ini helah yang biasa.",
+  "riskPrograms": "{count} program, skrip atau pintasan",
+  "riskAndroidApps": "{count} apl Android",
+  "riskMacros": "{count} dokumen yang boleh mengandungi makro",
+  "riskDiskImages": "{count} imej cakera, yang boleh mengandungi program",
+  "riskAdvice": "Terima hanya jika anda mengenali pengirim dan menjangkakan fail ini. Sesuatu program boleh membahayakan peranti anda sebaik sahaja anda membukanya.",
+  "riskAdviceTrusted": "Fail ini datang daripada peranti yang anda percayai. Namun begitu, buka fail ini hanya jika anda menjangkakannya.",
+  "riskMarkDisguised": "Program dengan nama seperti dokumen atau gambar",
+  "riskMarkProgram": "Program, skrip atau pintasan",
+  "riskMarkAndroidApp": "Apl Android",
+  "riskMarkMacros": "Dokumen yang boleh mengandungi makro",
+  "riskMarkDiskImage": "Imej cakera, yang boleh mengandungi program"
 }
