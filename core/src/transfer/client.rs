@@ -69,7 +69,7 @@ const KEEPALIVE_STEP: u64 = 16 << 20;
 /// shows them. Keeps the connection open, and notices soon when its user declines.
 const VERIFY_POLL: Duration = Duration::from_secs(2);
 /// Longest wait for the answer to one such question.
-const VERIFY_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const VERIFY_TIMEOUT: Duration = Duration::from_secs(10);
 /// Longest wait for the receiver to confirm a file's hash and save it.
 const COMPLETE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Default for [`SendOptions::retries`]. With the backoff below, retries span about two
@@ -655,7 +655,7 @@ fn utf8_name(path: &Path) -> Result<String> {
         .ok_or_else(|| Error::InvalidPath(path.display().to_string()))
 }
 
-/// Options for [`send_files`].
+/// Options for [`send_files`] and [`super::send_text`], which uses only the first two.
 #[derive(Debug, Clone)]
 pub struct SendOptions {
     /// How this device describes itself to the receiver.
@@ -729,7 +729,7 @@ pub enum Recipient {
 }
 
 impl Recipient {
-    fn fingerprint(&self) -> Option<Fingerprint> {
+    pub(super) fn fingerprint(&self) -> Option<Fingerprint> {
         match self {
             Self::Verified(fingerprint) => Some(*fingerprint),
             Self::Unverified { listed, .. } => *listed,
@@ -799,6 +799,25 @@ async fn confirm_code(
     }
 }
 
+/// Makes sure that `conn` leads to the device the user means, comparing codes if nothing else
+/// vouches for it. Until this has succeeded, nothing about what is being sent may go out.
+pub(super) async fn check_recipient(
+    conn: &mut Connection,
+    recipient: &Recipient,
+    sender: &DeviceInfo,
+    events: &mpsc::UnboundedSender<SendEvent>,
+    cancel: &CancellationToken,
+) -> Result<()> {
+    if let Recipient::Unverified { confirmation, .. } = recipient {
+        tokio::select! {
+            () = cancel.cancelled() => return Err(Error::Cancelled),
+            result = confirm_code(conn, sender, confirmation, events) => result?,
+        }
+    }
+    let _ = events.send(SendEvent::Connected(conn.peer().clone()));
+    Ok(())
+}
+
 /// Sends `files` to the receiver at `addr`: connect, check who it is, offer, wait for Accept,
 /// upload with up to [`SendOptions::parallel`] connections, and confirm each file's hash.
 /// `recipient` says how the receiver's identity is checked; until that has succeeded it learns
@@ -823,13 +842,7 @@ pub async fn send_files(
         conn = connect(&identity, addr, recipient.fingerprint()) => conn?,
     };
     let peer = first.peer().clone();
-    if let Recipient::Unverified { confirmation, .. } = &recipient {
-        tokio::select! {
-            () = cancel.cancelled() => return Err(Error::Cancelled),
-            result = confirm_code(&mut first, &options.sender, confirmation, &events) => result?,
-        }
-    }
-    let _ = events.send(SendEvent::Connected(peer.clone()));
+    check_recipient(&mut first, &recipient, &options.sender, &events, &cancel).await?;
 
     let offer = OfferRequest {
         sender: options.sender.clone(),
@@ -844,6 +857,7 @@ pub async fn send_files(
                 path: f.folder.clone(),
             })
             .collect(),
+        text: None,
         pin: options.pin.clone(),
         features: if options.retries > 0 {
             vec![FEATURE_RESUME.to_owned()]

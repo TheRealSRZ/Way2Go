@@ -84,6 +84,12 @@ pub enum Error {
          QR code or link"
     )]
     CannotVerify,
+    /// The receiver runs a Way2Go that takes files only, so the text was not sent.
+    #[error("the other device needs a newer Way2Go to receive text")]
+    TextNotSupported,
+    /// A text is empty, too long or has control characters. Says which, never the text.
+    #[error("the text cannot be sent: {0}")]
+    InvalidText(&'static str),
     /// The receiver does not have room for the offered files.
     #[error("the receiver does not have enough free space")]
     InsufficientStorage,

@@ -24,7 +24,9 @@ pub mod error;
 pub mod firewall;
 mod hexser;
 pub mod identity;
+pub mod link;
 pub mod net;
+pub mod plain_text;
 pub mod sas;
 pub mod scan;
 pub mod tls;
@@ -38,7 +40,7 @@ pub use error::{Error, Result};
 pub use identity::{Fingerprint, HybridSignature, Identity, PublicIdentity};
 pub use transfer::{
     CodeConfirmation, Receiver, ReceiverConfig, ReceiverEvent, Recipient, SendEvent, SendOptions,
-    send_files,
+    send_files, send_text,
 };
 
 /// Version of the discovery and HTTP API messages spoken by this build. The channel-binding
