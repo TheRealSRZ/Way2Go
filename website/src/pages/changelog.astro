@@ -19,10 +19,88 @@ const docs = `${repo}/blob/main/docs`;
     </p>
   </section>
 
+  <article class="release" id="v0.3.3">
+    <div class="release-head">
+      <h2 data-i18n="changelog.version-0-3-3">Version 0.3.3</h2>
+      <span class="release-tag" data-i18n="changelog.latest">Latest</span>
+      <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
+    </div>
+    <p class="lead" data-i18n="changelog.version-0-3-3-fixes">
+      Version 0.3.3 fixes one medium and two low security problems, found in our own review of 0.3.2.
+      Please update, above all on Windows. It works with devices that have 0.3.2, 0.3.1, 0.3.0 or
+      0.2.1.
+    </p>
+
+    <div class="callout">
+      <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" /></svg>
+      <div>
+        <p class="callout-title" data-i18n="changelog.updating-on-windows">Updating on Windows</p>
+        <p data-i18n="changelog.quit-way2go-unzip-this">
+          Quit Way2Go, unzip this version into the folder of the old one, replacing its files, and
+          open <strong>way2go.exe</strong>. Windows Firewall does not ask again.
+        </p>
+      </div>
+    </div>
+
+    <h3 data-i18n="changelog.windows">Windows</h3>
+    <ul>
+      <li data-i18n="changelog.received-files-can-no">
+        Received files can no longer land in the folder Way2Go itself runs from, where Windows could
+        load them as part of the program. If you unzipped Way2Go into its folder for received files,
+        new files now go to <strong>Way2Go</strong> in Documents.
+      </li>
+    </ul>
+
+    <h3 data-i18n="changelog.everywhere">Everywhere</h3>
+    <ul>
+      <li data-i18n="changelog.the-list-of-files">
+        The list of files in a transfer always shows how a file name ends, so a long name can no
+        longer hide that a file is a program.
+      </li>
+      <li data-i18n="changelog.way2go-only-answers">
+        Way2Go only answers devices nearby. Connections from the internet are closed without an
+        answer.
+      </li>
+    </ul>
+  </article>
+
+  <article class="release" id="v0.3.2">
+    <div class="release-head">
+      <h2 data-i18n="changelog.version-0-3-2">Version 0.3.2</h2>
+      <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
+    </div>
+    <p class="lead" data-i18n="changelog.version-0-3-2-makes">
+      Version 0.3.2 makes notifications pop up during and after a transfer, on Windows and Android.
+      It works with devices that have 0.3.1, 0.3.0 or 0.2.1.
+    </p>
+
+    <h3 data-i18n="changelog.everywhere">Everywhere</h3>
+    <ul>
+      <li data-i18n="changelog.the-notification-at-the">The notification at the end of a transfer now also shows while Way2Go is open.</li>
+    </ul>
+
+    <h3 data-i18n="changelog.windows">Windows</h3>
+    <ul>
+      <li data-i18n="changelog.a-notification-with-a">
+        A notification with a progress bar shows during a transfer. You can turn it off in Settings.
+      </li>
+    </ul>
+
+    <h3 data-i18n="changelog.android">Android</h3>
+    <ul>
+      <li data-i18n="changelog.notifications-during-and-after">
+        Notifications during and after a transfer pop up, instead of only appearing in the list.
+      </li>
+      <li data-i18n="changelog.the-first-transfer-after">The first transfer after installing no longer loses its notifications.</li>
+      <li data-i18n="changelog.settings-says-when">
+        Settings says when notifications are off, and opens Android's page to change that.
+      </li>
+    </ul>
+  </article>
+
   <article class="release" id="v0.3.1">
     <div class="release-head">
       <h2 data-i18n="changelog.version-0-3-1">Version 0.3.1</h2>
-      <span class="release-tag" data-i18n="changelog.latest">Latest</span>
       <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
     </div>
     <p class="lead" data-i18n="changelog.version-0-3-1-speaks">
