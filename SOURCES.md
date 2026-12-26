@@ -277,7 +277,7 @@ Every library Way2Go names directly in a `Cargo.toml`, at the version in `Cargo.
 - Tolnay, D. (2026, November 23). *anyhow* (Version 1.0.105) [Computer software]. crates.io. <https://crates.io/crates/anyhow/1.0.105><br>
   **Used for:** Error handling in the bridge and command-line tool.
 
-- Tolnay, D. (2026, September 23). *thiserror* (Version 2.0.21) [Computer software]. crates.io. <https://crates.io/crates/thiserror/2.0.21><br>
+- Tolnay, D. (2026, December 23). *thiserror* (Version 2.0.24) [Computer software]. crates.io. <https://crates.io/crates/thiserror/2.0.24><br>
   **Used for:** Error types in the core.
 
 ## 6. App framework and libraries (Flutter, Dart and Android)
@@ -305,8 +305,8 @@ The author of a Dart package is its verified publisher on pub.dev.
 - dash-overflow.net. (2026, October 17). *freezed* (Version 4.0.3) [Computer software]. pub.dev. <https://pub.dev/packages/freezed/versions/4.0.3><br>
   **Used for:** Generating those data types.
 
-- Flutter. (2026, December 10). *Flutter* (Version 3.50.3) [Computer software]. Google. <https://github.com/flutter/flutter/tree/3.50.3><br>
-  **Used for:** The app for Windows and Android, including Material design and translations. It includes Dart 3.14.3.
+- Flutter. (2026, December 21). *Flutter* (Version 3.50.4) [Computer software]. Google. <https://github.com/flutter/flutter/tree/3.50.4><br>
+  **Used for:** The app for Windows and Android, including Material design and translations. It includes Dart 3.14.4.
 
 - Flutter. (2026, November 23). *Flutter release notes*. <https://docs.flutter.dev/release/release-notes><br>
   **Used for:** Choosing the Flutter version when planning.

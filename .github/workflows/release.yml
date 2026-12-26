@@ -40,7 +40,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FLUTTER_VERSION: "3.50.3"
+  FLUTTER_VERSION: "3.50.4"
   CARGO_TERM_COLOR: always
 
 jobs:
