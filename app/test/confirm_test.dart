@@ -200,7 +200,7 @@ void main() {
       final backend = await pumpApp(tester);
       backend.emit(verifying('s1'));
       await settle(tester);
-      expect(find.text('Pixel wants to send you files'), findsOneWidget);
+      expect(find.text('Pixel wants to send you something'), findsOneWidget);
       expect(find.text('QWER 5678 TYUI'), findsOneWidget);
       expect(find.text('Accept'), findsNothing);
 

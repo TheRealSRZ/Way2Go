@@ -11,6 +11,8 @@ rust-version.workspace = true
 # AWS-LC provides SHA-256, Ed25519, ML-DSA-65 and the X25519MLKEM768 key exchange used by rustls.
 aws-lc-rs = "1.20"
 bytes = "1.12.2"
+# The checksums a ZIP needs, for "download all" in a browser.
+crc32fast = "1.5.6"
 # Free space on the save folder's volume, so an offer that cannot fit is refused up front.
 fs4 = { version = "1.1.1", default-features = false }
 futures-util = "0.3.34"

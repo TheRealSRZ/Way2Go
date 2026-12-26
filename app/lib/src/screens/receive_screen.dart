@@ -5,11 +5,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
 import '../l10n.dart';
+import '../rust/api/types.dart';
 import '../state/incoming.dart';
 import '../state/providers.dart';
+import '../state/received_texts.dart';
 import '../state/trusted.dart';
 import '../widgets/common.dart';
+import '../widgets/risk.dart';
 import '../widgets/trust.dart';
+import 'received_text_screen.dart';
 
 /// Opens [ReceiveScreen], of which there is never more than one: it always shows the current
 /// transfer, so a second one would only bury the first.
@@ -26,6 +30,24 @@ class ReceiveRoute {
     );
     _route = route;
     unawaited(navigator.push(route));
+  }
+
+  /// Opens `text`, which this user has just accepted, in the place of the screen, or with `keep` on
+  /// top of it.
+  void showText(
+    NavigatorState navigator,
+    IncomingMessage text, {
+    required bool keep,
+  }) {
+    final open = _route;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => ReceivedTextScreen(message: text),
+    );
+    if (!keep && open != null && open.isCurrent) {
+      unawaited(navigator.pushReplacement(route));
+    } else {
+      unawaited(navigator.push(route));
+    }
   }
 
   /// Whether `route` is this screen.
@@ -62,6 +84,9 @@ class ReceiveScreen extends ConsumerWidget {
       ),
       body: Readable(
         child: ListView.builder(
+          // Each question starts at the top. Without a key, an offer that replaces another would
+          // open where that one was scrolled to, with its warning out of sight.
+          key: ValueKey((t.session, t.status == IncomingStatus.verifying)),
           padding: const EdgeInsets.all(16),
           // Builds only the files on screen, however many there are.
           itemCount: 1 + t.files.length,
@@ -73,6 +98,7 @@ class ReceiveScreen extends ConsumerWidget {
                 bytes: t.received[f.id] ?? 0,
                 done: t.saved.containsKey(f.id),
                 error: t.failed[f.id],
+                markRisk: true,
               );
             }
             return Column(
@@ -105,8 +131,9 @@ class ReceiveScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 // First, because it is what people look for once files move.
-                if (t.status == IncomingStatus.receiving ||
-                    t.status == IncomingStatus.finished)
+                if (!t.isText &&
+                    (t.status == IncomingStatus.receiving ||
+                        t.status == IncomingStatus.finished))
                   OverallProgress(
                     done: t.receivedBytes,
                     total: t.totalSize,
@@ -122,6 +149,7 @@ class ReceiveScreen extends ConsumerWidget {
                         : null,
                   ),
                 if (t.status == IncomingStatus.finished &&
+                    !t.isText &&
                     saveDir.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(l10n.savedIn, style: theme.textTheme.labelMedium),
@@ -130,6 +158,10 @@ class ReceiveScreen extends ConsumerWidget {
                 if (t.status == IncomingStatus.receiving ||
                     t.status == IncomingStatus.finished)
                   const SizedBox(height: 16),
+                // Above the code, which most users have just compared: at large text sizes only one
+                // of the two is on screen, and this is news.
+                if (t.status == IncomingStatus.asking)
+                  RiskWarning(files: t.files, trusted: trusted != null),
                 if (t.status != IncomingStatus.cancelled)
                   VerificationPanel(
                     code: t.verificationCode,
@@ -155,6 +187,11 @@ class ReceiveScreen extends ConsumerWidget {
                   Text(
                     '${l10n.fileCount(t.files.length)} · '
                     '${formatBytes(l10n, t.totalSize)}',
+                    style: theme.textTheme.labelLarge,
+                  ),
+                if (t.textChars case final chars?)
+                  Text(
+                    l10n.textLength(chars),
                     style: theme.textTheme.labelLarge,
                   ),
               ],
@@ -184,6 +221,10 @@ class ReceiveScreen extends ConsumerWidget {
                   _AcceptButton(
                     // A new offer gets a new button, which starts disabled again.
                     key: ValueKey(t.session),
+                    // Not the obvious choice for a program that poses as something else.
+                    quiet:
+                        trusted == null &&
+                        t.files.firstOrNull?.risk == FileRisk.disguised,
                     onPressed: () => notifier.accept(t.session),
                   ),
                 ],
@@ -208,7 +249,10 @@ class ReceiveScreen extends ConsumerWidget {
     final files = t.files.length;
     final size = formatBytes(l10n, t.totalSize);
     return switch (t.status) {
-      IncomingStatus.verifying => l10n.wantsToSendFiles(t.senderName),
+      IncomingStatus.verifying => l10n.wantsToSendSomething(t.senderName),
+      IncomingStatus.asking when t.isText => l10n.wantsToSendText(t.senderName),
+      IncomingStatus.receiving ||
+      IncomingStatus.finished when t.isText => l10n.textArrived,
       IncomingStatus.asking => l10n.wantsToSend(t.senderName, files, size),
       IncomingStatus.receiving when t.waitingForSender => l10n.waitingForSender,
       IncomingStatus.receiving => l10n.receiving(files, size),
@@ -234,9 +278,16 @@ class ReceiveScreen extends ConsumerWidget {
 /// app comes back to the front, for example when a click on a notification or the tray icon
 /// opens the window with the button right under the pointer.
 class _AcceptButton extends StatefulWidget {
-  const _AcceptButton({required this.onPressed, super.key});
+  const _AcceptButton({
+    required this.onPressed,
+    required this.quiet,
+    super.key,
+  });
 
   final VoidCallback onPressed;
+
+  /// Whether to look no more important than Decline.
+  final bool quiet;
 
   @override
   State<_AcceptButton> createState() => _AcceptButtonState();
@@ -270,8 +321,11 @@ class _AcceptButtonState extends State<_AcceptButton> {
   }
 
   @override
-  Widget build(BuildContext context) => FilledButton(
-    onPressed: _ready ? widget.onPressed : null,
-    child: Text(context.l10n.accept),
-  );
+  Widget build(BuildContext context) {
+    final onPressed = _ready ? widget.onPressed : null;
+    final label = Text(context.l10n.accept);
+    return widget.quiet
+        ? OutlinedButton(onPressed: onPressed, child: label)
+        : FilledButton(onPressed: onPressed, child: label);
+  }
 }

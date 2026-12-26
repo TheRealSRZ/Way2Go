@@ -1,6 +1,7 @@
 # Way2Go protocol v1 (draft, implemented in `core/`)
 
-This describes how two Way2Go devices on the same local network find each other and move files.
+This describes how two Way2Go devices on the same local network find each other and move files and
+text.
 The security layer is described in [crypto.md](crypto.md). Everything below runs inside the
 authenticated TLS channel unless it says otherwise.
 
@@ -90,9 +91,10 @@ device" error instead of hanging. There is no fallback to the 0.1 exchange
 | --- | --- |
 | `GET /api/v1/info` | Name, type, versions, fingerprint |
 | `POST /api/v1/verify` | Show the verification code on the receiver ([comparing codes first](#comparing-codes-first), v0.2.1) |
-| `POST /api/v1/transfers` | Offer files; returns a session id and per-file tokens |
+| `POST /api/v1/transfers` | Offer files; returns a session id and per-file tokens. Or offer [text](#text), which needs nothing after it |
 | `PUT /api/v1/transfers/{id}/files/{fileId}?token=...` | Upload one file's bytes |
 | `POST /api/v1/transfers/{id}/files/{fileId}/complete` | Send the file's SHA-256 |
+| `POST /api/v1/transfers/{id}/batch` | Upload many small files at once ([batches](#batches-of-small-files), v0.4.0) |
 | `HEAD /api/v1/transfers/{id}/files/{fileId}?token=...` | Bytes received so far ([resume](#resume), v0.2) |
 | `DELETE /api/v1/transfers/{id}` | Cancel from either side |
 
@@ -106,7 +108,8 @@ to 4 MiB for an offer and 4 KiB for everything else (`413`).
 
 `GET /api/v1/info` answers with the device's name and type, `v`, `suite`, `fingerprint`,
 `version` (app version) and, from v0.2, `features`: a list of optional protocol features the
-device supports: `"resume"` (v0.2) and `"verify"` (v0.2.1). A missing list means none (v0.1).
+device supports: `"resume"` (v0.2), `"verify"` (v0.2.1), `"batch"` and `"text"` (both v0.4.0). A missing
+list means none (v0.1).
 Unknown features and unknown JSON fields are ignored, which is what lets v0.1 and v0.2 devices
 talk to each other.
 
@@ -143,7 +146,7 @@ with newer receivers.
     { "id": "1", "name": "holiday.mp4", "size": 734003200, "type": "video/mp4", "path": "Trip/" }
   ],
   "pin": "123456",
-  "features": ["resume"]
+  "features": ["resume", "batch"]
 }
 ```
 
@@ -184,11 +187,11 @@ with newer receivers.
   told any device how much space is free.)
 - `pin` is present only if the receiver requires one.
 - `features` (v0.2, optional) lists what the sender supports; `"resume"` asks the receiver to keep
-  interrupted uploads.
+  interrupted uploads, and `"batch"` whether it takes [batches of small files](#batches-of-small-files).
 
 The receiver asks its user, who has 120 seconds to answer. Responses:
 
-- `200` with `{ "session": "<id>", "tokens": { "1": "<token>" }, "features": ["resume"] }` once
+- `200` with `{ "session": "<id>", "tokens": { "1": "<token>" }, "features": ["resume", "batch"] }` once
   the user taps Accept. `features` (v0.2, optional) lists the features the receiver will use for
   this session: those the sender offered that it also supports.
 - `403` if declined or unanswered, or at once, before the offer is read, if the receiver only
@@ -199,9 +202,45 @@ The receiver asks its user, who has 120 seconds to answer. Responses:
   `410` if the receiver cancelled while asking, `400` for an unsafe offer, `507` if it does not
   fit.
 
+An offer has either `files` or [`text`](#text), never both: `400` otherwise.
+
 A receiver handles one session and shows one question at a time. If the sender disconnects before the user answers, the
 offer is withdrawn. An accepted session with no upload activity for 120 seconds is dropped, unless
 it is resumable (see [Resume](#resume)).
+
+### Text
+
+A sender can offer text, such as a link, instead of files. It does so only if the receiver lists
+`"text"` in the `features` of `GET /api/v1/info`; otherwise it stops there, before any codes are
+compared, and tells its user that the other device needs a newer Way2Go. An older receiver would
+refuse an offer without files, but only after it had been sent the text.
+
+```json
+{
+  "sender": { "name": "Sarvez's PC", "type": "desktop" },
+  "files": [],
+  "text": "https://way2go.fyi/"
+}
+```
+
+- `text` is 1 byte to 64 KiB of UTF-8 (65,536 bytes, counted after JSON is decoded). It has no
+  control characters except tab, line feed and carriage return, and at least one character that can
+  be seen. The receiver refuses anything else with `400`, before it asks its user. The sender checks
+  the same first.
+- Everything that guards an offer of files guards this one, in the same order:
+  [comparing codes first](#comparing-codes-first), trusted devices only, the PIN, the limits on
+  questions, one question at a time, and 120 seconds to answer. The answers are the same as well.
+  There is no check of free space, because text is never saved, so no `507`.
+- The receiver tells its user that this is text and how many characters it has, and shows the text
+  only after Accept. The text is part of the offer and so has reached the receiving device by then: a
+  sender must not take a decline to mean that the other device never had it.
+- After Accept the receiver answers `200` with a `session`, empty `tokens` and no `features`. That is
+  the end: there is no session, nothing to complete or cancel, and the receiver is free again.
+- An interrupted transfer that waits for its sender ([resume](#resume)) goes on waiting. Text ends it
+  neither when it is offered nor when it is accepted.
+
+What the app does with received text is part of
+[the threat model](threat-model.md#4-review-by-area) under "Text and links from other devices".
 
 ### Upload
 
@@ -255,8 +294,8 @@ the part file and keeps that file open, without reopening it by path later. Ever
 came from the proven sender, in order. The file waits in that state until:
 
 - the sender resumes it;
-- the receiver's user cancels, the sender sends `DELETE`, or the same sender makes a new offer
-  (it has given up on the old session); the part files are deleted;
+- the receiver's user cancels, the sender sends `DELETE`, or the same sender makes a new offer of
+  files (it has given up on the old session); the part files are deleted;
 - the session has had no activity for **10 minutes** (the resume window): the session is
   cancelled and the part files are deleted. Ten minutes covers roaming, a hotspot restart or a
   briefly paused app, while bounding how long an abandoned session holds disk space;
@@ -318,12 +357,113 @@ cancelling stops it at once, including during a pause. A resumed upload allows e
 counting as stalled (one second per 50 MiB already held), since the receiver re-reads those bytes
 before taking new ones.
 
+### Batches of small files
+
+Uploading a file on its own costs two round trips (`PUT`, then `complete`). At the 10 ms that are
+common on Wi-Fi, a thousand small photos or documents spend nearly all their time waiting. A
+batch carries many small files in one request and gets one answer with an outcome for each.
+
+It is negotiated like resume and independent of it: the sender lists `"batch"` in the offer's
+`features`, and the receiver uses it only if the answer's `features` lists it too. Without it on
+either side, both behave exactly as before, so 0.3.3 and older keep working with newer devices.
+
+```
+POST /api/v1/transfers/{id}/batch
+Content-Length: <length of all of the below>
+```
+
+The body holds the files back to back with nothing around them. For each file:
+
+| Bytes | Content |
+| --- | --- |
+| 1 | Length of the file id, 1 to 64 |
+| that many | File id from the offer |
+| 1 | Length of the token, 1 to 64 |
+| that many | The file's token |
+| `size` from the offer | The file's bytes |
+| 32 | SHA-256 of these bytes |
+
+The file's size is not repeated: the receiver knows it from the offer, so a file that goes wrong
+never makes it lose its place. The token is in the body, not in the address.
+
+**Limits.** Only files of at most 1 MiB (1,048,576 bytes) may travel this way; larger ones use
+`PUT`. A batch has at most 128 files and 8 MiB of file bytes, which keeps cancelling and retrying
+quick: `Content-Length` is required (`411`) and may not be over 8 MiB plus 162 bytes for each of
+128 files (`413`). Lengths are checked before memory is set aside, and a receiver holds at most
+five files of a batch in memory. Uploads, single or in batches, still share 3 connections.
+
+**Receiver.** The request must come from the device that made the offer (`403`). For each file the
+receiver checks the token and that the file is still wanted, reads it and its hash, and answers
+for it separately. The rules for names, folders, links, protected folders, the exclusive partial
+file, the flush to disk and the free name are those of a single upload, and so is the code. One
+thing is different: since the file is small, the receiver checks its hash before it writes
+anything, so a damaged file never reaches the disk, and a batch that breaks off leaves no partial
+file. Up to four files of a batch are written and flushed at the same time. Every file is still
+flushed to disk before it is moved into place, and the answer waits for all of them: `204` for a
+file means what it means after `complete`.
+
+`200` answers with one entry for each file, in the order of the request:
+
+```json
+{ "files": [ { "id": "1", "status": 204 }, { "id": "2", "status": 422, "error": "file was corrupted in transit" } ] }
+```
+
+`status` is `204` for a file that is saved, or what its own upload would have ended with: `422`
+for a wrong hash, `400` for a folder that is a link or protected, `500` for a disk error, `410` if
+the file had already failed. A file that is already saved is skipped, with `204` if it has the
+same hash and `409` if not, so sending it again saves nothing twice. `409` also means that another
+request is still at that file. None of these stop the files after it.
+
+Anything the receiver cannot read past ends the request: `400` for a malformed batch (a bad length,
+an id or token that is not UTF-8, an end inside a file, more than 128 files, a file over 1 MiB, an
+empty batch), `403` for a wrong token, `404` for an unknown file or if batches were not agreed on,
+`410` once the session is cancelled, and `408` if nothing arrives for 30 seconds. Files of the
+batch that were whole by then are still saved.
+
+**Interruptions.** In a resumable session the file that was under way when a batch broke off
+simply counts as not received. The sender reconnects with the pauses and the limit of
+[Resume](#resume), one count for the whole batch, and sends the resume check for its files in
+order. It confirms those with `Upload-Complete: ?1` with `complete` and their hash, and sends the
+others again in a new batch. After eight files in a row that the receiver does not have, it stops
+asking and sends the rest, since files are taken in order. A resume check for a file that a stale
+batch is still busy with stops that batch, as it stops a single upload. Without resume, the file
+under way fails and the transfer ends.
+
+The sender reports a file as sent only when its own `204` has arrived. If any file failed, it
+reports the saved ones as sent and then ends the transfer with the error, as after a single
+upload that failed.
+
+**Sender.** Files that fit are packed in the order of the offer. One connection begins with the
+batches and the others with the large files, each going over to the other kind when its own runs
+out. That way the small files, which wait mostly for answers and disks, go along while the large
+ones fill the network. A sender may give up on a batch that makes no progress for 60 seconds.
+
 ### Leftover partial files
 
 When the receiver starts, and when its save folder changes, it deletes `*.way2go-part` files in
 the save folder tree that were last written more than an hour ago (left by a crash). The sweep
 never follows or deletes links, goes at most 32 folders deep and looks at no more than 100,000
 entries.
+
+## 4. Pages for browsers
+
+Not part of the protocol between Way2Go devices: a separate HTTPS server, only while the user shares
+files with a browser ([why it is weaker](crypto.md#sharing-with-a-browser)). TLS 1.3 with ALPN
+`http/1.1`, TCP port `52021` or any free one. Other apps should not build on it; it can change at any time.
+
+| Request | Answer |
+| --- | --- |
+| `GET /` | The list of files with a session, else a form for the code (`200`) |
+| `POST /` | `code=...`, at most 256 bytes. Right: a session cookie and `303` to `/`. Wrong: `403`; too many: `429` |
+| `GET /s/<code>` | The link in the QR code. As above, by `GET` |
+| `GET /f/<n>` | File number `n`, from 0 |
+| `GET /all.zip` | All files, stored without compression, ZIP64 where needed |
+| `GET /style.css`, `GET /icon.svg` | What the page looks like |
+
+`HEAD` works wherever `GET` does, except for the link. Downloads have a `Content-Length`, a strong `ETag` and
+`Accept-Ranges: bytes`, and honour one `Range` with `If-Range`, so browsers can resume them; the ZIP
+too, since it is built the same way each time. The code has 12 characters of the alphabet of the
+verification code, and capitals, spaces and dashes do not matter.
 
 ## Versioning
 

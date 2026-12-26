@@ -4,14 +4,16 @@ import 'package:material_ui/material_ui.dart';
 import '../format.dart';
 import '../handoff.dart';
 import '../l10n.dart';
+import '../screens/browser_share_screen.dart';
 import '../screens/receive_screen.dart';
 import '../state/incoming.dart';
 import '../state/ready_files.dart';
+import 'text.dart';
 
 /// Returns to the home screen, where the devices are, whenever files are shared or dropped.
 ///
-/// An offer that is waiting for an answer, or a transfer being received, stays on top: the
-/// files wait on the home screen behind it.
+/// An offer that is waiting for an answer, a transfer being received, or a page that browsers can
+/// download from stays on top: the files wait on the home screen behind it.
 class HandoffWatcher extends ConsumerWidget {
   const HandoffWatcher({required this.child, super.key});
 
@@ -32,9 +34,20 @@ class HandoffWatcher extends ConsumerWidget {
           incoming != null &&
           (incoming.isPrompt || incoming.status == IncomingStatus.receiving);
       final receiveRoute = ref.read(receiveRouteProvider);
+      var sharing = false;
       Navigator.of(context).popUntil(
-        (route) => route.isFirst || (receiving && receiveRoute.owns(route)),
+        (route) =>
+            route.isFirst ||
+            (receiving && receiveRoute.owns(route)) ||
+            (sharing = keepsBrowserShare(ref, route)),
       );
+      if (sharing) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(context.l10n.browserOthersWait)),
+          );
+      }
     });
     return child;
   }
@@ -54,14 +67,18 @@ class ReadyFilesCard extends ConsumerWidget {
     final title = switch (files) {
       ReadyFiles(isPreparing: true) => l10n.itemsPreparing(files.preparing),
       ReadyFiles(problem: HandoffProblem.noFiles) => l10n.shareNoFilesTitle,
+      ReadyFiles(problem: HandoffProblem.textTooLong) => l10n.textTooLongTitle,
       ReadyFiles(problem: != null) => l10n.shareFailedTitle,
+      ReadyFiles(text: != null) => l10n.textReady,
       _ => l10n.itemsReady(files.paths.length),
     };
     final body = switch (problem) {
       HandoffProblem.noFiles => l10n.shareNoFilesBody,
+      HandoffProblem.textTooLong => l10n.textTooLongBody,
       HandoffProblem.unreadable => l10n.shareUnreadableBody,
       HandoffProblem.noSpace => l10n.shareNoSpaceBody,
       null when files.isPreparing => null,
+      null when files.text != null => l10n.chooseDeviceForText,
       null => _chooseDevice(l10n, files.paths),
     };
     return Padding(
@@ -82,7 +99,9 @@ class ReadyFilesCard extends ConsumerWidget {
                     children: [
                       Icon(
                         problem == null
-                            ? Icons.upload_file
+                            ? files.text == null
+                                  ? Icons.upload_file
+                                  : Icons.notes
                             : Icons.error_outline,
                         color: problem == null
                             ? theme.colorScheme.primary
@@ -107,6 +126,7 @@ class ReadyFilesCard extends ConsumerWidget {
                             : null,
                       ),
                     ),
+                  if (files.text case final text?) TextPreview(text: text),
                   if (files.skipped > 0)
                     Padding(
                       padding: const EdgeInsets.only(left: 36, top: 4),

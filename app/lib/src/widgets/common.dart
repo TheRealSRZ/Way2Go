@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../brand.dart';
+import '../file_risk.dart';
 import '../format.dart';
 import '../l10n.dart';
 import '../rust/api/types.dart';
@@ -166,6 +167,7 @@ class FileProgressTile extends StatelessWidget {
     required this.bytes,
     this.done = false,
     this.error,
+    this.markRisk = false,
     super.key,
   });
 
@@ -173,6 +175,9 @@ class FileProgressTile extends StatelessWidget {
   final int bytes;
   final bool done;
   final String? error;
+
+  /// Whether to mark a file that can run code: for files from another device.
+  final bool markRisk;
 
   @override
   Widget build(BuildContext context) {
@@ -189,9 +194,12 @@ class FileProgressTile extends StatelessWidget {
         style: theme.textTheme.bodySmall,
       );
     }
+    final risk = markRisk ? file.risk : null;
     return ListTile(
       dense: true,
-      leading: const Icon(Icons.insert_drive_file_outlined),
+      leading: risk != null
+          ? Icon(Icons.warning_amber, color: theme.colorScheme.error)
+          : const Icon(Icons.insert_drive_file_outlined),
       // The name has lines of its own and is never cut off at the end: that is where the kind of
       // file is, which matters before accepting it.
       title: Column(
@@ -205,6 +213,13 @@ class FileProgressTile extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
           Text(shortFileName(file.name)),
+          if (risk != null)
+            Text(
+              riskMark(context.l10n, risk),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
         ],
       ),
       subtitle: error != null

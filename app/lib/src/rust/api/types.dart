@@ -9,7 +9,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `of`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
 /// The kind of device, used to pick an icon.
 enum DeviceKind {
@@ -21,6 +22,24 @@ enum DeviceKind {
 
   /// A tablet.
   tablet,
+}
+
+/// The kind of file that can run code when it is opened, most deceptive first.
+enum FileRisk {
+  /// A program or Android app with a name like `invoice.pdf.exe`.
+  disguised,
+
+  /// A program, script, library or shortcut.
+  program,
+
+  /// An Android app.
+  androidApp,
+
+  /// An Office file that can hold macros.
+  macros,
+
+  /// A disk image, which opens like a drive.
+  diskImage,
 }
 
 /// A Way2Go device on the local network.
@@ -182,7 +201,7 @@ sealed class NodeEvent with _$NodeEvent {
     required String verificationCode,
   }) = NodeEvent_IncomingVerifying;
 
-  /// Someone wants to send files. Answer with `respond_to_offer`.
+  /// Someone wants to send files, or text. Answer with `respond_to_offer`.
   const factory NodeEvent.incomingOffer({
     /// Session id.
     required String session,
@@ -208,7 +227,20 @@ sealed class NodeEvent with _$NodeEvent {
     /// Whether the save folder has room for the files. If not, the offer can only be
     /// declined, which tells the sender why.
     required bool enoughSpace,
+
+    /// If text is on offer, how many characters it has; there are no files then. The text
+    /// itself comes with `IncomingText`, once the user has accepted.
+    int? textChars,
   }) = NodeEvent_IncomingOffer;
+
+  /// The text of an offer the user accepted. Nothing more follows for this session.
+  const factory NodeEvent.incomingText({
+    /// Session id.
+    required String session,
+
+    /// The text, ready to show.
+    required ReceivedText text,
+  }) = NodeEvent_IncomingText;
 
   /// Bytes arrived for a file.
   const factory NodeEvent.incomingProgress({
@@ -314,6 +346,32 @@ class PairingLink {
           link == other.link;
 }
 
+/// Text from another device, ready to show: nothing in it can disguise the rest.
+class ReceivedText {
+  /// The text, without control characters and hidden ones. Lines end with `\n`.
+  final String text;
+
+  /// How many hidden characters were left out.
+  final int hidden;
+
+  /// The link, if the whole text is one that is safe to offer.
+  final TextLink? link;
+
+  const ReceivedText({required this.text, required this.hidden, this.link});
+
+  @override
+  int get hashCode => text.hashCode ^ hidden.hashCode ^ link.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReceivedText &&
+          runtimeType == other.runtimeType &&
+          text == other.text &&
+          hidden == other.hidden &&
+          link == other.link;
+}
+
 /// Why a send failed, so the app can say what to do next.
 enum SendFailure {
   /// The receiver said no, or did not answer in time.
@@ -342,6 +400,9 @@ enum SendFailure {
   /// It needs an update, unless the user scans its QR code.
   cannotVerify,
 
+  /// The device's Way2Go is too old to receive text. It got none.
+  textNotSupported,
+
   /// The receiver does not have enough free space for the files.
   noSpace,
 
@@ -358,7 +419,7 @@ enum SendFailure {
   other,
 }
 
-/// Where to send files.
+/// Where to send files or text.
 class SendTarget {
   /// IPv4 address.
   final String ip;
@@ -476,6 +537,29 @@ sealed class SendUpdate with _$SendUpdate {
   }) = SendUpdate_Failed;
 }
 
+/// A web link that passed every check (see `way2go_core::link`).
+class TextLink {
+  /// The address to open, for `open_web_link`. Plain ASCII.
+  final String address;
+
+  /// The site it leads to, to show before opening it: the real host name, with a port if there
+  /// is one, and names in other scripts in their `xn--` form.
+  final String host;
+
+  const TextLink({required this.address, required this.host});
+
+  @override
+  int get hashCode => address.hashCode ^ host.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TextLink &&
+          runtimeType == other.runtimeType &&
+          address == other.address &&
+          host == other.host;
+}
+
 /// One file in a transfer.
 class TransferFile {
   /// File id within the transfer: `"1"`, `"2"`, ...
@@ -490,16 +574,24 @@ class TransferFile {
   /// Size in bytes.
   final BigInt size;
 
+  /// Whether opening the file can run code, going by its name. `None` for everyday files.
+  final FileRisk? risk;
+
   const TransferFile({
     required this.id,
     required this.name,
     this.folder,
     required this.size,
+    this.risk,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ name.hashCode ^ folder.hashCode ^ size.hashCode;
+      id.hashCode ^
+      name.hashCode ^
+      folder.hashCode ^
+      size.hashCode ^
+      risk.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -509,5 +601,6 @@ class TransferFile {
           id == other.id &&
           name == other.name &&
           folder == other.folder &&
-          size == other.size;
+          size == other.size &&
+          risk == other.risk;
 }

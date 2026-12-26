@@ -18,15 +18,20 @@ import 'package:way2go/src/screens/history_screen.dart';
 import 'package:way2go/src/screens/home_screen.dart';
 import 'package:way2go/src/screens/identity_problem_screen.dart';
 import 'package:way2go/src/screens/pairing_screen.dart';
+import 'package:way2go/src/screens/received_text_screen.dart';
 import 'package:way2go/src/screens/send_screen.dart';
 import 'package:way2go/src/screens/settings_screen.dart';
 import 'package:way2go/src/screens/transfers_screen.dart';
 import 'package:way2go/src/screens/trusted_devices_screen.dart';
+import 'package:way2go/src/screens/write_text_screen.dart';
+import 'package:way2go/src/send_flow.dart';
 import 'package:way2go/src/state/history.dart';
 import 'package:way2go/src/state/incoming.dart';
 import 'package:way2go/src/state/outgoing.dart';
+import 'package:way2go/src/state/received_texts.dart';
 import 'package:way2go/src/state/settings.dart';
 import 'package:way2go/src/state/trusted.dart';
+import 'package:way2go/src/text_tools.dart';
 
 import 'desktop_test.dart' show FakeShell;
 import 'fake_backend.dart';
@@ -109,7 +114,7 @@ class _World {
     return id;
   }
 
-  Future<void> offer({bool enoughSpace = true}) async {
+  Future<void> offer({bool enoughSpace = true, int? textChars}) async {
     backend.emit(
       NodeEvent.incomingOffer(
         session: 's1',
@@ -117,9 +122,10 @@ class _World {
         senderName: _name,
         senderKind: DeviceKind.phone,
         verificationCode: 'QWER5678TYUI',
-        files: _files,
-        totalSize: _total,
+        files: textChars == null ? _files : const [],
+        totalSize: textChars == null ? _total : BigInt.zero,
         enoughSpace: enoughSpace,
+        textChars: textChars,
       ),
     );
     await settle(tester);
@@ -445,6 +451,66 @@ Map<String, Future<void> Function(WidgetTester)> scenes() => {
       const NodeEvent.incomingCancelled(session: 's1', byPeer: true),
     );
     await settle(t);
+  },
+  'write text, too long': (t) async {
+    final w = await _open(t);
+    await w.show(const WriteTextScreen(deviceName: _name));
+    await t.enterText(find.byType(TextField), 'x' * (maxTextBytes + 1));
+    await settle(t);
+  },
+  'what to send, on Windows': (t) async {
+    final w = await _open(t);
+    chooseKind(w.context).ignore();
+    await settle(t);
+  },
+  'home, text waits and arrived': (t) async {
+    final w = await _open(t);
+    w.handoff.emit(HandoffReady(text: 'Jumpa di sana pukul 8. ' * 20));
+    w.container
+        .read(receivedTextsProvider.notifier)
+        .add(
+          session: 's1',
+          fingerprint: phoneFingerprint,
+          senderName: _name,
+          senderKind: DeviceKind.phone,
+          text: const ReceivedText(text: 'x', hidden: 0),
+        );
+    await settle(t);
+  },
+  'text, asking': (t) async {
+    final w = await _open(t);
+    await w.offer(textChars: 65536);
+  },
+  'text, received with a link': (t) async {
+    final w = await _open(t);
+    final host = '${'very-long-name.' * 8}example:8080';
+    await w.show(
+      ReceivedTextScreen(
+        message: IncomingMessage(
+          session: 's1',
+          fingerprint: phoneFingerprint,
+          senderName: _name,
+          senderKind: DeviceKind.phone,
+          text: ReceivedText(
+            text: 'https://$host/',
+            hidden: 12,
+            link: TextLink(address: 'https://$host/', host: host),
+          ),
+          time: DateTime(2026, 9, 30),
+        ),
+      ),
+    );
+    await w.tap(l10n.openLink);
+  },
+  'text, not supported': (t) async {
+    final w = await _open(t);
+    final id = await w.send([
+      const SendUpdate.failed(
+        reason: SendFailure.textNotSupported,
+        message: 'x',
+      ),
+    ]);
+    await w.show(SendScreen(id: id));
   },
   'history': (t) async {
     final w = await _open(

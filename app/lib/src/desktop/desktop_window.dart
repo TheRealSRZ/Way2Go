@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n.dart';
 import '../notices.dart';
+import '../state/browser_share.dart';
 import '../state/incoming.dart';
 import '../state/language.dart';
 import '../state/outgoing.dart';
@@ -60,6 +61,7 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
     ref
       ..listenManual(incomingProvider, (_, _) => _tell())
       ..listenManual(sendQueueProvider, (_, _) => _tell())
+      ..listenManual(browserShareProvider, (_, _) => _tell())
       ..listenManual(
         settingsProvider.select((s) => s.notifications),
         (_, _) => _tell(),
@@ -100,11 +102,12 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
     _tellProgress(
       wanted
           ? describeTransfers(
-              l10n,
-              incoming,
-              queue.where((t) => t.isActive).firstOrNull,
-              waiting: queue.where((t) => t.isQueued).length,
-            )
+                  l10n,
+                  incoming,
+                  queue.where((t) => t.isActive).firstOrNull,
+                  waiting: queue.where((t) => t.isQueued).length,
+                ) ??
+                describeBrowserShare(l10n, ref.read(browserShareProvider))
           : null,
     );
     if (!wanted) return;
@@ -242,11 +245,14 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
   /// Whether a transfer is running or in line.
   bool get _isBusy =>
       ref.read(incomingProvider)?.running != null ||
-      ref.read(sendQueueProvider).any((t) => !t.isOver);
+      ref.read(sendQueueProvider).any((t) => !t.isOver) ||
+      (ref.read(browserShareProvider)?.isDownloading ?? false);
 
   /// Cancels every transfer and turns down an offer, so that the other devices need not find out
   /// for themselves. Returns whether there was anything to stop.
   bool _stopTransfers() {
+    final downloading = ref.read(browserShareProvider)?.isDownloading ?? false;
+    ref.read(browserShareProvider.notifier).stop();
     final incoming = ref.read(incomingProvider);
     final receiving =
         incoming != null && (incoming.isPrompt || incoming.running != null);
@@ -263,7 +269,7 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
     ]) {
       queue.cancel(t.id);
     }
-    return receiving || sends.isNotEmpty;
+    return downloading || receiving || sends.isNotEmpty;
   }
 
   /// Opens the window and asks. Returns null if the question went away without an answer.

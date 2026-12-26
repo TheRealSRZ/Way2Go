@@ -34,6 +34,7 @@ import 'src/state/history.dart';
 import 'src/state/incoming.dart';
 import 'src/state/language.dart';
 import 'src/state/providers.dart';
+import 'src/state/received_texts.dart';
 import 'src/state/settings.dart';
 import 'src/state/trusted.dart';
 import 'src/state/updates.dart';
@@ -281,8 +282,8 @@ class _LifecycleState extends ConsumerState<_Lifecycle> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// Opens the accept prompt whenever an offer arrives, whatever screen is showing, and keeps the
-/// core informed about who may make one.
+/// Opens the accept prompt whenever an offer arrives, whatever screen is showing, shows text once it
+/// was accepted, and keeps the core informed about who may make an offer.
 class IncomingWatcher extends ConsumerWidget {
   const IncomingWatcher({required this.child, super.key});
 
@@ -300,6 +301,19 @@ class IncomingWatcher extends ConsumerWidget {
       if (next != null && next.isPrompt && previous?.session != next.session) {
         ref.read(receiveRouteProvider).show(Navigator.of(context));
       }
+    });
+    ref.listen(receivedTextsProvider, (previous, next) {
+      final text = next.firstOrNull;
+      if (text == null || (previous ?? const []).contains(text)) return;
+      // Another offer needs an answer first. The text waits on the home screen.
+      final incoming = ref.read(incomingProvider);
+      if (incoming != null && incoming.isPrompt) return;
+      // A transfer that waited behind this offer gets its screen back, below the text.
+      final waited = incoming?.paused?.running != null;
+      if (waited) ref.read(incomingProvider.notifier).dismiss();
+      ref
+          .read(receiveRouteProvider)
+          .showText(Navigator.of(context), text, keep: waited);
     });
     return child;
   }

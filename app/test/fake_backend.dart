@@ -11,6 +11,7 @@ class FakeBackend implements Way2GoBackend {
   final sends = <int, StreamController<SendUpdate>>{};
   final sendCalls =
       <({int id, SendTarget target, List<String> paths, String? pin})>[];
+  final textCalls = <({int id, SendTarget target, String text, String? pin})>[];
   final responses = <(String, bool)>[];
   final cancelledSends = <int>[];
   final confirmedSends = <int>[];
@@ -18,6 +19,7 @@ class FakeBackend implements Way2GoBackend {
   final cancelledIncoming = <String>[];
   List<NearbyDevice> scanResult = [];
   int scans = 0;
+  int refreshes = 0;
   Map<String, NearbyDevice> lookups = {};
   List<PairingLink> links = [];
   bool offerStillWaiting = true;
@@ -42,7 +44,7 @@ class FakeBackend implements Way2GoBackend {
   List<NearbyDevice> nearby() => const [];
 
   @override
-  void refresh() {}
+  void refresh() => refreshes++;
 
   @override
   List<PairingLink> pairingLinks() => links;
@@ -80,6 +82,19 @@ class FakeBackend implements Way2GoBackend {
     String? pin,
   }) {
     sendCalls.add((id: id, target: target, paths: paths, pin: pin));
+    final controller = StreamController<SendUpdate>();
+    sends[id] = controller;
+    return controller.stream;
+  }
+
+  @override
+  Stream<SendUpdate> sendText(
+    int id,
+    SendTarget target,
+    String text, {
+    String? pin,
+  }) {
+    textCalls.add((id: id, target: target, text: text, pin: pin));
     final controller = StreamController<SendUpdate>();
     sends[id] = controller;
     return controller.stream;

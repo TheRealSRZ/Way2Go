@@ -19,22 +19,34 @@
 //! last byte the receiver holds (`HEAD` then `PUT` with `Upload-Offset`); the receiver rebuilds
 //! the hash from disk and the final SHA-256 check still decides.
 //!
-//! [`Receiver`] is the server side and [`send_files`] the client side.
+//! Files of up to 1 MiB travel many at a time in one request between devices that both support it
+//! (`POST .../batch`), so a folder of small files does not wait for the network once or twice per
+//! file. Each is still checked, saved and reported on its own.
+//!
+//! Text goes along with the offer itself, once it is known who gets it ([`send_text`]). The user is
+//! asked as for files; after Accept nothing more follows.
+//!
+//! [`Receiver`] is the server side, [`send_files`] and [`send_text`] the client side.
 
 mod client;
 pub mod paths;
 pub mod protocol;
-mod server;
+pub mod risk;
+pub(crate) mod server;
+mod text;
 
 pub use client::{
     CodeConfirmation, Connection, DEFAULT_RETRIES, OutgoingFile, Recipient, SendEvent, SendOptions,
     UploadStatus, collect_files, connect, send_files,
 };
-pub use protocol::{FileOffer, InfoResponse, OfferRequest, OfferResponse, VerifyRequest};
+pub use protocol::{
+    FileOffer, InfoResponse, MAX_TEXT_BYTES, OfferRequest, OfferResponse, OfferText, VerifyRequest,
+};
 pub use server::{
     BODY_TIMEOUT, HANDSHAKE_TIMEOUT, IDLE_TIMEOUT, IncomingOffer, MAX_CONNECTIONS_PER_IP,
     RESUME_WINDOW, Receiver, ReceiverConfig, ReceiverEvent,
 };
+pub use text::send_text;
 
 /// Up to this many files upload at the same time.
 pub const MAX_PARALLEL_UPLOADS: usize = 3;

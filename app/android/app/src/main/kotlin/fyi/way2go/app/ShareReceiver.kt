@@ -16,7 +16,8 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 /**
- * Takes the files other apps share to Way2Go and hands them to `lib/src/handoff.dart`.
+ * Takes the files, or else the text, other apps share to Way2Go and hands them to
+ * `lib/src/handoff.dart`.
  *
  * A share gives this app short-lived read access to `content://` items, not file paths. The
  * transfer core reads files by path and may read them again when a transfer resumes, so each
@@ -27,7 +28,8 @@ import java.util.concurrent.Executors
  * - only `content://` items are read, never `file://`, and never one of Way2Go's own providers,
  *   which would let another app have Way2Go's private files sent out;
  * - names are cleaned and can never point outside the staging folder;
- * - copying stops before it fills the phone's storage.
+ * - copying stops before it fills the phone's storage;
+ * - text stays in memory, is never logged, and is refused when it is too long.
  *
  * Nothing is sent until the user picks a device in Way2Go.
  */
@@ -71,7 +73,12 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
         currentId = id
         val items = streams(intent)
         if (items.isEmpty()) {
-            report(id, "failed", mapOf("reason" to "noFiles"))
+            val text = sharedText(intent)
+            when {
+                text.isNullOrBlank() -> report(id, "failed", mapOf("reason" to "noFiles"))
+                isTooLong(text) -> report(id, "failed", mapOf("reason" to "textTooLong"))
+                else -> report(id, "ready", mapOf("text" to text))
+            }
             return true
         }
         report(id, "preparing", mapOf("count" to items.size))
@@ -114,6 +121,24 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
     } catch (_: RuntimeException) {
         // Extras another app packed wrongly.
         emptyList()
+    }
+
+    /**
+     * The text or link of a share without files, or null. Apps that share a page often put its
+     * title in the subject; it goes above the text, but not above a lone link: that one stays as it
+     * is, so that the other device can offer to open it.
+     */
+    private fun sharedText(intent: Intent): String? = try {
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()
+        val subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()?.trim()
+        when {
+            text.isNullOrEmpty() -> subject
+            subject.isNullOrEmpty() || text.contains(subject) || isLoneLink(text) -> text
+            else -> "$subject\n\n$text"
+        }
+    } catch (_: RuntimeException) {
+        // Extras another app packed wrongly.
+        null
     }
 
     /** Copies `items` into the share's own folder. Runs on [worker]. */
@@ -255,6 +280,9 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
         /** Android's limit is 255 bytes; this leaves room for a number. */
         private const val MAX_NAME_BYTES = 240
 
+        /** Longest text one transfer may hold, as `MAX_TEXT_BYTES` in the core. */
+        private const val MAX_TEXT_BYTES = 64 * 1024
+
         /** Storage to leave free for the rest of the phone. */
         private const val SPACE_MARGIN = 200L * 1024 * 1024
 
@@ -264,6 +292,15 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
          */
         private val UNSAFE =
             Regex("[\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069\"*:<>?|\\\\/]")
+
+        /** Every character takes at least one byte, which spares encoding a huge text. */
+        fun isTooLong(text: String): Boolean =
+            text.length > MAX_TEXT_BYTES || text.toByteArray().size > MAX_TEXT_BYTES
+
+        /** Only decides what to do with the subject; the receiving device checks links itself. */
+        fun isLoneLink(text: String): Boolean =
+            (text.startsWith("http://", true) || text.startsWith("https://", true)) &&
+                text.none(Char::isWhitespace)
 
         /** `raw` as a plain file name: no folders, nothing unsafe, not too long, never empty. */
         fun cleanName(raw: String?): String {

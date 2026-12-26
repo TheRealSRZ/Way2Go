@@ -174,7 +174,7 @@ What has to happen in this repository first, in a later version:
 | Internet during the build | Used for Dart, Rust and Gradle packages, as in other Flutter and Rust recipes. Versions are fixed by `pubspec.lock` and `Cargo.lock` |
 | No self-update | Way2Go never downloads or installs anything. The optional update check is left out of the F-Droid build (`WAY2GO_UPDATE_CHECK=false`) |
 | Anti-features (F-Droid's warning labels) | None expected: no ads, tracking or paid services, and no server at all |
-| Android version | 7.0 (API 24) or newer; it targets API 36 |
+| Android version | 7.0 (API 24) or newer; it targets API 37 (Android 17) |
 | Tags | `v0.3.0` and so on, which the recipe looks for |
 
 ### Version codes

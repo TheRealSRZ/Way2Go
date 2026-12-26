@@ -40,6 +40,14 @@ abstract interface class Way2GoBackend {
     String? pin,
   });
 
+  /// Sends text or a link; otherwise like [send].
+  Stream<SendUpdate> sendText(
+    int id,
+    SendTarget target,
+    String text, {
+    String? pin,
+  });
+
   /// Records that the user compared the codes of a send and they match.
   bool confirmSend(int id);
 
@@ -109,6 +117,14 @@ class RustBackend implements Way2GoBackend {
     List<String> paths, {
     String? pin,
   }) => _node.send(id: id, target: target, paths: paths, pin: pin);
+
+  @override
+  Stream<SendUpdate> sendText(
+    int id,
+    SendTarget target,
+    String text, {
+    String? pin,
+  }) => _node.sendText(id: id, target: target, text: text, pin: pin);
 
   @override
   bool confirmSend(int id) => _node.confirmSend(id: id);

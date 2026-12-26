@@ -312,6 +312,63 @@ These are covered by automated tests; on devices, check the cases a user can act
 | F2 NV | PC: choose the folder that holds the unzipped Way2Go folder, then send it a folder of the same name as Way2Go's | The transfer fails, and nothing was added next to `way2go.exe`. Other folders arrive | | |
 | F3 NV | Send a file whose name is longer than 100 characters | The accept screen shows how the name begins and ends | | |
 
+## 24. Many small files (v0.4.0)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| SF1 NV | Phone to PC and back: a folder of 1,000 photos or notes under 1 MB | Every file arrives once, in the right subfolder; much faster than with 0.3.3 | | |
+| SF2 | The same folder with 0.3.3 on one side, in each direction | Works as before, at the old speed | | |
+| SF3 NV | Turn Wi-Fi off for 10 seconds halfway | It carries on, and no file is missing or there twice | | |
+| SF4 | Cancel halfway, once on each side | Both screens say so, and no `.way2go-part` file is left | | |
+
+## 25. Text and links (v0.4.0)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| TX1 NV | Phone: share a web page from the browser to Way2Go, choose the PC, accept there | The PC shows the site's name in full. **Open link** opens it, and nothing opens before that | | |
+| TX2 NV | **Write text** on the PC, send it to the phone | The phone asks first and says only how long the text is. Its notification does not show the text | | |
+| TX3 | **Copy** on Android 13 or newer | Android's preview hides the text | | |
+| TX4 | Send text to a device with 0.3.3 | The sender is told that the other device needs a newer Way2Go | | |
+| TX5 | Leave a received text unread and get another offer | The text is still on the home screen, and gone after Way2Go is closed | | |
+| TX6 | Write text, press Back, open **Write text** again | The text is still there | | |
+
+## 26. Sending to a browser (v0.4.0)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| WB1 NV | iPhone, Safari: scan the code, go past the warning, download one file, then all as a ZIP | The app's text matches what Safari shows. Both downloads open | | |
+| WB2 NV | Mac or PC: type the address and access code in Safari, Firefox and Edge | The page opens, and files with Malay and Chinese names keep them | | |
+| WB3 NV | Android as sender: 1 GB with the screen off | The download finishes | | |
+| WB4 NV | Windows as sender on a Public, then a Private network | On Public the app says why the page cannot be opened. On Private it opens | | |
+| WB5 | Press Back during a download | Way2Go asks first. After **Stop sharing** the address no longer answers | | |
+| WB6 | Turn Wi-Fi off and on during a download | The browser can carry on where it stopped | | |
+| WB7 | Leave the page unused for 30 minutes | Way2Go says that sharing has ended | | |
+
+## 27. Android 17's local network permission (v0.4.0)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| LN1 NV | Android 17: install Way2Go new and open it | Android asks once, not on top of another question. After **Allow**, devices appear | | |
+| LN2 NV | Choose **Don't allow** | A card on the home screen explains it, and its button asks again. After a second refusal it opens the settings | | |
+| LN3 | Take the permission away in the settings while Way2Go is open, then return | The card is there, and gone again once it is allowed | | |
+| LN4 | Update from 0.3.3 on Android 17 | Devices still appear, or the card explains what to allow | | |
+| LN5 NV | Android 16 or older | No question and no card | | |
+
+## 28. Files that can run code (v0.4.0)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| RF1 NV | From a device that is not trusted: `setup.exe` and a photo | A red warning says that 1 file can run code. The file is marked and first in the list | | |
+| RF2 | The same from a trusted device | The warning is calmer, and still there | | |
+| RF3 | A file named `invoice.pdf.exe` from a device that is not trusted | Marked as posing as something else, and **Accept** does not stand out | | |
+| RF4 | Only photos | No warning | | |
+
+## 29. QR scanner after the library update (v0.4.0)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| QU1 NV | Android: scan a pairing code in good light, in the dark with the torch, and from an angle | It is read as quickly as with 0.3.3, and the picture is upright | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

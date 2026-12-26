@@ -125,7 +125,7 @@ class _EntryTile extends StatelessWidget {
         child: Icon(sent ? Icons.upload : Icons.download),
       ),
       title: Text(
-        entry.items.text(l10n),
+        entry.itemsText(l10n),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),

@@ -27,6 +27,7 @@
 
 // Section: imports
 
+use crate::api::browser_share::*;
 use crate::api::node::*;
 use flutter_rust_bridge::for_generated::byteorder::{NativeEndian, ReadBytesExt, WriteBytesExt};
 use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
@@ -40,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -326997733;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1240802420;
 
 // Section: executor
 
@@ -48,6 +49,296 @@ flutter_rust_bridge::frb_generated_default_handler!();
 
 // Section: wire_funcs
 
+fn wire__crate__api__browser_share__BrowserShare_code_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BrowserShare_code",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(crate::api::browser_share::BrowserShare::code(
+                    &*api_that_guard,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__browser_share__BrowserShare_events_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BrowserShare_events",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>,
+            >>::sse_decode(&mut deserializer);
+            let api_sink = <StreamSink<
+                crate::api::browser_share::BrowserShareEvent,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = Ok::<_, ()>({
+                        crate::api::browser_share::BrowserShare::events(&*api_that_guard, api_sink);
+                    })?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__browser_share__BrowserShare_files_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BrowserShare_files",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(crate::api::browser_share::BrowserShare::files(
+                    &*api_that_guard,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__browser_share__BrowserShare_links_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BrowserShare_links",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(crate::api::browser_share::BrowserShare::links(
+                    &*api_that_guard,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__browser_share__BrowserShare_start_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BrowserShare_start",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_paths = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_device_name = <String>::sse_decode(&mut deserializer);
+            let api_utc_offset = <i32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::browser_share::BrowserShare::start(
+                            api_paths,
+                            api_device_name,
+                            api_utc_offset,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__browser_share__BrowserShare_stop_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "BrowserShare_stop",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>({
+                    crate::api::browser_share::BrowserShare::stop(&*api_that_guard);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__node__Way2GoNode_cancel_incoming_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -769,6 +1060,72 @@ fn wire__crate__api__node__Way2GoNode_send_impl(
         },
     )
 }
+fn wire__crate__api__node__Way2GoNode_send_text_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Way2GoNode_send_text",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Way2GoNode>,
+            >>::sse_decode(&mut deserializer);
+            let api_id = <u32>::sse_decode(&mut deserializer);
+            let api_target = <crate::api::types::SendTarget>::sse_decode(&mut deserializer);
+            let api_text = <String>::sse_decode(&mut deserializer);
+            let api_pin = <Option<String>>::sse_decode(&mut deserializer);
+            let api_updates = <StreamSink<
+                crate::api::types::SendUpdate,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::node::Way2GoNode::send_text(
+                            &*api_that_guard,
+                            api_id,
+                            api_target,
+                            api_text,
+                            api_pin,
+                            api_updates,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__node__Way2GoNode_set_allowed_senders_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -1169,6 +1526,39 @@ fn wire__crate__api__network__network_diagnostics_impl(
         },
     )
 }
+fn wire__crate__api__app__open_web_link_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "open_web_link",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_address = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::app::open_web_link(api_address))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__app__open_web_page_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1273,6 +1663,9 @@ fn wire__crate__api__node__parse_pairing_link_impl(
 // Section: related_funcs
 
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
+    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>
+);
+flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Way2GoNode>
 );
 
@@ -1283,6 +1676,16 @@ impl SseDecode for flutter_rust_bridge::for_generated::anyhow::Error {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <String>::sse_decode(deserializer);
         return flutter_rust_bridge::for_generated::anyhow::anyhow!("{}", inner);
+    }
+}
+
+impl SseDecode for BrowserShare {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <RustOpaqueMoi<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>,
+        >>::sse_decode(deserializer);
+        return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
     }
 }
 
@@ -1297,12 +1700,35 @@ impl SseDecode for Way2GoNode {
 }
 
 impl SseDecode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Way2GoNode>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <usize>::sse_decode(deserializer);
         return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
+    for StreamSink<
+        crate::api::browser_share::BrowserShareEvent,
+        flutter_rust_bridge::for_generated::SseCodec,
+    >
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <String>::sse_decode(deserializer);
+        return StreamSink::deserialize(inner);
     }
 }
 
@@ -1341,6 +1767,88 @@ impl SseDecode for bool {
     }
 }
 
+impl SseDecode for crate::api::browser_share::BrowserShareEvent {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut tag_ = <i32>::sse_decode(deserializer);
+        match tag_ {
+            0 => {
+                let mut var_visitor = <u32>::sse_decode(deserializer);
+                let mut var_ip = <String>::sse_decode(deserializer);
+                let mut var_browser = <Option<String>>::sse_decode(deserializer);
+                let mut var_system = <Option<String>>::sse_decode(deserializer);
+                let mut var_quantumSafe = <bool>::sse_decode(deserializer);
+                return crate::api::browser_share::BrowserShareEvent::Opened {
+                    visitor: var_visitor,
+                    ip: var_ip,
+                    browser: var_browser,
+                    system: var_system,
+                    quantum_safe: var_quantumSafe,
+                };
+            }
+            1 => {
+                let mut var_visitor = <u32>::sse_decode(deserializer);
+                let mut var_file = <Option<u32>>::sse_decode(deserializer);
+                let mut var_sent = <u64>::sse_decode(deserializer);
+                let mut var_size = <u64>::sse_decode(deserializer);
+                return crate::api::browser_share::BrowserShareEvent::Started {
+                    visitor: var_visitor,
+                    file: var_file,
+                    sent: var_sent,
+                    size: var_size,
+                };
+            }
+            2 => {
+                let mut var_visitor = <u32>::sse_decode(deserializer);
+                let mut var_file = <Option<u32>>::sse_decode(deserializer);
+                let mut var_sent = <u64>::sse_decode(deserializer);
+                return crate::api::browser_share::BrowserShareEvent::Progress {
+                    visitor: var_visitor,
+                    file: var_file,
+                    sent: var_sent,
+                };
+            }
+            3 => {
+                let mut var_visitor = <u32>::sse_decode(deserializer);
+                let mut var_file = <Option<u32>>::sse_decode(deserializer);
+                return crate::api::browser_share::BrowserShareEvent::Finished {
+                    visitor: var_visitor,
+                    file: var_file,
+                };
+            }
+            4 => {
+                let mut var_visitor = <u32>::sse_decode(deserializer);
+                let mut var_file = <Option<u32>>::sse_decode(deserializer);
+                return crate::api::browser_share::BrowserShareEvent::Stopped {
+                    visitor: var_visitor,
+                    file: var_file,
+                };
+            }
+            5 => {
+                let mut var_idle = <bool>::sse_decode(deserializer);
+                return crate::api::browser_share::BrowserShareEvent::Ended { idle: var_idle };
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
+impl SseDecode for crate::api::browser_share::BrowserShareLink {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_interfaceName = <String>::sse_decode(deserializer);
+        let mut var_address = <String>::sse_decode(deserializer);
+        let mut var_link = <String>::sse_decode(deserializer);
+        return crate::api::browser_share::BrowserShareLink {
+            interface_name: var_interfaceName,
+            address: var_address,
+            link: var_link,
+        };
+    }
+}
+
 impl SseDecode for crate::api::device::DeviceIdentity {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1366,6 +1874,21 @@ impl SseDecode for crate::api::types::DeviceKind {
     }
 }
 
+impl SseDecode for crate::api::types::FileRisk {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::types::FileRisk::Disguised,
+            1 => crate::api::types::FileRisk::Program,
+            2 => crate::api::types::FileRisk::AndroidApp,
+            3 => crate::api::types::FileRisk::Macros,
+            4 => crate::api::types::FileRisk::DiskImage,
+            _ => unreachable!("Invalid variant for FileRisk: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1380,6 +1903,20 @@ impl SseDecode for Vec<String> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<String>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::browser_share::BrowserShareLink> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::browser_share::BrowserShareLink>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -1568,6 +2105,7 @@ impl SseDecode for crate::api::types::NodeEvent {
                     <Vec<crate::api::types::TransferFile>>::sse_decode(deserializer);
                 let mut var_totalSize = <u64>::sse_decode(deserializer);
                 let mut var_enoughSpace = <bool>::sse_decode(deserializer);
+                let mut var_textChars = <Option<u32>>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingOffer {
                     session: var_session,
                     fingerprint: var_fingerprint,
@@ -1577,9 +2115,18 @@ impl SseDecode for crate::api::types::NodeEvent {
                     files: var_files,
                     total_size: var_totalSize,
                     enough_space: var_enoughSpace,
+                    text_chars: var_textChars,
                 };
             }
             5 => {
+                let mut var_session = <String>::sse_decode(deserializer);
+                let mut var_text = <crate::api::types::ReceivedText>::sse_decode(deserializer);
+                return crate::api::types::NodeEvent::IncomingText {
+                    session: var_session,
+                    text: var_text,
+                };
+            }
+            6 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 let mut var_received = <u64>::sse_decode(deserializer);
@@ -1591,7 +2138,7 @@ impl SseDecode for crate::api::types::NodeEvent {
                     size: var_size,
                 };
             }
-            6 => {
+            7 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 let mut var_path = <String>::sse_decode(deserializer);
@@ -1601,7 +2148,7 @@ impl SseDecode for crate::api::types::NodeEvent {
                     path: var_path,
                 };
             }
-            7 => {
+            8 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingInterrupted {
@@ -1609,7 +2156,7 @@ impl SseDecode for crate::api::types::NodeEvent {
                     file_id: var_fileId,
                 };
             }
-            8 => {
+            9 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingResumed {
@@ -1617,7 +2164,7 @@ impl SseDecode for crate::api::types::NodeEvent {
                     file_id: var_fileId,
                 };
             }
-            9 => {
+            10 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_fileId = <String>::sse_decode(deserializer);
                 let mut var_error = <String>::sse_decode(deserializer);
@@ -1627,13 +2174,13 @@ impl SseDecode for crate::api::types::NodeEvent {
                     error: var_error,
                 };
             }
-            10 => {
+            11 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingFinished {
                     session: var_session,
                 };
             }
-            11 => {
+            12 => {
                 let mut var_session = <String>::sse_decode(deserializer);
                 let mut var_byPeer = <bool>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingCancelled {
@@ -1653,6 +2200,39 @@ impl SseDecode for Option<String> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<String>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::types::FileRisk> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::types::FileRisk>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::types::TextLink> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::types::TextLink>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u32>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -1697,6 +2277,20 @@ impl SseDecode for crate::api::types::PairingLink {
     }
 }
 
+impl SseDecode for crate::api::types::ReceivedText {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_text = <String>::sse_decode(deserializer);
+        let mut var_hidden = <u32>::sse_decode(deserializer);
+        let mut var_link = <Option<crate::api::types::TextLink>>::sse_decode(deserializer);
+        return crate::api::types::ReceivedText {
+            text: var_text,
+            hidden: var_hidden,
+            link: var_link,
+        };
+    }
+}
+
 impl SseDecode for crate::api::types::SendFailure {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1710,11 +2304,12 @@ impl SseDecode for crate::api::types::SendFailure {
             5 => crate::api::types::SendFailure::Incompatible,
             6 => crate::api::types::SendFailure::Outdated,
             7 => crate::api::types::SendFailure::CannotVerify,
-            8 => crate::api::types::SendFailure::NoSpace,
-            9 => crate::api::types::SendFailure::Unreachable,
-            10 => crate::api::types::SendFailure::FileError,
-            11 => crate::api::types::SendFailure::OwnDevice,
-            12 => crate::api::types::SendFailure::Other,
+            8 => crate::api::types::SendFailure::TextNotSupported,
+            9 => crate::api::types::SendFailure::NoSpace,
+            10 => crate::api::types::SendFailure::Unreachable,
+            11 => crate::api::types::SendFailure::FileError,
+            12 => crate::api::types::SendFailure::OwnDevice,
+            13 => crate::api::types::SendFailure::Other,
             _ => unreachable!("Invalid variant for SendFailure: {}", inner),
         };
     }
@@ -1814,6 +2409,18 @@ impl SseDecode for crate::api::types::SendUpdate {
     }
 }
 
+impl SseDecode for crate::api::types::TextLink {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_address = <String>::sse_decode(deserializer);
+        let mut var_host = <String>::sse_decode(deserializer);
+        return crate::api::types::TextLink {
+            address: var_address,
+            host: var_host,
+        };
+    }
+}
+
 impl SseDecode for crate::api::types::TransferFile {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1821,11 +2428,13 @@ impl SseDecode for crate::api::types::TransferFile {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_folder = <Option<String>>::sse_decode(deserializer);
         let mut var_size = <u64>::sse_decode(deserializer);
+        let mut var_risk = <Option<crate::api::types::FileRisk>>::sse_decode(deserializer);
         return crate::api::types::TransferFile {
             id: var_id,
             name: var_name,
             folder: var_folder,
             size: var_size,
+            risk: var_risk,
         };
     }
 }
@@ -1918,30 +2527,44 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        4 => wire__crate__api__node__Way2GoNode_events_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__node__Way2GoNode_lookup_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__node__Way2GoNode_scan_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__node__Way2GoNode_send_impl(port, ptr, rust_vec_len, data_len),
-        16 => {
-            wire__crate__api__node__Way2GoNode_set_receiving_impl(port, ptr, rust_vec_len, data_len)
-        }
-        17 => wire__crate__api__node__Way2GoNode_start_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__node__Way2GoNode_update_settings_impl(
+        2 => wire__crate__api__browser_share__BrowserShare_events_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        20 => wire__crate__api__device__create_identity_impl(port, ptr, rust_vec_len, data_len),
-        22 => {
+        5 => wire__crate__api__browser_share__BrowserShare_start_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        10 => wire__crate__api__node__Way2GoNode_events_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__node__Way2GoNode_lookup_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__node__Way2GoNode_scan_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__node__Way2GoNode_send_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__node__Way2GoNode_send_text_impl(port, ptr, rust_vec_len, data_len),
+        23 => {
+            wire__crate__api__node__Way2GoNode_set_receiving_impl(port, ptr, rust_vec_len, data_len)
+        }
+        24 => wire__crate__api__node__Way2GoNode_start_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__node__Way2GoNode_update_settings_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        27 => wire__crate__api__device__create_identity_impl(port, ptr, rust_vec_len, data_len),
+        29 => {
             wire__crate__api__device__identity_fingerprint_impl(port, ptr, rust_vec_len, data_len)
         }
-        23 => wire__crate__api__device__init_app_impl(port, ptr, rust_vec_len, data_len),
-        24 => {
+        30 => wire__crate__api__device__init_app_impl(port, ptr, rust_vec_len, data_len),
+        31 => {
             wire__crate__api__network__network_diagnostics_impl(port, ptr, rust_vec_len, data_len)
         }
-        25 => wire__crate__api__app__open_web_page_impl(port, ptr, rust_vec_len, data_len),
-        26 => {
+        32 => wire__crate__api__app__open_web_link_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__app__open_web_page_impl(port, ptr, rust_vec_len, data_len),
+        34 => {
             wire__crate__api__network__open_windows_settings_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -1956,27 +2579,46 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        1 => wire__crate__api__node__Way2GoNode_cancel_incoming_impl(ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__node__Way2GoNode_cancel_send_impl(ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__node__Way2GoNode_confirm_send_impl(ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__node__Way2GoNode_fingerprint_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__node__Way2GoNode_nearby_impl(ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__node__Way2GoNode_pairing_links_impl(ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__node__Way2GoNode_port_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__node__Way2GoNode_receiving_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__node__Way2GoNode_refresh_impl(ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__node__Way2GoNode_respond_to_offer_impl(ptr, rust_vec_len, data_len),
-        15 => {
+        1 => wire__crate__api__browser_share__BrowserShare_code_impl(ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__browser_share__BrowserShare_files_impl(ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__browser_share__BrowserShare_links_impl(ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__browser_share__BrowserShare_stop_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__node__Way2GoNode_cancel_incoming_impl(ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__node__Way2GoNode_cancel_send_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__node__Way2GoNode_confirm_send_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__node__Way2GoNode_fingerprint_impl(ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__node__Way2GoNode_nearby_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__node__Way2GoNode_pairing_links_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__node__Way2GoNode_port_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__node__Way2GoNode_receiving_impl(ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__node__Way2GoNode_refresh_impl(ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__node__Way2GoNode_respond_to_offer_impl(ptr, rust_vec_len, data_len),
+        22 => {
             wire__crate__api__node__Way2GoNode_set_allowed_senders_impl(ptr, rust_vec_len, data_len)
         }
-        19 => wire__crate__api__app__app_version_impl(ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__device__crypto_suite_summary_impl(ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__node__parse_pairing_link_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__app__app_version_impl(ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__device__crypto_suite_summary_impl(ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__node__parse_pairing_link_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
 
 // Section: rust2dart
+
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<BrowserShare> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
+            .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<BrowserShare> {}
+
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<BrowserShare>> for BrowserShare {
+    fn into_into_dart(self) -> FrbWrapper<BrowserShare> {
+        self.into()
+    }
+}
 
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for FrbWrapper<Way2GoNode> {
@@ -1993,6 +2635,103 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<Way2GoNode>> for Way2GoNode {
     }
 }
 
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::browser_share::BrowserShareEvent {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            crate::api::browser_share::BrowserShareEvent::Opened {
+                visitor,
+                ip,
+                browser,
+                system,
+                quantum_safe,
+            } => [
+                0.into_dart(),
+                visitor.into_into_dart().into_dart(),
+                ip.into_into_dart().into_dart(),
+                browser.into_into_dart().into_dart(),
+                system.into_into_dart().into_dart(),
+                quantum_safe.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
+            crate::api::browser_share::BrowserShareEvent::Started {
+                visitor,
+                file,
+                sent,
+                size,
+            } => [
+                1.into_dart(),
+                visitor.into_into_dart().into_dart(),
+                file.into_into_dart().into_dart(),
+                sent.into_into_dart().into_dart(),
+                size.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
+            crate::api::browser_share::BrowserShareEvent::Progress {
+                visitor,
+                file,
+                sent,
+            } => [
+                2.into_dart(),
+                visitor.into_into_dart().into_dart(),
+                file.into_into_dart().into_dart(),
+                sent.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
+            crate::api::browser_share::BrowserShareEvent::Finished { visitor, file } => [
+                3.into_dart(),
+                visitor.into_into_dart().into_dart(),
+                file.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
+            crate::api::browser_share::BrowserShareEvent::Stopped { visitor, file } => [
+                4.into_dart(),
+                visitor.into_into_dart().into_dart(),
+                file.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
+            crate::api::browser_share::BrowserShareEvent::Ended { idle } => {
+                [5.into_dart(), idle.into_into_dart().into_dart()].into_dart()
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::browser_share::BrowserShareEvent
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::browser_share::BrowserShareEvent>
+    for crate::api::browser_share::BrowserShareEvent
+{
+    fn into_into_dart(self) -> crate::api::browser_share::BrowserShareEvent {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::browser_share::BrowserShareLink {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.interface_name.into_into_dart().into_dart(),
+            self.address.into_into_dart().into_dart(),
+            self.link.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::browser_share::BrowserShareLink
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::browser_share::BrowserShareLink>
+    for crate::api::browser_share::BrowserShareLink
+{
+    fn into_into_dart(self) -> crate::api::browser_share::BrowserShareLink {
+        self
+    }
+}
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::device::DeviceIdentity {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
@@ -2030,6 +2769,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::DeviceKind>
     for crate::api::types::DeviceKind
 {
     fn into_into_dart(self) -> crate::api::types::DeviceKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::FileRisk {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Disguised => 0.into_dart(),
+            Self::Program => 1.into_dart(),
+            Self::AndroidApp => 2.into_dart(),
+            Self::Macros => 3.into_dart(),
+            Self::DiskImage => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::types::FileRisk {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::FileRisk>
+    for crate::api::types::FileRisk
+{
+    fn into_into_dart(self) -> crate::api::types::FileRisk {
         self
     }
 }
@@ -2166,6 +2926,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 files,
                 total_size,
                 enough_space,
+                text_chars,
             } => [
                 4.into_dart(),
                 session.into_into_dart().into_dart(),
@@ -2176,6 +2937,13 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 files.into_into_dart().into_dart(),
                 total_size.into_into_dart().into_dart(),
                 enough_space.into_into_dart().into_dart(),
+                text_chars.into_into_dart().into_dart(),
+            ]
+            .into_dart(),
+            crate::api::types::NodeEvent::IncomingText { session, text } => [
+                5.into_dart(),
+                session.into_into_dart().into_dart(),
+                text.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::types::NodeEvent::IncomingProgress {
@@ -2184,7 +2952,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 received,
                 size,
             } => [
-                5.into_dart(),
+                6.into_dart(),
                 session.into_into_dart().into_dart(),
                 file_id.into_into_dart().into_dart(),
                 received.into_into_dart().into_dart(),
@@ -2196,20 +2964,20 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 file_id,
                 path,
             } => [
-                6.into_dart(),
+                7.into_dart(),
                 session.into_into_dart().into_dart(),
                 file_id.into_into_dart().into_dart(),
                 path.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::types::NodeEvent::IncomingInterrupted { session, file_id } => [
-                7.into_dart(),
+                8.into_dart(),
                 session.into_into_dart().into_dart(),
                 file_id.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::types::NodeEvent::IncomingResumed { session, file_id } => [
-                8.into_dart(),
+                9.into_dart(),
                 session.into_into_dart().into_dart(),
                 file_id.into_into_dart().into_dart(),
             ]
@@ -2219,17 +2987,17 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 file_id,
                 error,
             } => [
-                9.into_dart(),
+                10.into_dart(),
                 session.into_into_dart().into_dart(),
                 file_id.into_into_dart().into_dart(),
                 error.into_into_dart().into_dart(),
             ]
             .into_dart(),
             crate::api::types::NodeEvent::IncomingFinished { session } => {
-                [10.into_dart(), session.into_into_dart().into_dart()].into_dart()
+                [11.into_dart(), session.into_into_dart().into_dart()].into_dart()
             }
             crate::api::types::NodeEvent::IncomingCancelled { session, by_peer } => [
-                11.into_dart(),
+                12.into_dart(),
                 session.into_into_dart().into_dart(),
                 by_peer.into_into_dart().into_dart(),
             ]
@@ -2271,6 +3039,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::PairingLink>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::ReceivedText {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.text.into_into_dart().into_dart(),
+            self.hidden.into_into_dart().into_dart(),
+            self.link.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::types::ReceivedText
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::ReceivedText>
+    for crate::api::types::ReceivedText
+{
+    fn into_into_dart(self) -> crate::api::types::ReceivedText {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::types::SendFailure {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -2282,11 +3072,12 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::SendFailure {
             Self::Incompatible => 5.into_dart(),
             Self::Outdated => 6.into_dart(),
             Self::CannotVerify => 7.into_dart(),
-            Self::NoSpace => 8.into_dart(),
-            Self::Unreachable => 9.into_dart(),
-            Self::FileError => 10.into_dart(),
-            Self::OwnDevice => 11.into_dart(),
-            Self::Other => 12.into_dart(),
+            Self::TextNotSupported => 8.into_dart(),
+            Self::NoSpace => 9.into_dart(),
+            Self::Unreachable => 10.into_dart(),
+            Self::FileError => 11.into_dart(),
+            Self::OwnDevice => 12.into_dart(),
+            Self::Other => 13.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -2394,6 +3185,24 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::SendUpdate>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::TextLink {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.address.into_into_dart().into_dart(),
+            self.host.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::types::TextLink {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::TextLink>
+    for crate::api::types::TextLink
+{
+    fn into_into_dart(self) -> crate::api::types::TextLink {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::types::TransferFile {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2401,6 +3210,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::TransferFile {
             self.name.into_into_dart().into_dart(),
             self.folder.into_into_dart().into_dart(),
             self.size.into_into_dart().into_dart(),
+            self.risk.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2485,10 +3295,28 @@ impl SseEncode for flutter_rust_bridge::for_generated::anyhow::Error {
     }
 }
 
+impl SseEncode for BrowserShare {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+    }
+}
+
 impl SseEncode for Way2GoNode {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Way2GoNode>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+    }
+}
+
+impl SseEncode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        let (ptr, size) = self.sse_encode_raw();
+        <usize>::sse_encode(ptr, serializer);
+        <i32>::sse_encode(size, serializer);
     }
 }
 
@@ -2500,6 +3328,18 @@ impl SseEncode
         let (ptr, size) = self.sse_encode_raw();
         <usize>::sse_encode(ptr, serializer);
         <i32>::sse_encode(size, serializer);
+    }
+}
+
+impl SseEncode
+    for StreamSink<
+        crate::api::browser_share::BrowserShareEvent,
+        flutter_rust_bridge::for_generated::SseCodec,
+    >
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        unimplemented!("")
     }
 }
 
@@ -2535,6 +3375,76 @@ impl SseEncode for bool {
     }
 }
 
+impl SseEncode for crate::api::browser_share::BrowserShareEvent {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        match self {
+            crate::api::browser_share::BrowserShareEvent::Opened {
+                visitor,
+                ip,
+                browser,
+                system,
+                quantum_safe,
+            } => {
+                <i32>::sse_encode(0, serializer);
+                <u32>::sse_encode(visitor, serializer);
+                <String>::sse_encode(ip, serializer);
+                <Option<String>>::sse_encode(browser, serializer);
+                <Option<String>>::sse_encode(system, serializer);
+                <bool>::sse_encode(quantum_safe, serializer);
+            }
+            crate::api::browser_share::BrowserShareEvent::Started {
+                visitor,
+                file,
+                sent,
+                size,
+            } => {
+                <i32>::sse_encode(1, serializer);
+                <u32>::sse_encode(visitor, serializer);
+                <Option<u32>>::sse_encode(file, serializer);
+                <u64>::sse_encode(sent, serializer);
+                <u64>::sse_encode(size, serializer);
+            }
+            crate::api::browser_share::BrowserShareEvent::Progress {
+                visitor,
+                file,
+                sent,
+            } => {
+                <i32>::sse_encode(2, serializer);
+                <u32>::sse_encode(visitor, serializer);
+                <Option<u32>>::sse_encode(file, serializer);
+                <u64>::sse_encode(sent, serializer);
+            }
+            crate::api::browser_share::BrowserShareEvent::Finished { visitor, file } => {
+                <i32>::sse_encode(3, serializer);
+                <u32>::sse_encode(visitor, serializer);
+                <Option<u32>>::sse_encode(file, serializer);
+            }
+            crate::api::browser_share::BrowserShareEvent::Stopped { visitor, file } => {
+                <i32>::sse_encode(4, serializer);
+                <u32>::sse_encode(visitor, serializer);
+                <Option<u32>>::sse_encode(file, serializer);
+            }
+            crate::api::browser_share::BrowserShareEvent::Ended { idle } => {
+                <i32>::sse_encode(5, serializer);
+                <bool>::sse_encode(idle, serializer);
+            }
+            _ => {
+                unimplemented!("");
+            }
+        }
+    }
+}
+
+impl SseEncode for crate::api::browser_share::BrowserShareLink {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.interface_name, serializer);
+        <String>::sse_encode(self.address, serializer);
+        <String>::sse_encode(self.link, serializer);
+    }
+}
+
 impl SseEncode for crate::api::device::DeviceIdentity {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2560,6 +3470,25 @@ impl SseEncode for crate::api::types::DeviceKind {
     }
 }
 
+impl SseEncode for crate::api::types::FileRisk {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::types::FileRisk::Disguised => 0,
+                crate::api::types::FileRisk::Program => 1,
+                crate::api::types::FileRisk::AndroidApp => 2,
+                crate::api::types::FileRisk::Macros => 3,
+                crate::api::types::FileRisk::DiskImage => 4,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2573,6 +3502,16 @@ impl SseEncode for Vec<String> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <String>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::browser_share::BrowserShareLink> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::browser_share::BrowserShareLink>::sse_encode(item, serializer);
         }
     }
 }
@@ -2714,6 +3653,7 @@ impl SseEncode for crate::api::types::NodeEvent {
                 files,
                 total_size,
                 enough_space,
+                text_chars,
             } => {
                 <i32>::sse_encode(4, serializer);
                 <String>::sse_encode(session, serializer);
@@ -2724,6 +3664,12 @@ impl SseEncode for crate::api::types::NodeEvent {
                 <Vec<crate::api::types::TransferFile>>::sse_encode(files, serializer);
                 <u64>::sse_encode(total_size, serializer);
                 <bool>::sse_encode(enough_space, serializer);
+                <Option<u32>>::sse_encode(text_chars, serializer);
+            }
+            crate::api::types::NodeEvent::IncomingText { session, text } => {
+                <i32>::sse_encode(5, serializer);
+                <String>::sse_encode(session, serializer);
+                <crate::api::types::ReceivedText>::sse_encode(text, serializer);
             }
             crate::api::types::NodeEvent::IncomingProgress {
                 session,
@@ -2731,7 +3677,7 @@ impl SseEncode for crate::api::types::NodeEvent {
                 received,
                 size,
             } => {
-                <i32>::sse_encode(5, serializer);
+                <i32>::sse_encode(6, serializer);
                 <String>::sse_encode(session, serializer);
                 <String>::sse_encode(file_id, serializer);
                 <u64>::sse_encode(received, serializer);
@@ -2742,18 +3688,18 @@ impl SseEncode for crate::api::types::NodeEvent {
                 file_id,
                 path,
             } => {
-                <i32>::sse_encode(6, serializer);
+                <i32>::sse_encode(7, serializer);
                 <String>::sse_encode(session, serializer);
                 <String>::sse_encode(file_id, serializer);
                 <String>::sse_encode(path, serializer);
             }
             crate::api::types::NodeEvent::IncomingInterrupted { session, file_id } => {
-                <i32>::sse_encode(7, serializer);
+                <i32>::sse_encode(8, serializer);
                 <String>::sse_encode(session, serializer);
                 <String>::sse_encode(file_id, serializer);
             }
             crate::api::types::NodeEvent::IncomingResumed { session, file_id } => {
-                <i32>::sse_encode(8, serializer);
+                <i32>::sse_encode(9, serializer);
                 <String>::sse_encode(session, serializer);
                 <String>::sse_encode(file_id, serializer);
             }
@@ -2762,17 +3708,17 @@ impl SseEncode for crate::api::types::NodeEvent {
                 file_id,
                 error,
             } => {
-                <i32>::sse_encode(9, serializer);
+                <i32>::sse_encode(10, serializer);
                 <String>::sse_encode(session, serializer);
                 <String>::sse_encode(file_id, serializer);
                 <String>::sse_encode(error, serializer);
             }
             crate::api::types::NodeEvent::IncomingFinished { session } => {
-                <i32>::sse_encode(10, serializer);
+                <i32>::sse_encode(11, serializer);
                 <String>::sse_encode(session, serializer);
             }
             crate::api::types::NodeEvent::IncomingCancelled { session, by_peer } => {
-                <i32>::sse_encode(11, serializer);
+                <i32>::sse_encode(12, serializer);
                 <String>::sse_encode(session, serializer);
                 <bool>::sse_encode(by_peer, serializer);
             }
@@ -2789,6 +3735,36 @@ impl SseEncode for Option<String> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <String>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::types::FileRisk> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::types::FileRisk>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::types::TextLink> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::types::TextLink>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u32>::sse_encode(value, serializer);
         }
     }
 }
@@ -2822,6 +3798,15 @@ impl SseEncode for crate::api::types::PairingLink {
     }
 }
 
+impl SseEncode for crate::api::types::ReceivedText {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.text, serializer);
+        <u32>::sse_encode(self.hidden, serializer);
+        <Option<crate::api::types::TextLink>>::sse_encode(self.link, serializer);
+    }
+}
+
 impl SseEncode for crate::api::types::SendFailure {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2835,11 +3820,12 @@ impl SseEncode for crate::api::types::SendFailure {
                 crate::api::types::SendFailure::Incompatible => 5,
                 crate::api::types::SendFailure::Outdated => 6,
                 crate::api::types::SendFailure::CannotVerify => 7,
-                crate::api::types::SendFailure::NoSpace => 8,
-                crate::api::types::SendFailure::Unreachable => 9,
-                crate::api::types::SendFailure::FileError => 10,
-                crate::api::types::SendFailure::OwnDevice => 11,
-                crate::api::types::SendFailure::Other => 12,
+                crate::api::types::SendFailure::TextNotSupported => 8,
+                crate::api::types::SendFailure::NoSpace => 9,
+                crate::api::types::SendFailure::Unreachable => 10,
+                crate::api::types::SendFailure::FileError => 11,
+                crate::api::types::SendFailure::OwnDevice => 12,
+                crate::api::types::SendFailure::Other => 13,
                 _ => {
                     unimplemented!("");
                 }
@@ -2924,6 +3910,14 @@ impl SseEncode for crate::api::types::SendUpdate {
     }
 }
 
+impl SseEncode for crate::api::types::TextLink {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.address, serializer);
+        <String>::sse_encode(self.host, serializer);
+    }
+}
+
 impl SseEncode for crate::api::types::TransferFile {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2931,6 +3925,7 @@ impl SseEncode for crate::api::types::TransferFile {
         <String>::sse_encode(self.name, serializer);
         <Option<String>>::sse_encode(self.folder, serializer);
         <u64>::sse_encode(self.size, serializer);
+        <Option<crate::api::types::FileRisk>>::sse_encode(self.risk, serializer);
     }
 }
 
@@ -3036,6 +4031,7 @@ mod io {
     // Section: imports
 
     use super::*;
+    use crate::api::browser_share::*;
     use crate::api::node::*;
     use flutter_rust_bridge::for_generated::byteorder::{
         NativeEndian, ReadBytesExt, WriteBytesExt,
@@ -3046,6 +4042,20 @@ mod io {
     // Section: boilerplate
 
     flutter_rust_bridge::frb_generated_boilerplate_io!();
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_way2go_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>>::increment_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_way2go_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>>::decrement_strong_count(ptr as _);
+    }
 
     #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_way2go_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(
@@ -3073,6 +4083,7 @@ mod web {
     // Section: imports
 
     use super::*;
+    use crate::api::browser_share::*;
     use crate::api::node::*;
     use flutter_rust_bridge::for_generated::byteorder::{
         NativeEndian, ReadBytesExt, WriteBytesExt,
@@ -3085,6 +4096,20 @@ mod web {
     // Section: boilerplate
 
     flutter_rust_bridge::frb_generated_boilerplate_web!();
+
+    #[wasm_bindgen]
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>>::increment_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBrowserShare(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<BrowserShare>>::decrement_strong_count(ptr as _);
+    }
 
     #[wasm_bindgen]
     pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerWay2GoNode(

@@ -12,20 +12,23 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use way2go_core::discovery::DEFAULT_PORT;
-use way2go_core::transfer::{IncomingOffer, collect_files};
+use way2go_core::link::WebLink;
+use way2go_core::plain_text;
+use way2go_core::transfer::{IncomingOffer, OfferText, OutgoingFile, collect_files};
 use way2go_core::uri::PairingUri;
 use way2go_core::{
     CodeConfirmation, DeviceInfo, Discovery, DiscoveryConfig, DiscoveryEvent, Error as CoreError,
     Fingerprint, Identity, Receiver, ReceiverConfig, ReceiverEvent, Recipient, SendEvent,
-    SendOptions, net, send_files,
+    SendOptions, net, send_files, send_text,
 };
 use zeroize::Zeroizing;
 
 use crate::api::types::{
-    NearbyDevice, NodeConfig, NodeEvent, PairingLink, SendFailure, SendTarget, SendUpdate,
-    TransferFile,
+    FileRisk, NearbyDevice, NodeConfig, NodeEvent, PairingLink, ReceivedText, SendFailure,
+    SendTarget, SendUpdate, TextLink, TransferFile,
 };
 
 /// Where events go: the app's stream, or a channel in tests.
@@ -359,6 +362,31 @@ impl Node {
         pin: Option<String>,
         emit: Emit<SendUpdate>,
     ) -> Result<()> {
+        self.start_send(id, target, Content::Files(paths), pin, emit)
+    }
+
+    /// Starts sending `text` to `target`, otherwise like [`Node::send`]. Control characters are
+    /// left out: other apps leave some in what they share, and receivers refuse them.
+    pub fn send_text(
+        &self,
+        id: u32,
+        target: &SendTarget,
+        text: &str,
+        pin: Option<String>,
+        emit: Emit<SendUpdate>,
+    ) -> Result<()> {
+        let text = OfferText::try_from(plain_text::without_controls(text))?;
+        self.start_send(id, target, Content::Text(text), pin, emit)
+    }
+
+    fn start_send(
+        &self,
+        id: u32,
+        target: &SendTarget,
+        content: Content,
+        pin: Option<String>,
+        emit: Emit<SendUpdate>,
+    ) -> Result<()> {
         let ip: Ipv4Addr = target
             .ip
             .parse()
@@ -401,7 +429,8 @@ impl Node {
         options.pin = pin.filter(|p| !p.is_empty());
         let sends = self.sends.clone();
         self.runtime.spawn(async move {
-            let outcome = run_send(identity, addr, recipient, paths, options, &emit, cancel).await;
+            let outcome =
+                run_send(identity, addr, recipient, content, options, &emit, cancel).await;
             lock(&sends).remove(&id);
             emit(outcome);
         });
@@ -611,21 +640,74 @@ async fn bind_receiver(
     }
 }
 
+/// What a send carries.
+enum Content {
+    /// Files and folders, by path.
+    Files(Vec<String>),
+    /// Text the user wrote, pasted or shared.
+    Text(OfferText),
+}
+
 async fn run_send(
     identity: Arc<Identity>,
     addr: SocketAddr,
     recipient: Recipient,
-    paths: Vec<String>,
+    content: Content,
     options: SendOptions,
     emit: &Emit<SendUpdate>,
     cancel: CancellationToken,
 ) -> SendUpdate {
+    let files = match content {
+        Content::Files(paths) => match prepare_files(paths, emit).await {
+            Ok(files) => files,
+            Err(outcome) => return outcome,
+        },
+        Content::Text(text) => {
+            let (events, forwarded) = forward_events(emit);
+            let sent = send_text(identity, addr, recipient, text, options, events, cancel).await;
+            let _ = forwarded.await;
+            return outcome(sent);
+        }
+    };
+    let (events, forwarded) = forward_events(emit);
+    let sent = send_files(identity, addr, recipient, files, options, events, cancel).await;
+    // Deliver every progress event before the final one.
+    let _ = forwarded.await;
+    outcome(sent)
+}
+
+/// Sends every event of one send to the app until the sender is done.
+fn forward_events(emit: &Emit<SendUpdate>) -> (mpsc::UnboundedSender<SendEvent>, JoinHandle<()>) {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let emit = emit.clone();
+    let forwarded = tokio::spawn(async move {
+        while let Some(event) = rx.recv().await {
+            emit(send_update(event));
+        }
+    });
+    (tx, forwarded)
+}
+
+/// How a send ended, for the app.
+fn outcome<T>(sent: way2go_core::Result<T>) -> SendUpdate {
+    match sent {
+        Ok(_) => SendUpdate::Done,
+        Err(CoreError::Cancelled) => SendUpdate::Cancelled,
+        Err(e) => failure(&e),
+    }
+}
+
+/// Reads what to send and tells the app, or says why that did not work.
+async fn prepare_files(
+    paths: Vec<String>,
+    emit: &Emit<SendUpdate>,
+) -> std::result::Result<Vec<OutgoingFile>, SendUpdate> {
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     let files = match tokio::task::spawn_blocking(move || collect_files(&paths)).await {
         Ok(Ok(files)) if !files.is_empty() => files,
-        Ok(Ok(_)) => return failed(SendFailure::FileError, "nothing to send"),
-        Ok(Err(e)) => return failure(&e),
-        Err(e) => return failed(SendFailure::Other, e),
+        Ok(Ok(_)) => return Err(failed(SendFailure::FileError, "nothing to send")),
+        Ok(Err(e)) => return Err(failure(&e)),
+        Err(e) => return Err(failed(SendFailure::Other, e)),
     };
     emit(SendUpdate::Prepared {
         files: files
@@ -636,28 +718,12 @@ async fn run_send(
                 name: f.name.clone(),
                 folder: f.folder.clone(),
                 size: f.size,
+                risk: FileRisk::of(&f.name),
             })
             .collect(),
         total_size: files.iter().map(|f| f.size).sum(),
     });
-
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    let forward = {
-        let emit = emit.clone();
-        tokio::spawn(async move {
-            while let Some(event) = rx.recv().await {
-                emit(send_update(event));
-            }
-        })
-    };
-    let result = send_files(identity, addr, recipient, files, options, tx, cancel).await;
-    // Deliver every progress event before the final one.
-    let _ = forward.await;
-    match result {
-        Ok(_) => SendUpdate::Done,
-        Err(CoreError::Cancelled) => SendUpdate::Cancelled,
-        Err(e) => failure(&e),
-    }
+    Ok(files)
 }
 
 /// Converts a core send event for the app.
@@ -698,7 +764,7 @@ fn nearby_from_hit(hit: way2go_core::scan::ScanHit) -> NearbyDevice {
     }
 }
 
-fn failed(reason: SendFailure, message: impl std::fmt::Display) -> SendUpdate {
+pub(crate) fn failed(reason: SendFailure, message: impl std::fmt::Display) -> SendUpdate {
     SendUpdate::Failed {
         reason,
         message: message.to_string(),
@@ -716,6 +782,7 @@ fn failure(e: &CoreError) -> SendUpdate {
         CoreError::UnsupportedSuite(_) | CoreError::NotPostQuantum => SendFailure::Incompatible,
         CoreError::PeerOutdated => SendFailure::Outdated,
         CoreError::CannotVerify => SendFailure::CannotVerify,
+        CoreError::TextNotSupported => SendFailure::TextNotSupported,
         CoreError::InsufficientStorage => SendFailure::NoSpace,
         CoreError::Timeout | CoreError::Tls(_) | CoreError::Http(_) => SendFailure::Unreachable,
         CoreError::Io(io) if is_network_error(io) => SendFailure::Unreachable,
@@ -791,10 +858,18 @@ fn receiver_event(
                 files: offer.files.iter().map(TransferFile::from).collect(),
                 total_size: offer.total_size(),
                 enough_space: offer.enough_space,
+                // At most 64 Ki characters, so it always fits.
+                text_chars: offer
+                    .text_chars
+                    .map(|n| u32::try_from(n).unwrap_or(u32::MAX)),
             };
             lock(offers).insert(offer.session.clone(), offer);
             converted
         }
+        ReceiverEvent::TextReceived { session, text } => NodeEvent::IncomingText {
+            session,
+            text: received_text(text.as_str()),
+        },
         ReceiverEvent::Progress {
             session,
             file_id,
@@ -839,6 +914,21 @@ fn receiver_event(
         ReceiverEvent::Resumed { session, file_id } => {
             NodeEvent::IncomingResumed { session, file_id }
         }
+    }
+}
+
+/// Makes received text ready to show. Links are looked for in what the user will see, so the text
+/// on screen and the link always say the same.
+fn received_text(text: &str) -> ReceivedText {
+    let shown = plain_text::readable(text);
+    let link = WebLink::parse(&shown.text).map(|link| TextLink {
+        address: link.address().to_owned(),
+        host: link.host().to_owned(),
+    });
+    ReceivedText {
+        hidden: u32::try_from(shown.hidden).unwrap_or(u32::MAX),
+        link,
+        text: shown.text,
     }
 }
 
@@ -1656,5 +1746,133 @@ mod tests {
         assert_eq!(target.port, 52020);
         assert_eq!(target.fingerprint, Some("0f".repeat(32)));
         assert!(crate::api::node::parse_pairing_link("https://example.com".into()).is_err());
+    }
+
+    fn say(from: &Node, to: &SendTarget, text: &str) -> (u32, UnboundedReceiver<SendUpdate>) {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(5000);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (tx, rx) = unbounded_channel();
+        let emit = Arc::new(move |u| {
+            let _ = tx.send(u);
+        });
+        from.send_text(id, to, text, None, emit).unwrap();
+        (id, rx)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn text_arrives_after_accept_and_ready_to_show() {
+        let dir = tempfile::tempdir().unwrap();
+        let (sender, _) = node("Sender", dir.path()).await;
+        let (receiver, mut events) = node("Receiver", &dir.path().join("in")).await;
+        let to = target(&receiver, Some(receiver.fingerprint()));
+
+        // The bell is dropped before sending; the character that reverses text is not shown.
+        let (_, mut updates) = say(&sender, &to, "two\r\nlines\u{7}\u{202e}!");
+        let offer = next_offer(&mut events).await;
+        let NodeEvent::IncomingOffer {
+            files,
+            text_chars,
+            enough_space,
+            ..
+        } = &offer
+        else {
+            unreachable!()
+        };
+        assert!(files.is_empty() && *enough_space);
+        assert_eq!(*text_chars, Some(12));
+        assert!(events.try_recv().is_err(), "the text did not wait");
+        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        let NodeEvent::IncomingText { session, text } = events.recv().await.unwrap() else {
+            panic!("expected the text")
+        };
+        assert_eq!(session, session_of(&offer));
+        assert_eq!(text.text, "two\nlines!");
+        assert_eq!(text.hidden, 1);
+        assert_eq!(text.link, None);
+        let all = finish(&mut updates).await;
+        assert!(matches!(
+            all[..],
+            [
+                SendUpdate::Connected { .. },
+                SendUpdate::Accepted,
+                SendUpdate::Done
+            ]
+        ));
+
+        let (_, mut updates) = say(&sender, &to, "not wanted");
+        let offer = next_offer(&mut events).await;
+        receiver.respond_to_offer(&session_of(&offer), false);
+        assert!(matches!(
+            finish(&mut updates).await.last(),
+            Some(SendUpdate::Failed {
+                reason: SendFailure::Declined,
+                ..
+            })
+        ));
+        assert!(events.try_recv().is_err(), "declined text was handed over");
+        assert_eq!(
+            std::fs::read_dir(dir.path().join("in")).unwrap().count(),
+            0,
+            "text was saved"
+        );
+    }
+
+    #[test]
+    fn received_text_offers_a_link_only_if_it_is_one() {
+        let link = |text: &str| received_text(text).link;
+        let found = link("  https://b\u{fc}cher.example/x\n").unwrap();
+        assert_eq!(found.host, "xn--bcher-kva.example");
+        assert_eq!(found.address, "https://xn--bcher-kva.example/x");
+        assert!(link("see https://way2go.fyi").is_none());
+        // What is left out of the shown text is not in the link either.
+        let split = received_text("https://way2go\u{200b}.fyi");
+        assert_eq!(split.text, "https://way2go.fyi");
+        assert_eq!(split.link.unwrap().host, "way2go.fyi");
+        // Neither ends up in a log.
+        let logged = format!("{:?}", received_text("https://way2go.fyi/secret"));
+        assert!(!logged.contains("way2go") && !logged.contains("secret"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn text_waits_for_the_code_like_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let (sender, _) = node("Sender", dir.path()).await;
+        let (receiver, mut events) = node("Receiver", &dir.path().join("in")).await;
+        let discovered = SendTarget {
+            verified: false,
+            ..target(&receiver, Some(receiver.fingerprint()))
+        };
+        let (id, mut updates) = say(&sender, &discovered, "hello");
+        assert!(matches!(
+            events.recv().await.unwrap(),
+            NodeEvent::IncomingVerifying { .. }
+        ));
+        assert!(matches!(
+            updates.recv().await.unwrap(),
+            SendUpdate::ConfirmCode { .. }
+        ));
+        assert!(events.try_recv().is_err(), "the offer did not wait");
+        assert!(sender.confirm_send(id));
+        let offer = next_offer(&mut events).await;
+        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn text_that_no_device_would_take_is_not_sent() {
+        let dir = tempfile::tempdir().unwrap();
+        let (sender, _) = node("Sender", dir.path()).await;
+        let to = target(&sender, None);
+        for bad in ["", " \n\t", "\u{0}\u{7}", &"x".repeat((64 << 10) + 1)] {
+            let refused = sender.send_text(1, &to, bad, None, Arc::new(|_| {}));
+            assert!(refused.is_err());
+        }
+        assert!(matches!(
+            failure(&CoreError::TextNotSupported),
+            SendUpdate::Failed {
+                reason: SendFailure::TextNotSupported,
+                ..
+            }
+        ));
     }
 }

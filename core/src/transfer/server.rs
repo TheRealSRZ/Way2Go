@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::{IpAddr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -30,15 +30,17 @@ use super::paths::{
     SafePath, check_collisions, create_dirs, create_unique, persist_no_replace, remove_stale_parts,
 };
 use super::protocol::{
-    CompleteRequest, ErrorBody, FEATURE_RESUME, FEATURE_VERIFY, FileOffer, InfoResponse,
-    MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER, OfferRequest, OfferResponse, UPLOAD_COMPLETE,
-    UPLOAD_OFFSET, VerifyRequest, has_feature,
+    CompleteRequest, ErrorBody, FEATURE_BATCH, FEATURE_RESUME, FEATURE_TEXT, FEATURE_VERIFY,
+    FileOffer, InfoResponse, MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER, OfferRequest, OfferResponse,
+    OfferText, UPLOAD_COMPLETE, UPLOAD_OFFSET, VerifyRequest, has_feature,
 };
 use crate::channel::{AUTH_TIMEOUT, Authenticated, SUITE, authenticate_server_within};
 use crate::device::{DeviceInfo, clean_name};
 use crate::error::{Error, Result};
 use crate::identity::{Fingerprint, Identity};
 use crate::tls::{SessionCertificate, server_config};
+
+mod batch;
 
 /// Default for [`ReceiverConfig::handshake_timeout`]. A phone's post-quantum handshake over a
 /// busy hotspot takes well under a second; ten is generous and still frees a slot held by a
@@ -147,6 +149,8 @@ pub struct ReceiverConfig {
     /// How long after its last activity an interrupted session waits for its sender to resume
     /// before it is dropped and its partial files deleted.
     pub resume_window: Duration,
+    /// Offer to take many small files in one request to senders that support it. On by default.
+    pub batch: bool,
 }
 
 impl ReceiverConfig {
@@ -167,6 +171,7 @@ impl ReceiverConfig {
             body_timeout: BODY_TIMEOUT,
             resume: true,
             resume_window: RESUME_WINDOW,
+            batch: true,
         }
     }
 }
@@ -188,9 +193,17 @@ pub enum ReceiverEvent {
         /// How the sender describes itself. Only the fingerprint is proven.
         sender: DeviceInfo,
     },
-    /// Someone wants to send files. Call [`IncomingOffer::accept`] or
+    /// Someone wants to send files or text. Call [`IncomingOffer::accept`] or
     /// [`IncomingOffer::decline`]; dropping it declines.
     Offer(IncomingOffer),
+    /// The text of an offer the user accepted. It was all there was to send: no other event follows
+    /// for this session, and the receiver is free again.
+    TextReceived {
+        /// Session id.
+        session: String,
+        /// The text as it was sent. Make it safe to show with [`crate::plain_text::readable`].
+        text: OfferText,
+    },
     /// Bytes have arrived for a file.
     Progress {
         /// Session id.
@@ -262,8 +275,11 @@ pub struct IncomingOffer {
     pub verification_code: String,
     /// How the sender describes itself. Only the fingerprint is proven.
     pub sender: DeviceInfo,
-    /// Files on offer, with checked names.
+    /// Files on offer, with checked names. Empty if this offers text.
     pub files: Vec<FileOffer>,
+    /// If this offers text, how many characters it has. The text itself follows once the user has
+    /// accepted ([`ReceiverEvent::TextReceived`]), so it cannot end up on screen before.
+    pub text_chars: Option<usize>,
     /// Whether the save folder has room for the files. If not, accepting cannot work: either
     /// answer tells the sender that there is not enough space. The sender learns that only from
     /// the user's answer, so it cannot measure free space on its own.
@@ -490,17 +506,26 @@ struct Session {
     /// Both sides support resume: interrupted uploads are kept for `resume_window`.
     resumable: bool,
     resume_window: Duration,
+    /// Both sides support batches of small files.
+    batch: bool,
     last_activity: Instant,
     cancel: CancellationToken,
     files: HashMap<String, FileSlot>,
+    /// Files that are neither saved nor failed. Counted, because looking through all of them
+    /// after each one takes ever longer the more there are.
+    open_files: usize,
+    /// A batch broke off and the sender has not been heard since. The files of a batch do not turn
+    /// [`FileState::Interrupted`], so this is what tells that the sender may have given up.
+    batch_broken: bool,
 }
 
 impl Session {
-    /// Whether an upload or resume check is running for any file.
+    /// Whether an upload or resume check is running for any file. One that was told to stop, or
+    /// whose sender is gone, does not count: it only has what it received left to save.
     fn busy(&self) -> bool {
         self.files
             .values()
-            .any(|f| matches!(f.state, FileState::Busy { .. }))
+            .any(|f| matches!(&f.state, FileState::Busy { stop } if !stop.is_cancelled()))
     }
 
     /// How long this session may sit idle before it is dropped.
@@ -549,6 +574,13 @@ enum FileState {
         sha256: [u8; 32],
     },
     Failed,
+}
+
+impl FileState {
+    /// The file has its outcome: saved or failed.
+    fn settled(&self) -> bool {
+        matches!(self, Self::Done { .. } | Self::Failed)
+    }
 }
 
 /// The bytes of an interrupted upload. The file stays open so it is never reopened by path.
@@ -666,7 +698,8 @@ impl State {
             }
             inner
                 .session
-                .take_if(|s| !s.busy() && s.last_activity.elapsed() > s.idle_limit())
+                // The time first: this runs for every request, and `busy` looks at every file.
+                .take_if(|s| s.last_activity.elapsed() > s.idle_limit() && !s.busy())
         };
         if let Some(session) = expired {
             let id = discard(session);
@@ -692,14 +725,14 @@ impl State {
                 return Err(state);
             };
             session.last_activity = Instant::now();
-            match session.files.get_mut(file_id) {
-                Some(slot) => slot.state = state,
-                None => return Err(state),
+            let Some(slot) = session.files.get_mut(file_id) else {
+                return Err(state);
+            };
+            if state.settled() && !slot.state.settled() {
+                session.open_files -= 1;
             }
-            let done = session
-                .files
-                .values()
-                .all(|f| matches!(f.state, FileState::Done { .. } | FileState::Failed));
+            slot.state = state;
+            let done = session.open_files == 0;
             if done {
                 let session = inner.session.take().expect("checked above");
                 inner.finished = session.resumable.then(|| Finished {
@@ -736,6 +769,16 @@ impl State {
         }
     }
 
+    /// Reports a file as received and marks it saved.
+    fn file_saved(&self, session_id: &str, file_id: &str, path: PathBuf, sha256: [u8; 32]) {
+        self.emit(ReceiverEvent::FileReceived {
+            session: session_id.to_owned(),
+            file_id: file_id.to_owned(),
+            path,
+        });
+        self.settle(session_id, file_id, FileState::Done { sha256 });
+    }
+
     fn fail_file(&self, session_id: &str, file_id: &str, error: &Error) {
         let live = self
             .lock()
@@ -770,23 +813,23 @@ fn discard(session: Session) -> String {
 }
 
 /// Connection limits and timeouts, fixed when the receiver starts.
-struct Limits {
-    total: Arc<Semaphore>,
-    per_ip: Arc<Mutex<HashMap<IpAddr, usize>>>,
-    max_per_ip: usize,
-    handshake: Duration,
-    idle: Duration,
+pub(crate) struct Limits {
+    pub(crate) total: Arc<Semaphore>,
+    pub(crate) per_ip: Arc<Mutex<HashMap<IpAddr, usize>>>,
+    pub(crate) max_per_ip: usize,
+    pub(crate) handshake: Duration,
+    pub(crate) idle: Duration,
 }
 
 /// One connection counted against its address; the count drops when this does.
-struct IpSlot {
+pub(crate) struct IpSlot {
     per_ip: Arc<Mutex<HashMap<IpAddr, usize>>>,
     ip: IpAddr,
 }
 
 impl Limits {
     /// Takes a slot for a connection from `ip`, or `None` if that address has too many.
-    fn take(&self, ip: IpAddr) -> Option<IpSlot> {
+    pub(crate) fn take(&self, ip: IpAddr) -> Option<IpSlot> {
         let mut counts = self.per_ip.lock().unwrap_or_else(PoisonError::into_inner);
         let count = counts.entry(ip).or_insert(0);
         if *count >= self.max_per_ip {
@@ -1023,6 +1066,10 @@ async fn route(state: &Arc<State>, client: &Client, req: Request<Incoming>) -> R
             let (session, file) = ((*session).to_owned(), (*file).to_owned());
             complete(state, peer, &session, &file, req.into_body()).await
         }
+        (Method::POST, ["transfers", session, "batch"]) => {
+            let session = (*session).to_owned();
+            batch::batch(state, peer, &session, req).await
+        }
         (Method::DELETE, ["transfers", session]) => {
             if state.cancel_session(session, Some(peer.peer_fingerprint), true) {
                 no_content()
@@ -1082,9 +1129,12 @@ fn upload_start(headers: &HeaderMap) -> std::result::Result<UploadStart, Reply> 
 
 /// Features this receiver supports.
 fn features(config: &ReceiverConfig) -> Vec<String> {
-    let mut features = vec![FEATURE_VERIFY.to_owned()];
+    let mut features = vec![FEATURE_VERIFY.to_owned(), FEATURE_TEXT.to_owned()];
     if config.resume {
         features.push(FEATURE_RESUME.to_owned());
+    }
+    if config.batch {
+        features.push(FEATURE_BATCH.to_owned());
     }
     features
 }
@@ -1128,14 +1178,24 @@ fn random_hex() -> String {
 
 /// Compares two secrets (a PIN, a token) in constant time. Both are hashed first, so neither
 /// the comparison's time nor its early exit on a length difference reveals the secret's length.
-fn equal_secret(a: &str, b: &str) -> bool {
+pub(crate) fn equal_secret(a: &str, b: &str) -> bool {
     let a = digest::digest(&digest::SHA256, a.as_bytes());
     let b = digest::digest(&digest::SHA256, b.as_bytes());
     aws_lc_rs::constant_time::verify_slices_are_equal(a.as_ref(), b.as_ref()).is_ok()
 }
 
-/// Checks every file in an offer and pairs it with its safe path.
-fn check_offer(files: &[FileOffer]) -> Result<Vec<(FileOffer, SafePath)>> {
+/// Checks every file in an offer and pairs it with its safe path. An offer of text, which was
+/// checked while reading it, must have none.
+fn check_offer(files: &[FileOffer], is_text: bool) -> Result<Vec<(FileOffer, SafePath)>> {
+    if is_text {
+        return if files.is_empty() {
+            Ok(Vec::new())
+        } else {
+            Err(Error::Protocol(
+                "offer must be files or text, not both".into(),
+            ))
+        };
+    }
     if files.is_empty() || files.len() > MAX_FILES_PER_OFFER {
         return Err(Error::Protocol("offer must list 1 to 10000 files".into()));
     }
@@ -1213,7 +1273,7 @@ fn check_pin(state: &State, ip: IpAddr, given: Option<&str>) -> Option<Reply> {
 
 /// Counts unwelcome attempts (wrong PINs, prompts nobody accepted) per address and overall, with
 /// bounded memory.
-struct AttemptGuard {
+pub(crate) struct AttemptGuard {
     /// Attempts from one address before it is locked out.
     max_per_ip: u32,
     /// Attempts from all addresses together before everyone is.
@@ -1225,7 +1285,7 @@ struct AttemptGuard {
 }
 
 impl AttemptGuard {
-    fn new(max_per_ip: u32, max_global: u32) -> Self {
+    pub(crate) fn new(max_per_ip: u32, max_global: u32) -> Self {
         Self {
             max_per_ip,
             max_global,
@@ -1235,7 +1295,7 @@ impl AttemptGuard {
     }
 
     /// Whether `ip` is locked out now. Also forgets expired attempts.
-    fn locked(&mut self, ip: IpAddr, now: Instant) -> bool {
+    pub(crate) fn locked(&mut self, ip: IpAddr, now: Instant) -> bool {
         self.by_ip
             .retain(|_, (_, last)| now.duration_since(*last) < LOCKOUT);
         if self
@@ -1253,7 +1313,7 @@ impl AttemptGuard {
     }
 
     /// Counts an attempt from `ip`.
-    fn count(&mut self, ip: IpAddr, now: Instant) {
+    pub(crate) fn count(&mut self, ip: IpAddr, now: Instant) {
         let global = self.global.get_or_insert((0, now));
         global.0 = global.0.saturating_add(1);
         if !self.by_ip.contains_key(&ip) && self.by_ip.len() >= MAX_GUARD_ENTRIES {
@@ -1275,7 +1335,7 @@ impl AttemptGuard {
 
     /// Clears `ip`'s count after a right PIN or an accepted offer. The global count stays: one
     /// success among many failures does not make the others less suspicious.
-    fn succeeded(&mut self, ip: IpAddr) {
+    pub(crate) fn succeeded(&mut self, ip: IpAddr) {
         self.by_ip.remove(&ip);
     }
 }
@@ -1378,6 +1438,48 @@ fn prompt_for_offer(state: &State, client: &Client) -> std::result::Result<Strin
     Ok(id)
 }
 
+/// Runs [`check_offer`] and tells whether the save folder has room for the files. Checking
+/// thousands of names takes a moment of computing, so that happens apart from the async threads.
+async fn checked_files(
+    config: &ReceiverConfig,
+    files: Vec<FileOffer>,
+    is_text: bool,
+) -> std::result::Result<(Vec<(FileOffer, SafePath)>, bool), Reply> {
+    let files = match tokio::task::spawn_blocking(move || check_offer(&files, is_text)).await {
+        Ok(Ok(files)) => files,
+        Ok(Err(e)) => return Err(error(StatusCode::BAD_REQUEST, e.to_string())),
+        Err(_) => {
+            return Err(error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "offer check failed",
+            ));
+        }
+    };
+    if is_text {
+        // Never saved, so it needs no room.
+        return Ok((files, true));
+    }
+    let needed = space_needed(files.iter().map(|(offer, _)| offer));
+    let enough_space = check_free_space(config.save_dir.clone(), needed).await?;
+    Ok((files, enough_space))
+}
+
+/// Hands the text the user just accepted to the app. Nothing more follows, so there is no session,
+/// and one that waits for its sender to come back can go on.
+fn deliver_text(state: &State, client: &Client, session: String, text: OfferText) -> Reply {
+    state.lock().prompts.succeeded(client.ip);
+    let reply = json(
+        StatusCode::OK,
+        &OfferResponse {
+            session: session.clone(),
+            tokens: HashMap::new(),
+            features: Vec::new(),
+        },
+    );
+    state.emit(ReceiverEvent::TextReceived { session, text });
+    reply
+}
+
 async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply {
     let peer = &client.peer;
     // First of all, so a device that may not send learns nothing else from this one.
@@ -1385,7 +1487,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
         return declined();
     }
     let config = state.config();
-    let request: OfferRequest =
+    let mut request: OfferRequest =
         match read_json(req.into_body(), MAX_OFFER_BYTES, config.body_timeout).await {
             Ok(r) => r,
             Err(reply) => return reply,
@@ -1393,19 +1495,14 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
     if let Some(reply) = check_pin(state, client.ip, request.pin.as_deref()) {
         return reply;
     }
-    // Checking thousands of names takes a moment of computing, so not on the async threads.
-    let checked = tokio::task::spawn_blocking(move || check_offer(&request.files)).await;
-    let files = match checked {
-        Ok(Ok(files)) => files,
-        Ok(Err(e)) => return error(StatusCode::BAD_REQUEST, e.to_string()),
-        Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "offer check failed"),
-    };
-    let needed = space_needed(files.iter().map(|(offer, _)| offer));
-    let enough_space = match check_free_space(config.save_dir.clone(), needed).await {
-        Ok(enough) => enough,
+    let text = request.text.take();
+    let is_text = text.is_some();
+    let (files, enough_space) = match checked_files(&config, request.files, is_text).await {
+        Ok(checked) => checked,
         Err(reply) => return reply,
     };
     let resumable = config.resume && has_feature(&request.features, FEATURE_RESUME);
+    let batch = config.batch && has_feature(&request.features, FEATURE_BATCH);
     state.expire_idle_session();
     state.expire_prompt();
 
@@ -1428,6 +1525,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
             device_type: request.sender.device_type,
         },
         files: files.iter().map(|(offer, _)| offer.clone()).collect(),
+        text_chars: text.as_ref().map(OfferText::chars),
         enough_space,
         reply,
     }));
@@ -1461,7 +1559,10 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
             return declined();
         }
     }
-    let tokens = match start_session(state, &id, client, &config, files, resumable) {
+    if let Some(text) = text {
+        return deliver_text(state, client, id.clone(), text);
+    }
+    let tokens = match start_session(state, &id, client, &config, files, (resumable, batch)) {
         Ok(tokens) => tokens,
         Err(reply) => {
             state.emit(ReceiverEvent::Cancelled {
@@ -1476,11 +1577,11 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
         &OfferResponse {
             session: id.clone(),
             tokens,
-            features: if resumable {
-                vec![FEATURE_RESUME.to_owned()]
-            } else {
-                Vec::new()
-            },
+            features: [(resumable, FEATURE_RESUME), (batch, FEATURE_BATCH)]
+                .into_iter()
+                .filter(|(used, _)| *used)
+                .map(|(_, feature)| feature.to_owned())
+                .collect(),
         },
     )
 }
@@ -1494,7 +1595,7 @@ fn start_session(
     client: &Client,
     config: &ReceiverConfig,
     files: Vec<(FileOffer, SafePath)>,
-    resumable: bool,
+    (resumable, batch): (bool, bool),
 ) -> std::result::Result<HashMap<String, String>, Reply> {
     let peer = client.peer.peer_fingerprint;
     let files: HashMap<String, FileSlot> = files
@@ -1531,8 +1632,11 @@ fn start_session(
             save_dir: config.save_dir.clone(),
             resumable,
             resume_window: config.resume_window,
+            batch,
             last_activity: Instant::now(),
             cancel: CancellationToken::new(),
+            open_files: files.len(),
+            batch_broken: false,
             files,
         })
     };
@@ -1554,23 +1658,20 @@ fn may_replace(current: &Session, peer: Fingerprint) -> bool {
     current.resumable
         && !current.busy()
         && ((current.peer == peer
-            && current
-                .files
-                .values()
-                .any(|f| matches!(f.state, FileState::Interrupted(_))))
+            && (current.batch_broken
+                || current
+                    .files
+                    .values()
+                    .any(|f| matches!(f.state, FileState::Interrupted(_)))))
             || current.last_activity.elapsed() > SESSION_IDLE_TIMEOUT)
 }
 
-/// Looks up a session of `peer` and runs `f` on one of its files.
-fn with_slot<T>(
-    state: &State,
+/// The session `session_id`, if it is still on and belongs to `peer`.
+fn own_session<'a>(
+    inner: &'a mut Inner,
     peer: &Authenticated,
     session_id: &str,
-    file_id: &str,
-    f: impl FnOnce(&mut Session, &str) -> std::result::Result<T, Reply>,
-) -> std::result::Result<T, Reply> {
-    state.expire_idle_session();
-    let mut inner = state.lock();
+) -> std::result::Result<&'a mut Session, Reply> {
     let session = inner
         .session
         .as_mut()
@@ -1583,10 +1684,25 @@ fn with_slot<T>(
             "session belongs to another device",
         ));
     }
+    Ok(session)
+}
+
+/// Looks up a session of `peer` and runs `f` on one of its files.
+fn with_slot<T>(
+    state: &State,
+    peer: &Authenticated,
+    session_id: &str,
+    file_id: &str,
+    f: impl FnOnce(&mut Session, &str) -> std::result::Result<T, Reply>,
+) -> std::result::Result<T, Reply> {
+    state.expire_idle_session();
+    let mut inner = state.lock();
+    let session = own_session(&mut inner, peer, session_id)?;
     if !session.files.contains_key(file_id) {
         return Err(error(StatusCode::NOT_FOUND, "no such file"));
     }
     session.last_activity = Instant::now();
+    session.batch_broken = false;
     f(session, file_id)
 }
 
@@ -1732,18 +1848,40 @@ enum Reopened {
     Failed(PathBuf, Error),
 }
 
+/// Creates the folders of `path` and a new partial file in the innermost one.
+fn create_part(
+    save_dir: &Path,
+    path: &SafePath,
+    protected: &[PathBuf],
+) -> Result<(PathBuf, std::fs::File)> {
+    let dir = create_dirs(save_dir, &path.dirs, protected)?;
+    create_unique(&dir, &path.name, PART_SUFFIX)
+}
+
+/// Gives a checked partial file its real name, or deletes it if that fails. The folders are
+/// checked again, since another program may have put a link in their place meanwhile.
+fn move_into_place(
+    part: &Path,
+    save_dir: &Path,
+    path: &SafePath,
+    protected: &[PathBuf],
+) -> Result<PathBuf> {
+    create_dirs(save_dir, &path.dirs, protected)
+        .and_then(|dir| persist_no_replace(part, &dir, &path.name))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(part);
+        })
+}
+
 /// Creates the folders and a new partial file for a fresh upload.
 async fn open_new(job: &Job) -> Result<Opened> {
     let save_dir = job.save_dir.clone();
-    let dirs = job.path.dirs.clone();
-    let name = job.path.name.clone();
+    let path = job.path.clone();
     let protected = job.state.config().protected_dirs;
-    let (part, file) = tokio::task::spawn_blocking(move || {
-        let dir = create_dirs(&save_dir, &dirs, &protected)?;
-        create_unique(&dir, &name, PART_SUFFIX)
-    })
-    .await
-    .map_err(|_| Error::Cancelled)??;
+    let (part, file) =
+        tokio::task::spawn_blocking(move || create_part(&save_dir, &path, &protected))
+            .await
+            .map_err(|_| Error::Cancelled)??;
     Ok(Opened {
         part,
         file,
@@ -1865,21 +2003,26 @@ async fn receive(job: Job, resume: Option<Partial>, body: Incoming) -> Reply {
 
 /// Marks a file failed, deletes its partial data and builds the reply.
 #[allow(clippy::needless_pass_by_value)] // Takes the error over, as its last use.
-fn fail(job: &Job, part: Option<&std::path::Path>, e: Error) -> Reply {
+fn fail(job: &Job, part: Option<&Path>, e: Error) -> Reply {
     if let Some(part) = part {
         let _ = std::fs::remove_file(part);
     }
-    let status = match e {
+    if !matches!(e, Error::Cancelled) {
+        job.state.fail_file(&job.session_id, &job.file_id, &e);
+    }
+    error(failure_status(&e), e.to_string())
+}
+
+/// The status that tells the sender why an upload failed.
+fn failure_status(e: &Error) -> StatusCode {
+    match e {
         Error::Cancelled => StatusCode::GONE,
         Error::MessageTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         Error::Protocol(_) | Error::InvalidPath(_) => StatusCode::BAD_REQUEST,
         Error::Timeout => StatusCode::REQUEST_TIMEOUT,
+        Error::HashMismatch => StatusCode::UNPROCESSABLE_ENTITY,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
-    };
-    if !matches!(e, Error::Cancelled) {
-        job.state.fail_file(&job.session_id, &job.file_id, &e);
     }
-    error(status, e.to_string())
 }
 
 /// Records how an upload ended.
@@ -2175,24 +2318,15 @@ async fn complete(
     }
 
     let protected = state.config().protected_dirs;
-    let moved = tokio::task::spawn_blocking(move || -> Result<PathBuf> {
-        let dir = create_dirs(&save_dir, &path.dirs, &protected)?;
-        persist_no_replace(&part, &dir, &path.name).inspect_err(|_| {
-            let _ = std::fs::remove_file(&part);
-        })
-    })
-    .await
-    .map_err(|_| Error::Cancelled)
-    .and_then(|r| r);
+    let moved =
+        tokio::task::spawn_blocking(move || move_into_place(&part, &save_dir, &path, &protected))
+            .await
+            .map_err(|_| Error::Cancelled)
+            .and_then(|r| r);
 
     match moved {
         Ok(target) => {
-            state.emit(ReceiverEvent::FileReceived {
-                session: session_id.to_owned(),
-                file_id: file_id.to_owned(),
-                path: target,
-            });
-            state.settle(session_id, file_id, FileState::Done { sha256 });
+            state.file_saved(session_id, file_id, target, sha256);
             no_content()
         }
         Err(e) => {

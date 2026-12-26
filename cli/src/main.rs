@@ -5,7 +5,10 @@
 //! way2go-cli receive --dir ./inbox        # on PC A
 //! way2go-cli discover                     # on PC B: lists PC A
 //! way2go-cli send "PC A" photo.jpg Trip/  # on PC B
+//! way2go-cli share photo.jpg Trip/        # for a browser on any other device
 //! ```
+
+mod share;
 
 use std::io::Write as _;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
@@ -18,6 +21,7 @@ use clap::{Parser, Subcommand};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use way2go_core::discovery::DEFAULT_PORT;
+use way2go_core::plain_text::readable;
 use way2go_core::transfer::{IncomingOffer, collect_files};
 use way2go_core::uri::PairingUri;
 use way2go_core::{
@@ -93,11 +97,34 @@ enum Command {
         #[arg(long)]
         expect: Option<String>,
     },
+    /// Shares files or folders with someone who has no Way2Go: they open the link in a browser on
+    /// the same network. Weaker than `send`, because a browser cannot check who it talks to.
+    Share {
+        /// Files and folders to share.
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+        /// Port to try first.
+        #[arg(long, default_value_t = way2go_core::webshare::DEFAULT_PORT)]
+        port: u16,
+        /// Listen only on this address, such as 127.0.0.1 for tests.
+        #[arg(long)]
+        address: Option<Ipv4Addr>,
+    },
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
+    if let Command::Share {
+        paths,
+        port,
+        address,
+    } = cli.command
+    {
+        // Browsers cannot check this device's identity, so it is not even loaded.
+        let name = cli.name.unwrap_or_else(computer_name);
+        return share::run(&name, paths, port, address).await;
+    }
     let home = cli.home.clone().unwrap_or_else(default_home);
     let identity = Arc::new(load_or_create_identity(&home)?);
     let device = DeviceInfo::new(
@@ -171,6 +198,7 @@ async fn main() -> Result<()> {
             pin,
             expect,
         } => send(identity, device, &target, &paths, pin, expect.as_deref()).await,
+        Command::Share { .. } => unreachable!("handled above"),
     }
 }
 
@@ -228,7 +256,7 @@ async fn receive(
                 ..
             } => {
                 println!(
-                    "\n\"{}\" ({}) wants to send files.",
+                    "\n\"{}\" ({}) wants to send you something.",
                     sender.name,
                     short(&peer)
                 );
@@ -250,6 +278,7 @@ async fn receive(
                     println!("Declined.");
                 }
             }
+            ReceiverEvent::TextReceived { text, .. } => print_text(text.as_str()),
             ReceiverEvent::Progress {
                 file_id, received, ..
             } => progress.update(&file_id, received),
@@ -259,9 +288,7 @@ async fn receive(
             }
             ReceiverEvent::Interrupted { file_id, .. } => {
                 progress.clear_line();
-                println!(
-                    "Connection lost during file {file_id}; waiting for the sender to resume."
-                );
+                println!("Connection lost during file {file_id}; waiting for the sender.");
             }
             ReceiverEvent::Resumed { file_id, .. } => {
                 progress.clear_line();
@@ -284,7 +311,28 @@ async fn receive(
     }
 }
 
+/// Prints received text without what could disguise it or steer the terminal.
+fn print_text(text: &str) {
+    let shown = readable(text);
+    println!("\n{}\n", shown.text);
+    if shown.hidden > 0 {
+        println!("({} hidden character(s) left out)\n", shown.hidden);
+    }
+}
+
 fn print_offer(offer: &IncomingOffer) {
+    if let Some(chars) = offer.text_chars {
+        println!(
+            "\n\"{}\" ({}) wants to send text, {chars} character(s).",
+            offer.sender.name,
+            short(&offer.peer)
+        );
+        println!(
+            "Verification code: {}  (must match the sender's screen)",
+            offer.verification_code
+        );
+        return;
+    }
     println!(
         "\n\"{}\" ({}) wants to send {} file(s), {}:",
         offer.sender.name,

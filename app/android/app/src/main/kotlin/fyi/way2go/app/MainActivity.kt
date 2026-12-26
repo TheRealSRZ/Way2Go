@@ -23,7 +23,8 @@ import java.io.File
  * the Wi-Fi multicast lock discovery needs, the phone's name, the Downloads folder, the
  * background transfer service and its notifications, media scanning of received files, and the
  * app's language.
- * Files shared from other apps go to [ShareReceiver], and [WebPages] opens the changelog.
+ * Files and text shared from other apps go to [ShareReceiver], [WebPages] opens the changelog, and
+ * [TextTools] copies received text and opens links in it.
  */
 class MainActivity : FlutterActivity() {
     private var multicastLock: WifiManager.MulticastLock? = null
@@ -52,7 +53,9 @@ class MainActivity : FlutterActivity() {
         TransferNotifications.createChannels(applicationContext)
         shares = ShareReceiver(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         WebPages.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        TextTools.register(this, flutterEngine.dartExecutor.binaryMessenger)
         flutterEngine.plugins.add(QrScannerPlugin())
+        flutterEngine.plugins.add(LocalNetworkAccess())
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

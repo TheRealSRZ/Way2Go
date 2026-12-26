@@ -61,7 +61,7 @@ fn verification_code(a: &Fingerprint, b: &Fingerprint) -> String {
 ///
 /// # Panics
 /// Never: `hash` is a SHA-256 output and each index is masked to 5 bits before conversion.
-fn format_code(hash: &[u8]) -> String {
+pub(crate) fn format_code(hash: &[u8]) -> String {
     let mut first = [0u8; 8];
     first.copy_from_slice(&hash[..8]);
     let bits = u64::from_be_bytes(first);

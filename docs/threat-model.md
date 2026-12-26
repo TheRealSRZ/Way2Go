@@ -63,6 +63,9 @@ to the table in section 5.
    256 KB at most, no redirects, and only a version number of the form `1.2.3` is taken from it. A
    false answer can at worst name a version that does not exist, or hide one that does. Nothing is
    downloaded or run, and the page that **See what's new** opens is fixed in the app.
+6. **Browsers to core (optional).** Only while the user shares files with a browser, a second server
+   answers on TCP 52021. Every request is hostile, also from someone who has the code: a browser
+   proves no identity (see 4.14).
 
 ## 3. Attackers
 
@@ -233,6 +236,26 @@ to the table in section 5.
   handshake, and discovery ignores their datagrams (W2G-27). Allowed are loopback, private and
   link-local addresses, 100.64.0.0/10 (Tailscale, but also carrier networks) and the device's own
   networks.
+- **After v0.3.3, batches of small files** ([protocol.md](protocol.md#batches-of-small-files),
+  `core/src/transfer/server/batch.rs`): a new binary format that is read from the network.
+  - *Who can reach it:* only the device whose offer the user accepted, on a connection that proved
+    its fingerprint, in a session where both sides agreed on batches. Each file needs its token,
+    compared in constant time. Another device on the Wi-Fi gets `403`, and learns nothing more.
+  - *Malformed or hostile input:* there are two length fields of one byte, each checked against 64
+    before it is used; a file's size comes from the accepted offer, not from the batch. A body
+    without `Content-Length` or over 8.02 MiB is refused before it is read. Memory for a file is
+    set aside only once its first bytes arrive, and a batch holds at most five files of 1 MiB. With
+    8 connections per address that is 40 MiB at most, for the one accepted sender. Anything that
+    does not fit the format ends the request.
+  - *Trickling:* as with single uploads, 30 seconds without a byte ends the request. A sender that
+    sends one byte now and then keeps its own accepted session busy, which the user can cancel.
+  - *Tampering and mix-ups:* a file is saved only if its bytes match the hash that follows them, and
+    under the checked path from the offer, through the same functions as single uploads (links,
+    protected folders, no replacing). A repeated file is saved once, and cannot be changed by
+    sending it again with other bytes.
+  - *False confirmations:* the answer goes out only after every file is flushed to disk and in
+    place. The sender compares the ids in the answer with what it sent, and counts a file as sent
+    only with that file's own `204`.
 
 ### 4.8 File system (`core/src/transfer/paths.rs`, server)
 
@@ -243,7 +266,8 @@ to the table in section 5.
 - **v0.2:** hardened further by the filesystem-hardening and resumable-transfer work (see that
   work's notes in the changelog). Resumable transfers add stored partial state, which must be
   bound to the sender's fingerprint and re-verified by hash.
-- **Residual risk:** received files are ordinary files; Way2Go does not scan them. Windows marks
+- **Residual risk:** received files are ordinary files; Way2Go does not scan them, and only warns by
+  their names (4.17). Windows marks
   downloaded files with Mark-of-the-Web only if the app sets it (not done).
 - **Status:** in progress in v0.2 (other workstream).
 - **Status after v0.2:** done. Look-alike separators and dots (after NFKC), bidirectional
@@ -283,7 +307,7 @@ to the table in section 5.
   ([app-storage.md](app-storage.md)). Trusted devices live in a plain `trusted.json` in the app
   folder, without a MAC: accepted under A4 for now.
 
-### 4.10 Files from other apps (`ShareReceiver.kt`, `drop_target.cpp`)
+### 4.10 Files and text from other apps (`ShareReceiver.kt`, `drop_target.cpp`)
 
 - **Threats:** I (another Android app, A4, shares something that makes Way2Go send its own private
   files), T/E (a file name that escapes the folder or hides its type), D (filling the storage).
@@ -294,6 +318,9 @@ to the table in section 5.
   the user picks a device. Copies are deleted when the transfer is over, and at the next start.
   Way2Go has a single activity (`singleTask`), so a share cannot start a second copy of it.
   On Windows only real files and folders (`CF_HDROP`) are accepted, always as a copy.
+- **Controls for text (v0.4.0):** shared text and links are read only if there are no files, are
+  refused above 64 KiB, stay in memory and are never logged. The home screen shows the first lines,
+  without invisible characters, before the user picks a device.
 - **Residual risk:** any app can bring Way2Go to the front with files of its choice; the user must
   notice that they did not share them.
 
@@ -302,7 +329,8 @@ to the table in section 5.
 - **Threats:** S/T (a device name that imitates another message or hides text), I (someone looking
   at the screen learns what is sent), T (a click meant for something else accepts an offer), D
   (another program on this PC keeps Way2Go from starting or closes it).
-- **Controls (v0.3):** notifications hold no file names, paths, addresses or verification codes.
+- **Controls (v0.3):** notifications hold no file names, paths, addresses or verification codes, and
+  of text only that it is text, not even its length.
   Device names lose control, invisible and bidirectional characters and are cut to a fixed length.
   A notification can only open the app: accepting still needs the code on screen, and the Accept
   button stays off for half a second each time Way2Go comes to the front. Android notifications
@@ -352,6 +380,138 @@ to the table in section 5.
   (W2G-24). The Gradle download is checked against its published SHA-256, and Dart package
   updates wait 5 days like the others. Windows signing through SignPath is deliberately
   deferred by the maintainer, so SmartScreen and antivirus warnings remain likely until then.
+
+### 4.14 Text and links from other devices (`link.rs`, `plain_text.rs`, `TextTools.kt`)
+
+- **Assets:** what the text says (often a password or a code), and the user's browser.
+- **Threats:**
+  - I: a device in the middle, or one that only claims to be the receiver, gets the text; the text
+    ends up in the history, a file, a log, a notification or another app;
+  - S/T: text that looks like something else, with invisible or direction-changing characters; a link
+    that seems to lead to another site (`https://bank.example@evil.example/`, look-alike letters, a
+    backslash, an address written as a number);
+  - E: a "link" that makes the system run a program, open a file or start another app (`file:`,
+    `ms-settings:`, `intent:`, a UNC path, extra command-line arguments);
+  - D: flooding the user with questions, or the app with huge text.
+- **Controls (v0.4.0):**
+  - Text goes through every check that files do. To a device the user has not verified, nothing is
+    sent before the codes were compared. The sender asks what the device supports first, as it does for
+    files, so an older device never gets the text. A device that claims not to know text can tell from
+    the end of the connection that this was some, and nothing else.
+  - 64 KiB at most, no control characters, nothing empty; the receiver checks before it asks. The
+    text is handed to the app only after Accept. The app keeps the last 20 texts and does not let a
+    new offer replace one the user has not read.
+  - Characters that cannot be seen are left out of what is shown, and the user is told how many. That
+    includes direction overrides and isolates, zero-width characters and tags. Joiners stay where
+    scripts and emoji need them. **Copy** gives exactly what is on screen; the original is not kept, so
+    nothing hidden can reach the clipboard.
+  - A link can be opened only if it is the whole text. One parser, in the core and without `unsafe`,
+    takes it apart: `http` or `https` only, no user name, no white space, control, hidden or backslash
+    characters, a plain host name, IPv4 or IPv6 address, 2,048 bytes at most. It then writes the
+    address again from the checked parts, in ASCII, with quotes and everything unusual
+    percent-encoded. The host shown above **Open link** is the host in that address: in full, and
+    with letters of other scripts in their `xn--` form.
+  - Nothing opens or copies by itself, and links in longer text cannot be tapped. The address is
+    checked once more right before the call. On Windows, `ShellExecuteW` can only be given an address
+    that passed the parser, never a string from the app. On Android the link opens as a browsable
+    `http(s)` page.
+  - The text is never written to a file or a log. The history says "Text", without its length, which
+    would help to guess a password. Types that hold text leave it out of their debug output.
+  - On Android, copied text is marked as sensitive, because Way2Go cannot know that it is not a
+    password. Android 13 and newer then do not show it on screen. The menu of a selection offers only
+    Copy and Select all, not sharing or a web search.
+- **Residual risk:**
+  - The text reaches the other device with the offer, so a changed app there could read it even if
+    its user declines. Way2Go's own app does not show it.
+  - A link can still lead to a harmful site. The user sees which one, but Way2Go does not judge it. A
+    name in one script that resembles another in the same script (`rn` for `m`) is not caught.
+  - On Windows the clipboard history, and its sync if the user turned that on, may keep copied text.
+    On either system, other programs can read the clipboard as usual.
+  - If the connection breaks between Accept and the answer, the receiver has the text while the
+    sender is told that it failed. Sending it again asks the user again.
+- **Status:** good.
+
+### 4.15 Sharing with a browser (`core/src/webshare`)
+
+The user can let someone without Way2Go download files from a page on this device. The server is
+separate from the transfer server, on its own TCP port (52021, or any free one), and is there only
+while its screen is open. Why it is weaker than a transfer is explained in
+[crypto.md](crypto.md#sharing-with-a-browser).
+
+- **Threats:** S/T/I (someone in between shows a certificate of their own, A1/A3), I (guessing the
+  code; a website open in a browser on the same network reaches the page; other files than the
+  picked ones), T (a file name that runs as HTML or a script), D (holding connections open).
+- **Controls:**
+  - *Getting in.* A code of 60 random bits, new for each share, in the link behind the QR code or typed.
+    Without it the page names neither the files, their number nor this device. Codes are compared in
+    constant time; after 5 wrong ones from an address, or 1,000 in total, none are looked at for a
+    minute.
+    The code is swapped at once for a random session cookie (`__Host-`, `Secure`, `HttpOnly`,
+    `SameSite=Strict`) and leaves the address bar.
+  - *Websites.* The `Host` header must be this device's own address and port, which stops DNS
+    rebinding. A form that `Sec-Fetch-Site` or `Origin` marks as coming from another site is
+    refused, and browsers do not send the cookie along with requests from other sites, so those cannot
+    start a download. The link itself may be opened from anywhere, but only as a page of its own, not in
+    a frame or as a picture. The page cannot be framed.
+  - *What is served.* Files are asked for by number, never by path. Only files the user picked are
+    opened, when they are asked for, and only if they are still the same size and were not changed
+    since. Links inside a picked folder are left out. Every file is an `application/octet-stream` attachment with `nosniff` and a sandbox policy,
+    so none of them ever runs as part of the page.
+  - *The page.* No JavaScript at all and a Content Security Policy that allows none. Names are escaped,
+    without control, bidirectional or reserved characters. Nothing is cached.
+  - *Limits.* Only private, link-local or same-network addresses; 10 connections per address and 32
+    in total, with as many again kept for those who have the code; 16 KB of headers; no request bodies
+    except 256 bytes for the code; time limits for the handshake, for each request and for a browser
+    that takes no data (2 minutes); 64 sessions; the browser's name is only ever one of a fixed list.
+  - *The end.* The page closes when the user stops it or leaves the screen, when Way2Go closes, and after 30
+    minutes in which nobody with the code used it. A running download keeps it open that long, and ends
+    when the page closes. Reading a file for a download stops when the browser leaves.
+- **Residual risk:** an active attacker on the network can stand in between, because the browser
+  cannot check the certificate and the user is told to go past the warning. The app says that this
+  way is weaker, and to compare the address first, which does not help against ARP spoofing. Whoever
+  has the code can pass it on, or download as often as they like until the share ends. The certificate
+  names this device's addresses on its other networks to anyone nearby who connects. Browsers may
+  keep the address in their history; the code in it is worthless once the share has ended. On a
+  shared network, someone can still fill the connections meant for people without the code, or use up
+  the 1,000 wrong codes a minute from many addresses, so that nobody new gets in. On Windows, closing
+  the window can hide Way2Go in the notification area while the page stays open, until it is unused for
+  30 minutes.
+- **Status:** good for what it is; use the app on both sides where it matters.
+
+### 4.16 Android's local network permission (`LocalNetworkAccess.kt`, `local_network.dart`)
+
+- **Threats:** D (without the permission Android 17 drops everything, and the app looks broken), S (an
+  attacker on the network wants the user to believe something about the permission).
+- **Controls:** whether it is missing comes only from Android, never from anything on the network. The
+  card and the question are fixed texts. The button opens only Way2Go's own page in the Android
+  settings. While blocked, the core sends and retries no more than usual and the scan stays off.
+- **Effect on security:** a gain. Someone who declines keeps Way2Go off the local network for good,
+  whatever the app does. Granting it gives Way2Go nothing it did not have before Android 17.
+- **Residual risk:** Android's question speaks of nearby devices in general, and its group also covers
+  Bluetooth and UWB permissions. Way2Go declares none of those, so it cannot get them.
+- **Status:** good.
+
+### 4.17 Files that can run code (`core/src/transfer/risk.rs`, `widgets/risk.dart`)
+
+- **Threats:** E (A2 sends a program and the user opens it: once it runs, no protection of Way2Go
+  matters), S (a program dressed up as a document, such as `invoice.pdf.exe`).
+- **Controls:** the receiver's own core looks at the last extension of each name, after the same Unicode
+  normalisation as the path rules, and compares it with fixed lists of programs, scripts, shortcuts,
+  Android apps, Office files with macros and disk images. The lists follow what Outlook, Defender,
+  Edge and Chromium block or warn about. Before accepting, the user sees how many there are, of what
+  kind and what to do, and those files come first in the list, the deceptive ones on top. The marks
+  stay after the transfer. Each new offer starts at the top of the screen, where the warning is, and
+  for a deceptive name from an untrusted device **Accept** does not stand out. The sender has no say in it: nothing about this is on the network. The
+  text is stronger for a device that is not trusted, and stays for a trusted one, because trust
+  proves who sends and not what. The name's real ending is always visible (W2G-26).
+- **Not flagged, on purpose:** web pages and pictures (`html`, `svg`), archives (`zip`) and the old
+  Office formats (`doc`, `xls`, `ppt`). They are everyday files, and a warning that is always there is
+  one nobody reads.
+- **Residual risk:** it goes by the name only. A program in an archive, a document that attacks its
+  viewer, or a file the user renames gets no warning, so no warning does not mean safe. It informs and
+  does not block. Way2Go still does not set Windows' Mark-of-the-Web, so Windows gives no warning of
+  its own when such a file is opened (4.8).
+- **Status:** good.
 
 ## 5. Findings and their status
 

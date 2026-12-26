@@ -412,12 +412,12 @@
       }
     }
   },
-  "shareNoFilesTitle": "No files in that share",
+  "shareNoFilesTitle": "Nothing to send in that share",
   "@shareNoFilesTitle": {
     "description": "Another app shared something that is not a file"
   },
   "shareFailedTitle": "The shared files could not be read",
-  "shareNoFilesBody": "Way2Go sends files. To send text or a link, save it as a file first.",
+  "shareNoFilesBody": "Way2Go sends files, text and links. That share had none of them.",
   "shareUnreadableBody": "The other app did not let Way2Go read them. Save the files to this phone, then share them from the Files app.",
   "shareNoSpaceBody": "This phone needs free space for a temporary copy of shared files. Free some space, or pick a device below and choose the files there.",
   "chooseDeviceBelow": "Choose a device below. {names}",
@@ -555,7 +555,7 @@
       }
     }
   },
-  "failPinRequired": "{name} needs a PIN to receive files. Enter the PIN set on {name}.",
+  "failPinRequired": "{name} needs a PIN to receive. Enter the PIN set on {name}.",
   "@failPinRequired": {
     "placeholders": {
       "name": {
@@ -980,7 +980,7 @@
     "description": "Button that closes the question without clearing"
   },
   "noTransfersTitle": "No transfers yet",
-  "noTransfersBody": "Files and folders you send or receive are listed here.",
+  "noTransfersBody": "What you send and receive is listed here.",
   "historyOffBody": "History is turned off. Turn it on in Settings to list transfers here.",
   "outcomeSent": "Sent",
   "@outcomeSent": {
@@ -1095,7 +1095,7 @@
   "@keepTransferHistory": {
     "description": "Switch"
   },
-  "keepTransferHistoryHelp": "Names of the first file or folder, the other device and how each transfer ended. Stays on this device.",
+  "keepTransferHistoryHelp": "Names of the first file or folder, the other device and how each transfer ended. Of text, only that it was text. Stays on this device.",
   "keepEntriesFor": "Keep entries for",
   "@keepEntriesFor": {
     "description": "Label above Forever, 30 days and 7 days"
@@ -1172,7 +1172,7 @@
   "keepRunningTitle": "Keep Way2Go running?",
   "keepRunningBody": "Way2Go can stay in the notification area, next to the clock, so this PC can still receive files. Or quit, and receive nothing until you open it again.\n\nYou can change this in Settings.",
   "quitWhileBusyTitle": "Quit and stop the transfers?",
-  "quitWhileBusyBody": "Way2Go is still sending or receiving files. If you quit now, those transfers stop.",
+  "quitWhileBusyBody": "Way2Go is still sending or receiving. If you quit now, that stops.",
   "keepOpen": "Keep Way2Go open",
   "@keepOpen": {
     "description": "Button"
@@ -1555,8 +1555,332 @@
   "guideSendTitle": "Send your first files",
   "guideChooseAndroid": "Choose a device on the home screen, then choose your files.",
   "guideChoosePc": "Choose a device on the home screen, then choose files or a folder.",
-  "guideShare": "Or start in another app: share files to Way2Go, then choose a device.",
+  "guideShare": "Or start in another app: share files, text or a link to Way2Go, then choose a device.",
   "guideDrag": "Or drag files onto the Way2Go window, then choose a device.",
   "guideReceive": "To receive, keep Way2Go open. You see who is sending, then choose Accept or Decline.",
-  "guideOpenAgain": "You can open this guide again from Settings."
+  "guideOpenAgain": "You can open this guide again from Settings.",
+  "localNetworkBlocked": "Way2Go needs your permission to find and reach devices on your Wi-Fi.",
+  "@localNetworkBlocked": {
+    "description": "Android 17 and newer, while the user has not allowed it"
+  },
+  "localNetworkAskHelp": "Without it, this device can't send or receive. When Android asks, choose Allow.",
+  "@localNetworkAskHelp": {
+    "description": "Below localNetworkBlocked. Allow is the button in Android's own question"
+  },
+  "localNetworkSettingsHelp": "Without it, this device can't send or receive. On the page that opens, choose Permissions, then Nearby devices, then Allow.",
+  "@localNetworkSettingsHelp": {
+    "description": "Below localNetworkBlocked. The names are those in the Android settings"
+  },
+  "allowLocalNetwork": "Allow access",
+  "@allowLocalNetwork": {
+    "description": "Button that makes Android ask"
+  },
+  "guideLocalNetwork": "Android asks if Way2Go may connect to nearby devices. Choose Allow, or your devices can't reach each other.",
+  "@guideLocalNetwork": {
+    "description": "In the guide, on Android 17 and newer"
+  },
+  "riskTitle": "{count, plural, one{1 file could do harm when opened} other{{count} files could do harm when opened}}",
+  "@riskTitle": {
+    "description": "Heading of the warning before the user accepts files that can run code",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "riskDisguised": "{count, plural, one{1 program with a name like a document or picture. This is a common trick.} other{{count} programs with names like documents or pictures. This is a common trick.}}",
+  "@riskDisguised": {
+    "description": "In the warning. For example invoice.pdf.exe",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "riskPrograms": "{count, plural, one{1 program, script or shortcut} other{{count} programs, scripts or shortcuts}}",
+  "@riskPrograms": {
+    "description": "In the warning. A list of what kinds of file there are",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "riskAndroidApps": "{count, plural, one{1 Android app} other{{count} Android apps}}",
+  "@riskAndroidApps": {
+    "description": "In the warning",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "riskMacros": "{count, plural, one{1 document that can contain macros} other{{count} documents that can contain macros}}",
+  "@riskMacros": {
+    "description": "In the warning. Macros are small programs inside Office files",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "riskDiskImages": "{count, plural, one{1 disk image, which can hold programs} other{{count} disk images, which can hold programs}}",
+  "@riskDiskImages": {
+    "description": "In the warning. Files such as .iso",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "riskAdvice": "Only accept if you know the sender and expected this. A program can harm your device once you open it.",
+  "@riskAdvice": {
+    "description": "What to do about the files, when the sender is not a trusted device"
+  },
+  "riskAdviceTrusted": "This comes from a device you trust. Still, only open these files if you expected them.",
+  "@riskAdviceTrusted": {
+    "description": "The same, when the sender is a trusted device"
+  },
+  "riskMarkDisguised": "Program with a name like a document or picture",
+  "@riskMarkDisguised": {
+    "description": "Below the name of one file in a list"
+  },
+  "riskMarkProgram": "Program, script or shortcut",
+  "@riskMarkProgram": {
+    "description": "Below the name of one file in a list"
+  },
+  "riskMarkAndroidApp": "Android app",
+  "@riskMarkAndroidApp": {
+    "description": "Below the name of one file in a list"
+  },
+  "riskMarkMacros": "Document that can contain macros",
+  "@riskMarkMacros": {
+    "description": "Below the name of one file in a list"
+  },
+  "riskMarkDiskImage": "Disk image, which can hold programs",
+  "@riskMarkDiskImage": {
+    "description": "Below the name of one file in a list"
+  },
+  "writeText": "Write text",
+  "@writeText": {
+    "description": "Button that opens a screen to write or paste text to send. Little room"
+  },
+  "writeTextOrPasteLink": "Write text or paste a link",
+  "@writeTextOrPasteLink": {
+    "description": "Choice next to choosing files or a folder"
+  },
+  "textOrLink": "Text or link",
+  "@textOrLink": {
+    "description": "Label of the text field"
+  },
+  "pasteText": "Paste",
+  "@pasteText": {
+    "description": "Button that puts what was copied into the text field"
+  },
+  "textEmpty": "Type or paste something first.",
+  "@textEmpty": {
+    "description": "Shown when the user sends without typing anything"
+  },
+  "textTooLongTitle": "That text is too long",
+  "textTooLongBody": "Save it as a file, then send the file.",
+  "textTooLong": "That text is too long. Save it as a file, then send the file.",
+  "@textTooLong": {
+    "description": "Below the text field"
+  },
+  "textReady": "Text ready to send",
+  "@textReady": {
+    "description": "Text that waits for the user to pick a device"
+  },
+  "chooseDeviceForText": "Choose a device below.",
+  "kindText": "Text",
+  "@kindText": {
+    "description": "What a transfer holds, where files have their name. The text itself is not shown"
+  },
+  "wantsToSendSomething": "{name} wants to send you something",
+  "@wantsToSendSomething": {
+    "description": "The other device does not say what before the codes were compared. Also a notification title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "wantsToSendText": "{name} wants to send you text",
+  "@wantsToSendText": {
+    "description": "Also a notification title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "textLength": "The text has {count, plural, one{1 character} other{{count} characters}}.",
+  "@textLength": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "textArrived": "The text arrived",
+  "textNotSaved": "Way2Go does not save this text. Copy it if you want to keep it.",
+  "@textNotSaved": {
+    "description": "Below text from another device"
+  },
+  "hiddenLeftOut": "{count, plural, one{1 hidden character was left out.} other{{count} hidden characters were left out.}}",
+  "@hiddenLeftOut": {
+    "description": "Characters that cannot be seen and could hide what a text really says",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "copyText": "Copy",
+  "@copyText": {
+    "description": "Button that copies the text"
+  },
+  "textCopied": "Copied",
+  "@textCopied": {
+    "description": "The Copy button says this for a moment after it was used"
+  },
+  "openLink": "Open link",
+  "@openLink": {
+    "description": "Button that opens the browser"
+  },
+  "linkLeadsTo": "This link opens a page on",
+  "@linkLeadsTo": {
+    "description": "Above the name of a website"
+  },
+  "linkNotOpened": "No browser opened the link. You can copy it instead.",
+  "textFrom": "Text from {name}",
+  "@textFrom": {
+    "description": "Opens text that arrived",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "showAllTexts": "Show all {count}",
+  "@showAllTexts": {
+    "description": "Button below the first of several received texts",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sendingTextTo": "Sending text to {name}",
+  "@sendingTextTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "textSent": "Text sent",
+  "@textSent": {
+    "description": "Also a notification title"
+  },
+  "failTextNotSupported": "{name} needs a newer Way2Go to receive text. Update Way2Go there, or send the text as a file.",
+  "@failTextNotSupported": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeOfferText": "Open Way2Go to check the code and accept.",
+  "@noticeOfferText": {
+    "description": "Notification text"
+  },
+  "noticeTextNotAccepted": "{name} did not accept the text",
+  "@noticeTextNotAccepted": {
+    "description": "Notification title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeTextNotSent": "The text was not sent to {name}",
+  "@noticeTextNotSent": {
+    "description": "Notification title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "browserShareTile": "Send to a browser",
+  "browserShareTileBody": "For an iPhone, a Mac or any device without Way2Go",
+  "browserFilesOnly": "Browsers can only get files, not text",
+  "browserShareTitle": "Send to a browser",
+  "@browserShareTitle": {
+    "description": "Title of the screen where others download files in a web browser, and of its notification"
+  },
+  "browserStarting": "Getting the page ready…",
+  "browserScan": "Put the other device on the same Wi-Fi or hotspot as this one. Then scan this code with its camera. The browser will show a warning, which is explained below.",
+  "browserQrLabel": "QR code that opens the page with your files",
+  "browserType": "Or type this address in the browser, and then the access code:",
+  "browserAddress": "Address",
+  "browserCode": "Access code",
+  "browserCodeOpens": "Anyone with this access code can download the files until you stop sharing.",
+  "@browserCodeOpens": {
+    "description": "Security advice"
+  },
+  "browserWarningTitle": "The browser will show a warning",
+  "browserWarningBody": "It cannot check who runs this page. Way2Go encrypts the connection, but this is weaker than sending from app to app.",
+  "@browserWarningBody": {
+    "description": "Security advice"
+  },
+  "browserWarningSteps": "If the address is the one shown here, open Advanced or Show details in the warning and choose to continue.",
+  "@browserWarningSteps": {
+    "description": "Security advice. Advanced and Show details are buttons in web browsers; the names differ a little"
+  },
+  "browserVisitors": "Who opened the page",
+  "browserNobodyYet": "Nobody yet.",
+  "browserUnknown": "A browser",
+  "@browserUnknown": {
+    "description": "Someone whose web browser is not known"
+  },
+  "browserQuantumSafe": "Encrypted, also against future quantum computers",
+  "browserNotQuantumSafe": "Encrypted, but not against future quantum computers",
+  "browserAllFiles": "All files as a ZIP",
+  "browserAllDone": "Everything downloaded",
+  "browserFilesDone": "{count, plural, one{1 file downloaded} other{{count} files downloaded}}",
+  "@browserFilesDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "browserStoppedEarly": "A download stopped early. They can start it again on the page.",
+  "browserFiles": "Files on the page",
+  "browserKeepOpen": "Keep this screen open. Leaving it stops sharing.",
+  "browserOthersWait": "What you just added waits on the home screen. Stop sharing to send it.",
+  "browserDownloading": "{count, plural, one{1 download running} other{{count} downloads running}}",
+  "@browserDownloading": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stopSharing": "Stop sharing",
+  "keepSharing": "Keep sharing",
+  "browserLeaveTitle": "Stop sharing?",
+  "browserLeaveBody": "Someone is still downloading. If you stop now, they do not get the rest.",
+  "browserEndedTitle": "Sharing has ended",
+  "browserEndedBody": "Nobody used the page for 30 minutes, so Way2Go closed it. Your files were not changed.",
+  "browserShareAgain": "Share again",
+  "browserFailedTitle": "Way2Go could not share these files",
+  "browserFailedBody": "Check that the files are still there and that there are no more than 10,000. Then try again.",
+  "browserNetworkPublic": "Windows treats this network as Public, so browsers cannot open the page. If it is your own Wi-Fi or hotspot, set it to Private:",
+  "@browserNetworkPublic": {
+    "description": "Public and Private are the names Windows shows in English"
+  },
+  "browserFirewallBlocks": "Windows Firewall is blocking Way2Go, so browsers cannot open the page. To allow it:"
 }

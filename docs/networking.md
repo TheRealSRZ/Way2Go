@@ -92,9 +92,28 @@ Turning the hotspot on, or joining it, after Way2Go is already open is fine: dis
 new network within about 3 seconds.
 
 Android drops incoming multicast to apps unless they hold a multicast lock; the app takes one while
-it is in the foreground. Android 17 adds a run-time "local network" permission
-(`ACCESS_LOCAL_NETWORK`) for apps that target it; until Way2Go targets Android 17 it is granted
-with the Internet permission, so nothing changes yet.
+it is in the foreground.
+
+## Android 17: the local network permission
+
+From Android 17 on, an app that targets it may reach the local network only if the user allows it
+(`ACCESS_LOCAL_NETWORK`, shown as **Nearby devices** in the Android settings). This covers all of
+Way2Go: hellos, the scan, sending and receiving. Android 16 and older have no such permission, and
+nothing is asked there.
+
+- **When it is asked.** Right after the first-start guide, which says why. Later, only when the user
+  taps **Allow access** on the home screen, enters an address or scans a pairing code. After an
+  update from a version without the permission, the home screen shows the card first. Android shows
+  one question at a time, so this one never lies on top of those about the camera or notifications.
+- **While it is missing.** The home screen says so on a card that stays, instead of its guesses about
+  the network. If Android will not ask again, the button opens its settings. The automatic scan
+  does not run.
+- **What the core sees.** Sending a hello fails with `EPERM`, received packets are dropped without a
+  word, and connections time out (10 seconds). None of it is retried faster than usual: a hello every
+  5 seconds, and a pause of 0.1 seconds after repeated receive errors.
+- **Once it is granted**, also in the settings, Way2Go announces itself at once and scans if nobody
+  answers within 4 seconds. The sockets stay the same: Android filters packets, not sockets. When
+  the user takes the permission away, Android ends the app.
 
 ## Windows: Public networks
 
@@ -128,6 +147,24 @@ opens the right page of Windows Settings:
 The hint goes away within 15 seconds, or as soon as you switch back to Way2Go. Allowing Way2Go on
 Public networks also makes it reachable on cafe and airport Wi-Fi; it still asks before it accepts
 anything, but setting your own hotspot to Private is the tighter choice.
+
+## Sharing with a browser
+
+While you share files with a browser, Way2Go also listens on TCP port `52021`, or on another free port
+if that one is taken; the address on the screen has the right one. The port closes when sharing ends.
+It answers over IPv4 and only to nearby addresses, like transfers do. Both devices must be on the same
+Wi-Fi or hotspot, and client isolation (below) blocks browsers too.
+
+On Windows no extra firewall rule is needed. The rule from the installer (up to 0.3.0), and the one
+Windows makes when you allow Way2Go in its prompt, are for the program and not for a port. They cover
+the page wherever they cover receiving, and so the screen shows the same hints as above when the
+firewall is in the way. If you wrote a rule of your own for port 52020 only, add 52021.
+
+Opening `http://` instead of `https://` leads to the right address. A browser that says "connection
+refused" or keeps loading, with no warning first, did not reach this device: check the network and
+the firewall.
+
+The command line tool does the same: `way2go-cli share photo.jpg Trip/`.
 
 ## Client isolation
 

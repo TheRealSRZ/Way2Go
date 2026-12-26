@@ -4,6 +4,7 @@
 use way2go_core::DeviceType;
 use way2go_core::discovery::Peer;
 use way2go_core::transfer::FileOffer;
+use way2go_core::transfer::risk::{self, FileRisk as CoreRisk};
 
 /// The kind of device, used to pick an icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,6 +112,36 @@ pub struct TransferFile {
     pub folder: Option<String>,
     /// Size in bytes.
     pub size: u64,
+    /// Whether opening the file can run code, going by its name. `None` for everyday files.
+    pub risk: Option<FileRisk>,
+}
+
+/// The kind of file that can run code when it is opened, most deceptive first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileRisk {
+    /// A program or Android app with a name like `invoice.pdf.exe`.
+    Disguised,
+    /// A program, script, library or shortcut.
+    Program,
+    /// An Android app.
+    AndroidApp,
+    /// An Office file that can hold macros.
+    Macros,
+    /// A disk image, which opens like a drive.
+    DiskImage,
+}
+
+impl FileRisk {
+    /// Looks at a file name; see [`risk::classify`].
+    pub(crate) fn of(name: &str) -> Option<Self> {
+        Some(match risk::classify(name)? {
+            CoreRisk::Disguised => Self::Disguised,
+            CoreRisk::Program => Self::Program,
+            CoreRisk::AndroidApp => Self::AndroidApp,
+            CoreRisk::Macros => Self::Macros,
+            CoreRisk::DiskImage => Self::DiskImage,
+        })
+    }
 }
 
 impl From<&FileOffer> for TransferFile {
@@ -120,6 +151,7 @@ impl From<&FileOffer> for TransferFile {
             name: f.name.clone(),
             folder: f.path.clone(),
             size: f.size,
+            risk: FileRisk::of(&f.name),
         }
     }
 }
@@ -161,7 +193,7 @@ pub enum NodeEvent {
         /// The code both screens show.
         verification_code: String,
     },
-    /// Someone wants to send files. Answer with `respond_to_offer`.
+    /// Someone wants to send files, or text. Answer with `respond_to_offer`.
     IncomingOffer {
         /// Session id.
         session: String,
@@ -180,6 +212,16 @@ pub enum NodeEvent {
         /// Whether the save folder has room for the files. If not, the offer can only be
         /// declined, which tells the sender why.
         enough_space: bool,
+        /// If text is on offer, how many characters it has; there are no files then. The text
+        /// itself comes with `IncomingText`, once the user has accepted.
+        text_chars: Option<u32>,
+    },
+    /// The text of an offer the user accepted. Nothing more follows for this session.
+    IncomingText {
+        /// Session id.
+        session: String,
+        /// The text, ready to show.
+        text: ReceivedText,
     },
     /// Bytes arrived for a file.
     IncomingProgress {
@@ -239,7 +281,46 @@ pub enum NodeEvent {
     },
 }
 
-/// Where to send files.
+/// Text from another device, ready to show: nothing in it can disguise the rest.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ReceivedText {
+    /// The text, without control characters and hidden ones. Lines end with `\n`.
+    pub text: String,
+    /// How many hidden characters were left out.
+    pub hidden: u32,
+    /// The link, if the whole text is one that is safe to offer.
+    pub link: Option<TextLink>,
+}
+
+/// Leaves out the text: it may be a password, and does not belong in a log.
+impl std::fmt::Debug for ReceivedText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReceivedText")
+            .field("bytes", &self.text.len())
+            .field("hidden", &self.hidden)
+            .field("link", &self.link.is_some())
+            .finish()
+    }
+}
+
+/// A web link that passed every check (see `way2go_core::link`).
+#[derive(Clone, PartialEq, Eq)]
+pub struct TextLink {
+    /// The address to open, for `open_web_link`. Plain ASCII.
+    pub address: String,
+    /// The site it leads to, to show before opening it: the real host name, with a port if there
+    /// is one, and names in other scripts in their `xn--` form.
+    pub host: String,
+}
+
+/// Leaves out the link, like [`ReceivedText`].
+impl std::fmt::Debug for TextLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextLink").finish_non_exhaustive()
+    }
+}
+
+/// Where to send files or text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SendTarget {
     /// IPv4 address.
@@ -275,6 +356,8 @@ pub enum SendFailure {
     /// The device runs Way2Go 0.2.0, which cannot show the code before it knows the file list.
     /// It needs an update, unless the user scans its QR code.
     CannotVerify,
+    /// The device's Way2Go is too old to receive text. It got none.
+    TextNotSupported,
     /// The receiver does not have enough free space for the files.
     NoSpace,
     /// Could not reach the device, or the connection dropped.

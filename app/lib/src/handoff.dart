@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Files that reach Way2Go from outside: shared by another Android app, or dropped on the
-/// Windows window. The user still has to pick a device before anything is sent.
+import 'text_tools.dart';
+
+/// Files or text that reach Way2Go from outside: shared by another Android app, or dropped on the
+/// Windows window (files only). The user still has to pick a device before anything is sent.
 sealed class HandoffEvent {
   const HandoffEvent();
 }
@@ -25,11 +27,19 @@ class HandoffPreparing extends HandoffEvent {
   final int count;
 }
 
-/// The files can be sent.
+/// The files or the text can be sent.
 class HandoffReady extends HandoffEvent {
-  const HandoffReady({required this.paths, this.shareId, this.skipped = 0});
+  const HandoffReady({
+    this.paths = const [],
+    this.text,
+    this.shareId,
+    this.skipped = 0,
+  });
 
   final List<String> paths;
+
+  /// Shared text or a link, if there are no files.
+  final String? text;
 
   /// Which Android share they came from. Its copies must be discarded after use.
   final int? shareId;
@@ -40,8 +50,11 @@ class HandoffReady extends HandoffEvent {
 
 /// Why shared files could not be taken over.
 enum HandoffProblem {
-  /// The share held something else, such as text or a link.
+  /// The share held nothing Way2Go can send.
   noFiles,
+
+  /// The shared text is longer than Way2Go sends.
+  textTooLong,
 
   /// The other app did not let Way2Go read them.
   unreadable,
@@ -122,6 +135,12 @@ HandoffEvent? parseShare(Object? message) {
     case 'ready':
       final paths = message['paths'];
       final skipped = message['skipped'];
+      final text = message['text'];
+      if (text is String) {
+        return isTextTooLong(text)
+            ? const HandoffFailed(HandoffProblem.textTooLong)
+            : HandoffReady(text: text, shareId: id);
+      }
       if (paths is! List || paths.isEmpty) return null;
       return HandoffReady(
         paths: paths.whereType<String>().toList(),
@@ -131,6 +150,7 @@ HandoffEvent? parseShare(Object? message) {
     case 'failed':
       return HandoffFailed(switch (message['reason']) {
         'noFiles' => HandoffProblem.noFiles,
+        'textTooLong' => HandoffProblem.textTooLong,
         'noSpace' => HandoffProblem.noSpace,
         _ => HandoffProblem.unreadable,
       });
