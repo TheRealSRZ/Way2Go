@@ -1,0 +1,99 @@
+/* Way2Go's colours, see docs/brand and website/src/styles. Everything is local: no fonts, no scripts. */
+:root {
+  color-scheme: light dark;
+  --bg: #f3f7f5;
+  --surface: #ffffff;
+  --border: #cfe0da;
+  --field: #5c7a75;
+  --text: #0a1f1e;
+  --muted: #3c5553;
+  --accent: #0b4f4a;
+  --on-accent: #ffffff;
+  --two: #0c7a62;
+  --tile: #0b4f4a;
+  --mark: #7cf2c9;
+  --error: #a3231b;
+  font: 100%/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a1f1e;
+    --surface: #0f2b29;
+    --border: #1f4542;
+    --field: #7fa39c;
+    --text: #f3f7f5;
+    --muted: #b5e8d8;
+    --accent: #7cf2c9;
+    --on-accent: #0a1f1e;
+    --two: #7cf2c9;
+    --tile: #7cf2c9;
+    --mark: #0b4f4a;
+    --error: #ffb4a9;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.5rem max(1rem, env(safe-area-inset-left)) 3rem;
+  background: var(--bg);
+  color: var(--text);
+}
+header { display: flex; align-items: center; gap: .625rem; margin-bottom: 2rem; font-weight: 700; font-size: 1.125rem; }
+header svg { width: 2rem; height: 2rem; }
+.tile { fill: var(--tile); }
+.mark { fill: none; stroke: var(--mark); stroke-width: 43.5; stroke-linecap: round; stroke-linejoin: round; }
+.dots { fill: #fff; }
+.two { color: var(--two); }
+h1 { margin: 0 0 .25rem; font-size: 1.5rem; line-height: 1.25; overflow-wrap: anywhere; }
+p { margin: 0 0 1rem; color: var(--muted); }
+form { margin-top: 1.5rem; }
+label { display: block; margin-bottom: .375rem; font-weight: 600; }
+input {
+  width: 100%;
+  min-height: 3rem;
+  padding: .5rem .75rem;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: 1.25rem/1.4 ui-monospace, Menlo, Consolas, monospace;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.wrong { margin: .5rem 0 0; color: var(--error); }
+.button {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  margin: 1rem 0 1.5rem;
+  padding: .75rem 1rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 600 1rem/1.5 inherit;
+  font-family: inherit;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button:hover { opacity: .9; }
+:focus-visible { outline: 3px solid var(--two); outline-offset: 2px; }
+ul { margin: 0 0 1.5rem; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }
+li + li { border-top: 1px solid var(--border); }
+li a { display: flex; align-items: center; gap: 1rem; min-height: 3rem; padding: .75rem 1rem; color: var(--text); text-decoration: none; }
+li a:hover .name { text-decoration: underline; }
+li a:focus-visible { outline-offset: -3px; border-radius: 12px; }
+.name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.folder { display: block; color: var(--muted); font-size: .875rem; }
+.size { flex: none; color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.note { font-size: .875rem; }
+@media (min-width: 40rem) {
+  body { padding-top: 3rem; }
+  input, form .button { max-width: 22rem; }
+}
+@media (forced-colors: active) {
+  .button { border: 1px solid; }
+}

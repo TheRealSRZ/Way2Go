@@ -24,7 +24,7 @@
 mod client;
 pub mod paths;
 pub mod protocol;
-mod server;
+pub(crate) mod server;
 
 pub use client::{
     CodeConfirmation, Connection, DEFAULT_RETRIES, OutgoingFile, Recipient, SendEvent, SendOptions,

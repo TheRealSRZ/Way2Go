@@ -770,23 +770,23 @@ fn discard(session: Session) -> String {
 }
 
 /// Connection limits and timeouts, fixed when the receiver starts.
-struct Limits {
-    total: Arc<Semaphore>,
-    per_ip: Arc<Mutex<HashMap<IpAddr, usize>>>,
-    max_per_ip: usize,
-    handshake: Duration,
-    idle: Duration,
+pub(crate) struct Limits {
+    pub(crate) total: Arc<Semaphore>,
+    pub(crate) per_ip: Arc<Mutex<HashMap<IpAddr, usize>>>,
+    pub(crate) max_per_ip: usize,
+    pub(crate) handshake: Duration,
+    pub(crate) idle: Duration,
 }
 
 /// One connection counted against its address; the count drops when this does.
-struct IpSlot {
+pub(crate) struct IpSlot {
     per_ip: Arc<Mutex<HashMap<IpAddr, usize>>>,
     ip: IpAddr,
 }
 
 impl Limits {
     /// Takes a slot for a connection from `ip`, or `None` if that address has too many.
-    fn take(&self, ip: IpAddr) -> Option<IpSlot> {
+    pub(crate) fn take(&self, ip: IpAddr) -> Option<IpSlot> {
         let mut counts = self.per_ip.lock().unwrap_or_else(PoisonError::into_inner);
         let count = counts.entry(ip).or_insert(0);
         if *count >= self.max_per_ip {
@@ -1128,7 +1128,7 @@ fn random_hex() -> String {
 
 /// Compares two secrets (a PIN, a token) in constant time. Both are hashed first, so neither
 /// the comparison's time nor its early exit on a length difference reveals the secret's length.
-fn equal_secret(a: &str, b: &str) -> bool {
+pub(crate) fn equal_secret(a: &str, b: &str) -> bool {
     let a = digest::digest(&digest::SHA256, a.as_bytes());
     let b = digest::digest(&digest::SHA256, b.as_bytes());
     aws_lc_rs::constant_time::verify_slices_are_equal(a.as_ref(), b.as_ref()).is_ok()
@@ -1213,7 +1213,7 @@ fn check_pin(state: &State, ip: IpAddr, given: Option<&str>) -> Option<Reply> {
 
 /// Counts unwelcome attempts (wrong PINs, prompts nobody accepted) per address and overall, with
 /// bounded memory.
-struct AttemptGuard {
+pub(crate) struct AttemptGuard {
     /// Attempts from one address before it is locked out.
     max_per_ip: u32,
     /// Attempts from all addresses together before everyone is.
@@ -1225,7 +1225,7 @@ struct AttemptGuard {
 }
 
 impl AttemptGuard {
-    fn new(max_per_ip: u32, max_global: u32) -> Self {
+    pub(crate) fn new(max_per_ip: u32, max_global: u32) -> Self {
         Self {
             max_per_ip,
             max_global,
@@ -1235,7 +1235,7 @@ impl AttemptGuard {
     }
 
     /// Whether `ip` is locked out now. Also forgets expired attempts.
-    fn locked(&mut self, ip: IpAddr, now: Instant) -> bool {
+    pub(crate) fn locked(&mut self, ip: IpAddr, now: Instant) -> bool {
         self.by_ip
             .retain(|_, (_, last)| now.duration_since(*last) < LOCKOUT);
         if self
@@ -1253,7 +1253,7 @@ impl AttemptGuard {
     }
 
     /// Counts an attempt from `ip`.
-    fn count(&mut self, ip: IpAddr, now: Instant) {
+    pub(crate) fn count(&mut self, ip: IpAddr, now: Instant) {
         let global = self.global.get_or_insert((0, now));
         global.0 = global.0.saturating_add(1);
         if !self.by_ip.contains_key(&ip) && self.by_ip.len() >= MAX_GUARD_ENTRIES {
@@ -1275,7 +1275,7 @@ impl AttemptGuard {
 
     /// Clears `ip`'s count after a right PIN or an accepted offer. The global count stays: one
     /// success among many failures does not make the others less suspicious.
-    fn succeeded(&mut self, ip: IpAddr) {
+    pub(crate) fn succeeded(&mut self, ip: IpAddr) {
         self.by_ip.remove(&ip);
     }
 }

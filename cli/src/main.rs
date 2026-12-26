@@ -5,7 +5,10 @@
 //! way2go-cli receive --dir ./inbox        # on PC A
 //! way2go-cli discover                     # on PC B: lists PC A
 //! way2go-cli send "PC A" photo.jpg Trip/  # on PC B
+//! way2go-cli share photo.jpg Trip/        # for a browser on any other device
 //! ```
+
+mod share;
 
 use std::io::Write as _;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
@@ -93,11 +96,34 @@ enum Command {
         #[arg(long)]
         expect: Option<String>,
     },
+    /// Shares files or folders with someone who has no Way2Go: they open the link in a browser on
+    /// the same network. Weaker than `send`, because a browser cannot check who it talks to.
+    Share {
+        /// Files and folders to share.
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+        /// Port to try first.
+        #[arg(long, default_value_t = way2go_core::webshare::DEFAULT_PORT)]
+        port: u16,
+        /// Listen only on this address, such as 127.0.0.1 for tests.
+        #[arg(long)]
+        address: Option<Ipv4Addr>,
+    },
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
+    if let Command::Share {
+        paths,
+        port,
+        address,
+    } = cli.command
+    {
+        // Browsers cannot check this device's identity, so it is not even loaded.
+        let name = cli.name.unwrap_or_else(computer_name);
+        return share::run(&name, paths, port, address).await;
+    }
     let home = cli.home.clone().unwrap_or_else(default_home);
     let identity = Arc::new(load_or_create_identity(&home)?);
     let device = DeviceInfo::new(
@@ -171,6 +197,7 @@ async fn main() -> Result<()> {
             pin,
             expect,
         } => send(identity, device, &target, &paths, pin, expect.as_deref()).await,
+        Command::Share { .. } => unreachable!("handled above"),
     }
 }
 
