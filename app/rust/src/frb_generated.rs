@@ -1366,6 +1366,21 @@ impl SseDecode for crate::api::types::DeviceKind {
     }
 }
 
+impl SseDecode for crate::api::types::FileRisk {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::types::FileRisk::Disguised,
+            1 => crate::api::types::FileRisk::Program,
+            2 => crate::api::types::FileRisk::AndroidApp,
+            3 => crate::api::types::FileRisk::Macros,
+            4 => crate::api::types::FileRisk::DiskImage,
+            _ => unreachable!("Invalid variant for FileRisk: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1659,6 +1674,17 @@ impl SseDecode for Option<String> {
     }
 }
 
+impl SseDecode for Option<crate::api::types::FileRisk> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::types::FileRisk>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::network::WindowsFirewall> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1821,11 +1847,13 @@ impl SseDecode for crate::api::types::TransferFile {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_folder = <Option<String>>::sse_decode(deserializer);
         let mut var_size = <u64>::sse_decode(deserializer);
+        let mut var_risk = <Option<crate::api::types::FileRisk>>::sse_decode(deserializer);
         return crate::api::types::TransferFile {
             id: var_id,
             name: var_name,
             folder: var_folder,
             size: var_size,
+            risk: var_risk,
         };
     }
 }
@@ -2030,6 +2058,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::types::DeviceKind>
     for crate::api::types::DeviceKind
 {
     fn into_into_dart(self) -> crate::api::types::DeviceKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::types::FileRisk {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Disguised => 0.into_dart(),
+            Self::Program => 1.into_dart(),
+            Self::AndroidApp => 2.into_dart(),
+            Self::Macros => 3.into_dart(),
+            Self::DiskImage => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::types::FileRisk {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::types::FileRisk>
+    for crate::api::types::FileRisk
+{
+    fn into_into_dart(self) -> crate::api::types::FileRisk {
         self
     }
 }
@@ -2401,6 +2450,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::TransferFile {
             self.name.into_into_dart().into_dart(),
             self.folder.into_into_dart().into_dart(),
             self.size.into_into_dart().into_dart(),
+            self.risk.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2551,6 +2601,25 @@ impl SseEncode for crate::api::types::DeviceKind {
                 crate::api::types::DeviceKind::Desktop => 0,
                 crate::api::types::DeviceKind::Phone => 1,
                 crate::api::types::DeviceKind::Tablet => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::types::FileRisk {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::types::FileRisk::Disguised => 0,
+                crate::api::types::FileRisk::Program => 1,
+                crate::api::types::FileRisk::AndroidApp => 2,
+                crate::api::types::FileRisk::Macros => 3,
+                crate::api::types::FileRisk::DiskImage => 4,
                 _ => {
                     unimplemented!("");
                 }
@@ -2793,6 +2862,16 @@ impl SseEncode for Option<String> {
     }
 }
 
+impl SseEncode for Option<crate::api::types::FileRisk> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::types::FileRisk>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::network::WindowsFirewall> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2931,6 +3010,7 @@ impl SseEncode for crate::api::types::TransferFile {
         <String>::sse_encode(self.name, serializer);
         <Option<String>>::sse_encode(self.folder, serializer);
         <u64>::sse_encode(self.size, serializer);
+        <Option<crate::api::types::FileRisk>>::sse_encode(self.risk, serializer);
     }
 }
 

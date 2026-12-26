@@ -1558,5 +1558,107 @@
   "guideShare": "Or start in another app: share files to Way2Go, then choose a device.",
   "guideDrag": "Or drag files onto the Way2Go window, then choose a device.",
   "guideReceive": "To receive, keep Way2Go open. You see who is sending, then choose Accept or Decline.",
-  "guideOpenAgain": "You can open this guide again from Settings."
+  "guideOpenAgain": "You can open this guide again from Settings.",
+  "localNetworkBlocked": "Way2Go needs your permission to find and reach devices on your Wi-Fi.",
+  "@localNetworkBlocked": {
+    "description": "Android 17 and newer, while the user has not allowed it"
+  },
+  "localNetworkAskHelp": "Without it, this device can't send or receive. When Android asks, choose Allow.",
+  "@localNetworkAskHelp": {
+    "description": "Below localNetworkBlocked. Allow is the button in Android's own question"
+  },
+  "localNetworkSettingsHelp": "Without it, this device can't send or receive. On the page that opens, choose Permissions, then Nearby devices, then Allow.",
+  "@localNetworkSettingsHelp": {
+    "description": "Below localNetworkBlocked. The names are those in the Android settings"
+  },
+  "allowLocalNetwork": "Allow access",
+  "@allowLocalNetwork": {
+    "description": "Button that makes Android ask"
+  },
+  "guideLocalNetwork": "Android asks if Way2Go may connect to nearby devices. Choose Allow, or your devices can't reach each other.",
+  "@guideLocalNetwork": {
+    "description": "In the guide, on Android 17 and newer"
+  },
+  "riskTitle": "{count, plural, one{1 file could do harm when opened} other{{count} files could do harm when opened}}",
+  "@riskTitle": {
+    "description": "Heading of the warning before the user accepts files that can run code",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "riskDisguised": "{count, plural, one{1 program with a name like a document or picture. This is a common trick.} other{{count} programs with names like documents or pictures. This is a common trick.}}",
+  "@riskDisguised": {
+    "description": "In the warning. For example invoice.pdf.exe",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "riskPrograms": "{count, plural, one{1 program, script or shortcut} other{{count} programs, scripts or shortcuts}}",
+  "@riskPrograms": {
+    "description": "In the warning. A list of what kinds of file there are",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "riskAndroidApps": "{count, plural, one{1 Android app} other{{count} Android apps}}",
+  "@riskAndroidApps": {
+    "description": "In the warning",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "riskMacros": "{count, plural, one{1 document that can contain macros} other{{count} documents that can contain macros}}",
+  "@riskMacros": {
+    "description": "In the warning. Macros are small programs inside Office files",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "riskDiskImages": "{count, plural, one{1 disk image, which can hold programs} other{{count} disk images, which can hold programs}}",
+  "@riskDiskImages": {
+    "description": "In the warning. Files such as .iso",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "riskAdvice": "Only accept if you know the sender and expected this. A program can harm your device once you open it.",
+  "@riskAdvice": {
+    "description": "What to do about the files, when the sender is not a trusted device"
+  },
+  "riskAdviceTrusted": "This comes from a device you trust. Still, only open these files if you expected them.",
+  "@riskAdviceTrusted": {
+    "description": "The same, when the sender is a trusted device"
+  },
+  "riskMarkDisguised": "Program with a name like a document or picture",
+  "@riskMarkDisguised": {
+    "description": "Below the name of one file in a list"
+  },
+  "riskMarkProgram": "Program, script or shortcut",
+  "@riskMarkProgram": {
+    "description": "Below the name of one file in a list"
+  },
+  "riskMarkAndroidApp": "Android app",
+  "@riskMarkAndroidApp": {
+    "description": "Below the name of one file in a list"
+  },
+  "riskMarkMacros": "Document that can contain macros",
+  "@riskMarkMacros": {
+    "description": "Below the name of one file in a list"
+  },
+  "riskMarkDiskImage": "Disk image, which can hold programs",
+  "@riskMarkDiskImage": {
+    "description": "Below the name of one file in a list"
+  }
 }

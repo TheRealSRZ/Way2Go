@@ -28,6 +28,7 @@
 mod client;
 pub mod paths;
 pub mod protocol;
+pub mod risk;
 mod server;
 
 pub use client::{

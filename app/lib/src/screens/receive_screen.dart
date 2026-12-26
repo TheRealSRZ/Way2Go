@@ -9,6 +9,7 @@ import '../state/incoming.dart';
 import '../state/providers.dart';
 import '../state/trusted.dart';
 import '../widgets/common.dart';
+import '../widgets/risk.dart';
 import '../widgets/trust.dart';
 
 /// Opens [ReceiveScreen], of which there is never more than one: it always shows the current
@@ -73,6 +74,7 @@ class ReceiveScreen extends ConsumerWidget {
                 bytes: t.received[f.id] ?? 0,
                 done: t.saved.containsKey(f.id),
                 error: t.failed[f.id],
+                markRisk: true,
               );
             }
             return Column(
@@ -130,6 +132,10 @@ class ReceiveScreen extends ConsumerWidget {
                 if (t.status == IncomingStatus.receiving ||
                     t.status == IncomingStatus.finished)
                   const SizedBox(height: 16),
+                // Above the code, which most users have just compared: at large text sizes only one
+                // of the two is on screen, and this is news.
+                if (t.status == IncomingStatus.asking)
+                  RiskWarning(files: t.files, trusted: trusted != null),
                 if (t.status != IncomingStatus.cancelled)
                   VerificationPanel(
                     code: t.verificationCode,

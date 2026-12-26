@@ -51,8 +51,19 @@ NearbyDevice self({String ip = '192.168.56.1'}) => NearbyDevice(
   port: 52020,
 );
 
-TransferFile file(String id, String name, int size, {String? folder}) =>
-    TransferFile(id: id, name: name, folder: folder, size: BigInt.from(size));
+TransferFile file(
+  String id,
+  String name,
+  int size, {
+  String? folder,
+  FileRisk? risk,
+}) => TransferFile(
+  id: id,
+  name: name,
+  folder: folder,
+  size: BigInt.from(size),
+  risk: risk,
+);
 
 /// Runs the whole app against a [FakeBackend].
 Future<FakeBackend> pumpApp(
@@ -71,6 +82,7 @@ Future<FakeBackend> pumpApp(
   FileHandoff? handoff,
   DesktopShell? shell,
   bool canScan = false,
+  Duration? autoScanDelay,
   List<Override> overrides = const [],
 }) async {
   final backend = FakeBackend(fingerprint: myFingerprint)
@@ -100,7 +112,7 @@ Future<FakeBackend> pumpApp(
           historyStore ?? MemoryJsonStore(),
         ),
         cryptoSummaryProvider.overrideWithValue('w2g-pq1: test'),
-        autoScanDelayProvider.overrideWithValue(null),
+        autoScanDelayProvider.overrideWithValue(autoScanDelay),
         canScanProvider.overrideWithValue(canScan),
         pathPickerProvider.overrideWithValue((_) async => pick),
         fileHandoffProvider.overrideWithValue(handoff),

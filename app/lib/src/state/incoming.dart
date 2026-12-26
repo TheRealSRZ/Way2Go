@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../file_risk.dart';
 import '../rust/api/types.dart';
 import 'progress.dart';
 import 'providers.dart';
@@ -206,7 +207,7 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
           senderKind: event.senderKind,
           fingerprint: event.fingerprint,
           verificationCode: event.verificationCode,
-          files: event.files,
+          files: riskyFirst(event.files),
           totalSize: event.totalSize.toInt(),
           enoughSpace: event.enoughSpace,
           paused: _running,

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../android/local_network.dart';
 import '../brand.dart';
 import '../format.dart';
 import '../l10n.dart';
@@ -53,6 +54,8 @@ class GuidePageView extends ConsumerWidget {
         points: [
           _Point(Icons.wifi, l10n.guideSameWifi),
           _Point(Icons.devices, l10n.guideOpenBoth),
+          if (ref.watch(localNetworkProvider).isBlocked)
+            _Point(Icons.wifi_find, l10n.guideLocalNetwork),
           _Point(
             Icons.qr_code_2,
             android ? l10n.guideNotFoundAndroid : l10n.guideNotFoundPc,

@@ -66,7 +66,8 @@ publishing.
 - The Gradle version that builds the app is checked against its published SHA-256.
 - The build fails if an APK asks for any permission that is not on the reviewed list: local
   network access and the optional update check (`INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`,
-  `CHANGE_WIFI_MULTICAST_STATE`), `CAMERA` (QR pairing, asked for when the scanner opens),
+  `CHANGE_WIFI_MULTICAST_STATE`, and `ACCESS_LOCAL_NETWORK`, which Android 17 and newer ask the user
+  about), `CAMERA` (QR pairing, asked for when the scanner opens),
   `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_CONNECTED_DEVICE` with `WAKE_LOCK` (transfers keep
   running with the screen off, only while a transfer is active) and `POST_NOTIFICATIONS`
   (progress and incoming files). Way2Go asks for none of the permissions Play Protect treats as
@@ -74,8 +75,30 @@ publishing.
 - The only components other apps can start are the launcher activity. The background-transfer
   service is not exported.
 - No backups or device-to-device copies of app data (it holds the device's identity keys).
-- It targets a current Android version (API 36), and the APK carries no opaque data: Google's
+- It targets the current Android version (API 37, [below](#what-targeting-android-17-means)), and the APK carries no opaque data: Google's
   encrypted dependency report, meant only for Google Play, is turned off.
+
+### What targeting Android 17 means
+
+Android turns on stricter rules for apps that target a newer version. This is each one that could
+concern Way2Go, checked in December 2026 against Google's lists for
+[Android 17](https://developer.android.com/about/versions/17/behavior-changes-17) and
+[Android 16](https://developer.android.com/about/versions/16/behavior-changes-16):
+
+| Change | Way2Go |
+| --- | --- |
+| Local network permission | Declared, and asked for after the first-start guide ([networking.md](networking.md#android-17-the-local-network-permission)) |
+| Native libraries loaded by path must be read-only | Nothing to do. Android unpacks Way2Go's libraries at install time, where the app cannot write (`useLegacyPackaging`), and they are loaded by name. Flutter 3.50 uses Android's own loader on 17 |
+| Large screens: orientation, aspect ratio and resizing limits are ignored, with no way out | Way2Go sets none. The layouts are tested from 360 to 1280 wide |
+| Background activity launches, now also through `IntentSender` | Notifications hold immutable, explicit intents for Way2Go's own activity, which start only on the user's tap. The app grants no background start mode and opens other apps only from its own screen |
+| Foreground service type `connectedDevice` | Still allowed through `CHANGE_WIFI_MULTICAST_STATE` in the manifest. `ACCESS_LOCAL_NETWORK` is not one of the permissions that count |
+| Background audio | Way2Go plays none; notification sounds are Android's |
+| Certificate Transparency and Encrypted Client Hello by default | They apply to Android's own TLS. Transfers use the TLS in the Rust core, and the optional update check the one in Dart |
+| New `MessageQueue`, and `static final` fields that cannot be changed | Way2Go's code uses no reflection on Android's classes |
+| Passwords typed on a hardware keyboard are hidden | Flutter draws the PIN field itself. At worst it still shows the last digit for a moment, as before |
+| Widgets, SMS codes, contacts, Bluetooth, NPU, content capture, WebView | Not used |
+| 16: edge to edge, predictive back | Flutter handles both |
+| 16: elegant font height, fixed-rate timers, MediaStore version, health permissions, Mali calls | Not used |
 
 ## Why an unsigned build may still be flagged
 

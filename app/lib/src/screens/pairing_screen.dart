@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../android/local_network.dart';
 import '../l10n.dart';
 import '../rust/api/types.dart';
 import '../send_flow.dart';
@@ -189,6 +190,8 @@ class _ScanCodeState extends ConsumerState<_ScanCode> {
         device = await ref.read(nearbyProvider.notifier).lookup(text.trim());
       } on OwnDeviceException {
         throw _PairingError(l10n.ownAddressScanned);
+      } on LocalNetworkBlocked {
+        throw _PairingError(l10n.localNetworkBlocked);
       } on Object {
         throw _PairingError(l10n.noDeviceFromCode(target.ip));
       }

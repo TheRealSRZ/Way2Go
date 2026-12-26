@@ -263,7 +263,8 @@ to the table in section 5.
 - **v0.2:** hardened further by the filesystem-hardening and resumable-transfer work (see that
   work's notes in the changelog). Resumable transfers add stored partial state, which must be
   bound to the sender's fingerprint and re-verified by hash.
-- **Residual risk:** received files are ordinary files; Way2Go does not scan them. Windows marks
+- **Residual risk:** received files are ordinary files; Way2Go does not scan them, and only warns by
+  their names (4.17). Windows marks
   downloaded files with Mark-of-the-Web only if the app sets it (not done).
 - **Status:** in progress in v0.2 (other workstream).
 - **Status after v0.2:** done. Look-alike separators and dots (after NFKC), bidirectional
@@ -372,6 +373,40 @@ to the table in section 5.
   (W2G-24). The Gradle download is checked against its published SHA-256, and Dart package
   updates wait 5 days like the others. Windows signing through SignPath is deliberately
   deferred by the maintainer, so SmartScreen and antivirus warnings remain likely until then.
+
+### 4.16 Android's local network permission (`LocalNetworkAccess.kt`, `local_network.dart`)
+
+- **Threats:** D (without the permission Android 17 drops everything, and the app looks broken), S (an
+  attacker on the network wants the user to believe something about the permission).
+- **Controls:** whether it is missing comes only from Android, never from anything on the network. The
+  card and the question are fixed texts. The button opens only Way2Go's own page in the Android
+  settings. While blocked, the core sends and retries no more than usual and the scan stays off.
+- **Effect on security:** a gain. Someone who declines keeps Way2Go off the local network for good,
+  whatever the app does. Granting it gives Way2Go nothing it did not have before Android 17.
+- **Residual risk:** Android's question speaks of nearby devices in general, and its group also covers
+  Bluetooth and UWB permissions. Way2Go declares none of those, so it cannot get them.
+- **Status:** good.
+
+### 4.17 Files that can run code (`core/src/transfer/risk.rs`, `widgets/risk.dart`)
+
+- **Threats:** E (A2 sends a program and the user opens it: once it runs, no protection of Way2Go
+  matters), S (a program dressed up as a document, such as `invoice.pdf.exe`).
+- **Controls:** the receiver's own core looks at the last extension of each name, after the same Unicode
+  normalisation as the path rules, and compares it with fixed lists of programs, scripts, shortcuts,
+  Android apps, Office files with macros and disk images. The lists follow what Outlook, Defender,
+  Edge and Chromium block or warn about. Before accepting, the user sees how many there are, of what
+  kind and what to do, and those files come first in the list, the deceptive ones on top. The marks
+  stay after the transfer. The sender has no say in it: nothing about this is on the network. The
+  text is stronger for a device that is not trusted, and stays for a trusted one, because trust
+  proves who sends and not what. The name's real ending is always visible (W2G-26).
+- **Not flagged, on purpose:** web pages and pictures (`html`, `svg`), archives (`zip`) and the old
+  Office formats (`doc`, `xls`, `ppt`). They are everyday files, and a warning that is always there is
+  one nobody reads.
+- **Residual risk:** it goes by the name only. A program in an archive, a document that attacks its
+  viewer, or a file the user renames gets no warning, so no warning does not mean safe. It informs and
+  does not block. Way2Go still does not set Windows' Mark-of-the-Web, so Windows gives no warning of
+  its own when such a file is opened (4.8).
+- **Status:** good.
 
 ## 5. Findings and their status
 

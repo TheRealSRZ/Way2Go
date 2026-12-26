@@ -18,6 +18,7 @@ class FakeBackend implements Way2GoBackend {
   final cancelledIncoming = <String>[];
   List<NearbyDevice> scanResult = [];
   int scans = 0;
+  int refreshes = 0;
   Map<String, NearbyDevice> lookups = {};
   List<PairingLink> links = [];
   bool offerStillWaiting = true;
@@ -42,7 +43,7 @@ class FakeBackend implements Way2GoBackend {
   List<NearbyDevice> nearby() => const [];
 
   @override
-  void refresh() {}
+  void refresh() => refreshes++;
 
   @override
   List<PairingLink> pairingLinks() => links;

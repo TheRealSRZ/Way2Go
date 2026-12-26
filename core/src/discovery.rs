@@ -77,6 +77,12 @@ const MAX_SOURCES: usize = 1024;
 const SOURCE_IDLE: Duration = Duration::from_secs(2);
 /// Shortest allowed announce or interface-poll interval; zero would spin.
 const MIN_INTERVAL: Duration = Duration::from_millis(50);
+/// After this many receive errors in a row, each further one is followed by [`RECV_PAUSE`]. A few
+/// are normal: Windows reports an ICMP "port unreachable" this way.
+const RECV_ERRORS: u32 = 16;
+/// The pause that keeps a socket that only fails, such as one the operating system has cut off,
+/// from keeping a processor core busy.
+const RECV_PAUSE: Duration = Duration::from_millis(100);
 
 /// What a device says about itself in a hello.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -392,6 +398,7 @@ impl Worker {
         let mut poll = ticker(self.config.interface_poll);
         let mut prune = ticker(Duration::from_secs(1));
         let mut buf = vec![0u8; RECV_BUFFER];
+        let mut errors = 0u32;
         self.refresh_interfaces();
         loop {
             tokio::select! {
@@ -403,7 +410,12 @@ impl Worker {
                 }
                 _ = prune.tick() => self.prune(),
                 command = commands.recv() => match command {
-                    Some(Command::AnnounceNow) => self.announce().await,
+                    Some(Command::AnnounceNow) => {
+                        // Someone is waiting, perhaps because the network was only just turned on
+                        // or allowed: look at it now, not at the next poll.
+                        self.refresh_interfaces();
+                        self.announce().await;
+                    }
                     Some(Command::Probe(addr)) => {
                         let _ = self.socket.send_to(&self.announce, addr).await;
                     }
@@ -430,7 +442,13 @@ impl Worker {
                     // Errors here are per datagram (for example an ICMP "port unreachable"
                     // reported by Windows, or a datagram too big for the buffer); keep listening.
                     if let Ok((len, from)) = received {
+                        errors = 0;
                         self.handle(&buf[..len], from).await;
+                    } else {
+                        errors = errors.saturating_add(1);
+                        if errors > RECV_ERRORS {
+                            tokio::time::sleep(RECV_PAUSE).await;
+                        }
                     }
                 }
             }
@@ -477,7 +495,9 @@ impl Worker {
             .collect::<Vec<_>>()
         {
             if SockRef::from(&self.socket).set_multicast_if_v4(&ip).is_ok() {
-                // An interface without a multicast route just fails; the others still work.
+                // An interface without a multicast route just fails; the others still work. So
+                // does every one while Android 17 withholds its local network permission (EPERM);
+                // the socket stays good, and the first hello after that gets through.
                 let _ = self.socket.send_to(&self.announce, target).await;
             }
         }

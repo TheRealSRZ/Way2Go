@@ -4,6 +4,7 @@
 use way2go_core::DeviceType;
 use way2go_core::discovery::Peer;
 use way2go_core::transfer::FileOffer;
+use way2go_core::transfer::risk::{self, FileRisk as CoreRisk};
 
 /// The kind of device, used to pick an icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,6 +112,36 @@ pub struct TransferFile {
     pub folder: Option<String>,
     /// Size in bytes.
     pub size: u64,
+    /// Whether opening the file can run code, going by its name. `None` for everyday files.
+    pub risk: Option<FileRisk>,
+}
+
+/// The kind of file that can run code when it is opened, most deceptive first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileRisk {
+    /// A program or Android app with a name like `invoice.pdf.exe`.
+    Disguised,
+    /// A program, script, library or shortcut.
+    Program,
+    /// An Android app.
+    AndroidApp,
+    /// An Office file that can hold macros.
+    Macros,
+    /// A disk image, which opens like a drive.
+    DiskImage,
+}
+
+impl FileRisk {
+    /// Looks at a file name; see [`risk::classify`].
+    pub(crate) fn of(name: &str) -> Option<Self> {
+        Some(match risk::classify(name)? {
+            CoreRisk::Disguised => Self::Disguised,
+            CoreRisk::Program => Self::Program,
+            CoreRisk::AndroidApp => Self::AndroidApp,
+            CoreRisk::Macros => Self::Macros,
+            CoreRisk::DiskImage => Self::DiskImage,
+        })
+    }
 }
 
 impl From<&FileOffer> for TransferFile {
@@ -120,6 +151,7 @@ impl From<&FileOffer> for TransferFile {
             name: f.name.clone(),
             folder: f.path.clone(),
             size: f.size,
+            risk: FileRisk::of(&f.name),
         }
     }
 }

@@ -7,6 +7,10 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- The multicast lock that lets discovery hear other devices. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Android 17+: reaching other devices on the Wi-Fi or hotspot at all. Asked for after the
+         first-start guide, or with the button on the home screen (LocalNetworkAccess.kt). Older
+         versions do not know it and grant the same with INTERNET. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Scanning a pairing QR code. Asked for only when the scanner opens. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />

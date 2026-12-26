@@ -65,6 +65,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  FileRisk dco_decode_box_autoadd_file_risk(dynamic raw);
+
+  @protected
   NearbyDevice dco_decode_box_autoadd_nearby_device(dynamic raw);
 
   @protected
@@ -81,6 +84,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DeviceKind dco_decode_device_kind(dynamic raw);
+
+  @protected
+  FileRisk dco_decode_file_risk(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -125,6 +131,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  FileRisk? dco_decode_opt_box_autoadd_file_risk(dynamic raw);
 
   @protected
   WindowsFirewall? dco_decode_opt_box_autoadd_windows_firewall(dynamic raw);
@@ -212,6 +221,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  FileRisk sse_decode_box_autoadd_file_risk(SseDeserializer deserializer);
+
+  @protected
   NearbyDevice sse_decode_box_autoadd_nearby_device(
     SseDeserializer deserializer,
   );
@@ -232,6 +244,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DeviceKind sse_decode_device_kind(SseDeserializer deserializer);
+
+  @protected
+  FileRisk sse_decode_file_risk(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -284,6 +299,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  FileRisk? sse_decode_opt_box_autoadd_file_risk(SseDeserializer deserializer);
 
   @protected
   WindowsFirewall? sse_decode_opt_box_autoadd_windows_firewall(
@@ -383,6 +401,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_file_risk(
+    FileRisk self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_nearby_device(
     NearbyDevice self,
     SseSerializer serializer,
@@ -414,6 +438,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_device_kind(DeviceKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_file_risk(FileRisk self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -477,6 +504,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_file_risk(
+    FileRisk? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_windows_firewall(

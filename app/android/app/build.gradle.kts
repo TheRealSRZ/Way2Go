@@ -8,7 +8,8 @@ plugins {
 
 android {
     namespace = "fyi.way2go.app"
-    compileSdk = flutter.compileSdkVersion
+    // Ahead of Flutter's default (36): the ACCESS_LOCAL_NETWORK permission is new in 37.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -21,10 +22,11 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        // Pinned rather than following Flutter's default: apps that target Android 17 (API 37)
-        // need the new ACCESS_LOCAL_NETWORK runtime permission for every LAN connection, which
-        // Way2Go does not ask for yet. Raise this only together with that change.
-        targetSdk = 36
+        // Pinned rather than following Flutter's default, because each step changes what Android
+        // allows. From 37 on, Android 17 lets an app reach the local network only with the
+        // ACCESS_LOCAL_NETWORK permission (LocalNetworkAccess.kt). Before raising this, go through
+        // the new version's list of changes, as docs/release-safety.md does for 37.
+        targetSdk = 37
         // The build number from pubspec.yaml. The APKs get their final version codes below.
         versionCode = flutter.versionCode
         versionName = flutter.versionName

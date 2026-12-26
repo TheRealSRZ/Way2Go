@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../android/local_network.dart';
 import '../rust/api/types.dart';
 import 'providers.dart';
 
@@ -77,22 +78,34 @@ class NearbyNotifier extends Notifier<NearbyState> {
     final sub = backend.events.listen(_onEvent);
     ref.onDispose(sub.cancel);
 
-    final delay = ref.watch(autoScanDelayProvider);
-    if (delay != null) {
-      // Networks with client isolation drop multicast: scan if nobody has answered by now.
-      final timer = Timer(delay, () {
-        if (state.devices.isEmpty && !state.scanning) {
-          unawaited(scan());
+    _scanLater(ref.watch(autoScanDelayProvider));
+    ref
+      ..onDispose(() => _autoScan?.cancel())
+      ..listen(localNetworkProvider, (previous, next) {
+        // Android let nothing through until now, so start over: announce, and scan if that brings
+        // nobody.
+        if ((previous?.isBlocked ?? false) && !next.isBlocked) {
+          ref.read(backendProvider).refresh();
+          _scanLater(ref.read(autoScanDelayProvider));
         }
       });
-      ref.onDispose(timer.cancel);
-    }
     return NearbyState(
       discovered: {
         for (final d in backend.nearby())
           if (!_isOwn(d)) d.fingerprint: d,
       },
     );
+  }
+
+  Timer? _autoScan;
+
+  /// Networks with client isolation drop multicast: scans if nobody has answered after `delay`.
+  void _scanLater(Duration? delay) {
+    _autoScan?.cancel();
+    if (delay == null) return;
+    _autoScan = Timer(delay, () {
+      if (state.devices.isEmpty && !state.scanning) unawaited(scan());
+    });
   }
 
   void _onEvent(NodeEvent event) {
@@ -117,7 +130,9 @@ class NearbyNotifier extends Notifier<NearbyState> {
   /// Announces this device and scans the local /24 networks. Returns how many devices the
   /// scan found.
   Future<int> scan() async {
-    if (state.scanning) {
+    // Hundreds of connections that Android would drop are only a waste of battery; the home screen
+    // says what to do.
+    if (state.scanning || ref.read(localNetworkProvider).isBlocked) {
       return 0;
     }
     final backend = ref.read(backendProvider);
@@ -144,8 +159,12 @@ class NearbyNotifier extends Notifier<NearbyState> {
 
   /// Finds the device at a typed address or `way2go://` link and adds it to the list.
   /// Throws [OwnDeviceException] if that is this device, or something else if no Way2Go
-  /// device answers there.
+  /// device answers there. Asks for Android's permission first if it is missing, and throws
+  /// [LocalNetworkBlocked] without it.
   Future<NearbyDevice> lookup(String address) async {
+    if (!await ref.read(localNetworkProvider.notifier).ask()) {
+      throw const LocalNetworkBlocked();
+    }
     final NearbyDevice device;
     try {
       device = await ref.read(backendProvider).lookup(address);

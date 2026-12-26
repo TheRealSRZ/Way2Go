@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../android/local_network.dart';
 import '../l10n.dart';
 import '../state/ready_files.dart';
 import '../state/settings.dart';
@@ -79,7 +80,8 @@ class _GuideOnFirstStartState extends ConsumerState<GuideOnFirstStart> {
 /// A few short pages on how to connect, compare codes and send.
 ///
 /// Leaving it in any way, except when files or an offer interrupt it, counts as seen. It only
-/// explains: it asks for no permission and changes nothing.
+/// explains and changes nothing. After the first run, Android 17 and newer ask for the permission
+/// that everything else needs: the user has just read why.
 class GuideScreen extends ConsumerStatefulWidget {
   const GuideScreen({required this.firstRun, super.key});
 
@@ -118,6 +120,9 @@ class _GuideScreenState extends ConsumerState<GuideScreen> {
 
   void _leave() {
     unawaited(ref.read(settingsProvider.notifier).markGuideSeen());
+    if (widget.firstRun) {
+      unawaited(ref.read(localNetworkProvider.notifier).ask());
+    }
     Navigator.of(context).pop();
   }
 

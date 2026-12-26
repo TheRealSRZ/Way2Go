@@ -9,7 +9,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'types.freezed.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `of`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
 
 /// The kind of device, used to pick an icon.
 enum DeviceKind {
@@ -21,6 +22,24 @@ enum DeviceKind {
 
   /// A tablet.
   tablet,
+}
+
+/// The kind of file that can run code when it is opened, most deceptive first.
+enum FileRisk {
+  /// A program or Android app with a name like `invoice.pdf.exe`.
+  disguised,
+
+  /// A program, script, library or shortcut.
+  program,
+
+  /// An Android app.
+  androidApp,
+
+  /// An Office file that can hold macros.
+  macros,
+
+  /// A disk image, which opens like a drive.
+  diskImage,
 }
 
 /// A Way2Go device on the local network.
@@ -490,16 +509,24 @@ class TransferFile {
   /// Size in bytes.
   final BigInt size;
 
+  /// Whether opening the file can run code, going by its name. `None` for everyday files.
+  final FileRisk? risk;
+
   const TransferFile({
     required this.id,
     required this.name,
     this.folder,
     required this.size,
+    this.risk,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ name.hashCode ^ folder.hashCode ^ size.hashCode;
+      id.hashCode ^
+      name.hashCode ^
+      folder.hashCode ^
+      size.hashCode ^
+      risk.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -509,5 +536,6 @@ class TransferFile {
           id == other.id &&
           name == other.name &&
           folder == other.folder &&
-          size == other.size;
+          size == other.size &&
+          risk == other.risk;
 }
