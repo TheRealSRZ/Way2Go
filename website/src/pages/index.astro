@@ -11,8 +11,8 @@ const releases = 'https://github.com/TheRealSRZ/Way2Go/releases/latest/download'
       <h1 data-i18n="home.send-files-between-your">Send files between your PC and phone, <span class="accent">without the internet.</span></h1>
       <p class="lead" data-i18n="home.way2go-moves-files-straight">
         Way2Go moves files straight from one device to another over the Wi-Fi network or phone
-        hotspot they share. No account, no cloud, no size limit, and every transfer is protected
-        with post-quantum encryption.
+        hotspot they share. No account, no cloud, no size limit, and transfers between Way2Go
+        apps are protected with post-quantum encryption.
       </p>
       <div class="actions">
         <a class="button primary" href={`${releases}/Way2Go-windows-x64-portable.zip`}>
@@ -25,7 +25,7 @@ const releases = 'https://github.com/TheRealSRZ/Way2Go/releases/latest/download'
         </a>
       </div>
       <p class="note" data-i18n="home.on-windows-unzip-the">On Windows, unzip the download and open <strong>way2go.exe</strong>. There is nothing to install.</p>
-      <p class="note" data-i18n="home.version-0-3-3"><span class="pulse" aria-hidden="true"></span>Version 0.3.3 is out, with security fixes: please update. <a href="/changelog">See what's new</a> or <a href="https://github.com/TheRealSRZ/Way2Go/issues">report a problem</a>.</p>
+      <p class="note" data-i18n="home.version-0-4-0"><span class="pulse" aria-hidden="true"></span>Version 0.4.0 is out: send files to an iPhone or a Mac through its browser, and send text and links. <a href="/changelog">See what's new</a> or <a href="https://github.com/TheRealSRZ/Way2Go/issues">report a problem</a>.</p>
     </div>
 
     <div
@@ -50,10 +50,51 @@ const releases = 'https://github.com/TheRealSRZ/Way2Go/releases/latest/download'
       <li data-spotlight data-i18n="home.each-device-appears-in">Each device appears in the other's list. If it doesn't, scan the QR code instead.</li>
       <li data-spotlight data-i18n="home.pick-a-device-and">Pick a device and files. The first time, check that both screens show the same code. The other person taps Accept, and the files arrive at full local speed.</li>
     </ol>
+    <p class="note" data-i18n="home.no-way2go-on-the">No Way2Go on the other device, such as an iPhone or a Mac? <a href="#whats-new">Send to its browser</a> instead.</p>
   </section>
 
   <section id="whats-new" data-reveal>
-    <p class="eyebrow" data-i18n="home.new-in-version-0">New in version 0.3</p>
+    <p class="eyebrow" data-i18n="home.new-in-version-0-4">New in version 0.4</p>
+    <h2 data-i18n="home.send-to-more-devices">Send to more devices, and more than files</h2>
+    <div class="grid">
+      <div class="card" data-spotlight>
+        <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M12 12v5m0 0-2.5-2.5M12 17l2.5-2.5M6 6.5h.01M8.5 6.5h.01" /></svg>
+        <h3 data-i18n="home.send-to-a-browser">Send to a browser</h3>
+        <p data-i18n="home.an-iphone-a-mac">An iPhone, a Mac or any device without Way2Go scans a QR code and downloads your files in its browser. That is encrypted, but weaker than from app to app, so the browser shows a warning first.</p>
+      </div>
+      <div class="card" data-spotlight>
+        <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8M8 12h5" /></svg>
+        <h3 data-i18n="home.text-and-links">Text and links</h3>
+        <p data-i18n="home.write-or-paste-text">Write or paste text, or share it from another Android app. The other person sees it only after tapping Accept, and Way2Go never saves it.</p>
+      </div>
+      <div class="card" data-spotlight>
+        <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z" /></svg>
+        <h3 data-i18n="home.many-small-files-much">Many small files, much faster</h3>
+        <p data-i18n="home.small-files-now-travel">Small files now travel together. In our test on a network with 10 ms of delay, 1,000 files of 20 KB took 0.2 seconds instead of 9.</p>
+      </div>
+      <div class="card" data-spotlight>
+        <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19z" /><path d="M12 10v4.5m0 2.5h.01" /></svg>
+        <h3 data-i18n="home.a-warning-about-programs">A warning about programs</h3>
+        <p data-i18n="home.before-you-accept-way2go">Before you accept, Way2Go points out files that can run code, above all those that pose as something else, such as <code>invoice.pdf.exe</code>.</p>
+      </div>
+    </div>
+    <div class="callout callout-spaced">
+      <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" /></svg>
+      <div>
+        <p class="callout-title" data-i18n="home.coming-from-an-older">Coming from an older version?</p>
+        <p data-i18n="home.version-0-4-works">
+          Version 0.4 works with devices that have 0.2.1 to 0.3.3. Sending text, and the faster way
+          to send small files, need 0.4 on both sides. It doesn't connect to 0.1, because 0.1's
+          verification code was too weak. Sending to a 0.2.0 device for the first time needs a scan
+          of its QR code. If you used the Windows installer before,
+          see <a href="/changelog#v0.3.1">how to move to the zip</a>.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="everyday" data-reveal>
+    <p class="eyebrow" data-i18n="home.every-day">Every day</p>
     <h2 data-i18n="home.quicker-to-send-easier">Quicker to send, easier to use</h2>
     <div class="grid">
       <div class="card" data-spotlight>
@@ -74,19 +115,7 @@ const releases = 'https://github.com/TheRealSRZ/Way2Go/releases/latest/download'
       <div class="card" data-spotlight>
         <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></svg>
         <h3 data-i18n="home.bahasa-melayu-and">Bahasa Melayu and <span lang="zh-Hans" class="nowrap">简体中文</span></h3>
-        <p data-i18n="home.new-in-0-3">New in 0.3.1: Mandarin. Way2Go follows the language of your phone or PC, or your choice in Settings.</p>
-      </div>
-    </div>
-    <div class="callout callout-spaced">
-      <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" /></svg>
-      <div>
-        <p class="callout-title" data-i18n="home.coming-from-an-older">Coming from an older version?</p>
-        <p data-i18n="home.version-0-3-works">
-          Version 0.3 works with devices that have 0.2.1. It doesn't connect to 0.1, because 0.1's
-          verification code was too weak. Sending to a 0.2.0 device for the first time needs a scan
-          of its QR code. If you used the Windows installer before,
-          see <a href="/changelog#v0.3.1">how to move to 0.3.1</a>.
-        </p>
+        <p data-i18n="home.way2go-follows-the-language">Way2Go follows the language of your phone or PC, or your choice in Settings.</p>
       </div>
     </div>
   </section>
@@ -97,7 +126,7 @@ const releases = 'https://github.com/TheRealSRZ/Way2Go/releases/latest/download'
       <div class="card" data-spotlight>
         <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="m11 12 9-9m-3 3 3 3m-6 0 2 2" /></svg>
         <h3 data-i18n="home.hybrid-post-quantum-key">Hybrid post-quantum key exchange</h3>
-        <p data-i18n="home.tls-1-3-with">TLS 1.3 with X25519 + ML-KEM-768 only. Traffic recorded today stays secret tomorrow.</p>
+        <p data-i18n="home.tls-1-3-with">From app to app, TLS 1.3 with X25519 + ML-KEM-768 only. Traffic recorded today stays secret tomorrow.</p>
       </div>
       <div class="card" data-spotlight>
         <svg class="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" /><path d="m8.5 12 2.5 2.5 4.5-5" /></svg>
