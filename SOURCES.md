@@ -1,7 +1,8 @@
 # Sources
 
 The standards, research, documentation, software and other resources used to make Way2Go, in APA 7 style,
-with what each one was used for. Links were checked on 25 December 2026.
+with what each one was used for. Links were checked on 25 December 2026, and
+those added for 0.4.0 on 26 December 2026.
 
 **What this list covers.** It was put together from this repository, its pull requests and the project's
 plan and notes. Pages that were read during development but never written down cannot be recovered, so
@@ -95,8 +96,26 @@ Used for finding devices and moving files. See [docs/networking.md](docs/network
 - Carpenter, B., Cheshire, S., & Hinden, R. (2013, February). *Representing IPv6 zone identifiers in address literals and uniform resource identifiers* (RFC 6874). RFC Editor. <https://www.rfc-editor.org/rfc/rfc6874><br>
   **Used for:** The IPv6 study, which decided to stay with IPv4. It was replaced by RFC 9844 (<https://www.rfc-editor.org/rfc/rfc9844>) in August 2025.
 
+- Costello, A. (2003, March). *Punycode: A bootstring encoding of Unicode for internationalized domain names in applications (IDNA)* (RFC 3492). RFC Editor. <https://www.rfc-editor.org/rfc/rfc3492><br>
+  **Used for:** Showing the real name of a site in a received link, so that look-alike letters are visible. Its examples are in the tests.
+
+- Fielding, R. (Ed.), Nottingham, M. (Ed.), & Reschke, J. (Ed.). (2022, June). *HTTP semantics* (RFC 9110). RFC Editor. <https://www.rfc-editor.org/rfc/rfc9110><br>
+  **Used for:** Downloads in a browser that carry on where they stopped (range requests).
+
 - LocalSend. (n.d.). *LocalSend protocol* [Computer software]. GitHub. Retrieved December 25, 2026, from <https://github.com/localsend/protocol><br>
   **Used for:** Studying a proven design for local file sharing before planning Way2Go. Way2Go has its own protocol, port and code, and does not connect to LocalSend.
+
+- Mozilla. (2026, September 28). *Sec-Fetch-Dest header*. MDN Web Docs. <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Sec-Fetch-Dest><br>
+  **Used for:** Refusing the link of a browser share when another website opens it in a frame.
+
+- PKWARE. (2026, November 6). *APPNOTE.TXT: .ZIP file format specification* (Version 6.3.11). <https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT><br>
+  **Used for:** Writing the ZIP for downloading everything at once. The code was written after version 6.3.10.
+
+- Reschke, J. (2011, June). *Use of the Content-Disposition header field in the Hypertext Transfer Protocol (HTTP)* (RFC 6266). RFC Editor. <https://www.rfc-editor.org/rfc/rfc6266><br>
+  **Used for:** The file names of downloads in a browser.
+
+- Reschke, J. (2017, September). *Indicating character encoding and language for HTTP header field parameters* (RFC 8187). RFC Editor. <https://www.rfc-editor.org/rfc/rfc8187><br>
+  **Used for:** File names with Malay, Chinese and other letters in browser downloads.
 
 - Retana, A., White, R., Fuller, V., & McPherson, D. (2000, December). *Using 31-bit prefixes on IPv4 point-to-point links* (RFC 3021). RFC Editor. <https://www.rfc-editor.org/rfc/rfc3021><br>
   **Used for:** Scanning the right address on very small (/31) networks.
@@ -128,7 +147,7 @@ Used for finding devices and moving files. See [docs/networking.md](docs/network
   **Used for:** The language setting for English, Bahasa Melayu and Mandarin.
 
 - Android Developers. (2026, December 24). *Behavior changes: Apps targeting Android 17 or higher*. Google. <https://developer.android.com/about/versions/17/behavior-changes-17> †<br>
-  **Used for:** The same decision to stay on API level 36.
+  **Used for:** What changes for Way2Go when it targets Android 17 (API level 37), which it does from 0.4.0.
 
 - Android Developers. (2026, December 24). *Create and manage notification channels*. Google. <https://developer.android.com/develop/ui/compose/notifications/channels> †<br>
   **Used for:** The 0.3.2 fix that makes transfer notifications pop up.
@@ -143,13 +162,19 @@ Used for finding devices and moving files. See [docs/networking.md](docs/network
   **Used for:** "Share to Way2Go" from other apps.
 
 - Android Developers. (2026, December 4). *Local network permission*. Google. <https://developer.android.com/privacy-and-security/local-network-permission> †<br>
-  **Used for:** Android 17's `ACCESS_LOCAL_NETWORK` permission, the reason the app stays on API level 36 for now.
+  **Used for:** Android 17's `ACCESS_LOCAL_NETWORK` permission: asking for it, and explaining what is missing without it.
+
+- Android Developers. (2026, December 9). *Copy and paste*. Google. <https://developer.android.com/develop/ui/compose/touch-input/copy-and-paste><br>
+  **Used for:** Marking copied text as sensitive, so that Android does not show it.
 
 - Android Developers. (2026, March 5). *AAPT2*. Google. <https://developer.android.com/tools/aapt2> †<br>
   **Used for:** Checking each APK's permissions and version code before release.
 
 - Android Developers. (2026, March 5). *apksigner*. Google. <https://developer.android.com/tools/apksigner> †<br>
   **Used for:** Signing the APKs and checking the signatures in the release workflow.
+
+- Android Developers. (2026, November 9). *Android 17 features and changes list*. Google. <https://developer.android.com/about/versions/17/summary><br>
+  **Used for:** Checking what else changes for Way2Go when it targets API level 37.
 
 - Android Developers. (n.d.). *Android developer verification*. Google. Retrieved December 25, 2026, from <https://developer.android.com/developer-verification><br>
   **Used for:** Planning for Google's coming rules on apps from outside Google Play.
@@ -164,6 +189,9 @@ Used for finding devices and moving files. See [docs/networking.md](docs/network
 
 - Microsoft. (2019, August 23). *About the Network List Manager API*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/win32/nla/about-the-network-list-manager-api> †<br>
   **Used for:** Telling whether a network is set to Public or Private.
+
+- Microsoft. (2020, October 13). *Information about the Unsafe File List*. Microsoft Learn. <https://learn.microsoft.com/en-us/troubleshoot/developer/browsers/security-privacy/information-about-the-unsafe-file-list><br>
+  **Used for:** The list of file types that can run code.
 
 - Microsoft. (2022, July 27). *INetFwPolicy2 interface (netfw.h)*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/win32/api/netfw/nn-netfw-inetfwpolicy2> †<br>
   **Used for:** Reading Windows Firewall rules to explain why a PC cannot receive. Way2Go never changes them.
@@ -180,8 +208,20 @@ Used for finding devices and moving files. See [docs/networking.md](docs/network
 - Microsoft. (2024, May 29). *Shell_NotifyIconW function (shellapi.h)*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyiconw> †<br>
   **Used for:** The icon in the notification area.
 
+- Microsoft. (2025, February 5). *Identify and interrupt downloads of potentially dangerous files*. Microsoft Learn. <https://learn.microsoft.com/en-us/deployedge/microsoft-edge-security-downloads-interruptions><br>
+  **Used for:** The same list, compared with what Edge warns about.
+
+- Microsoft. (2025, May 21). *ShellExecuteW function (shellapi.h)*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shellexecutew><br>
+  **Used for:** Opening a received link in the browser after its address was checked.
+
 - Microsoft. (2026, April 21). *App notification progress bar and data binding*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/apps/design/shell/tiles-and-notifications/toast-progress-bar> †<br>
   **Used for:** The Windows transfer notification with a progress bar.
+
+- Microsoft. (2026, July 17). *Macros from the internet are blocked by default in Office*. Microsoft Learn. <https://learn.microsoft.com/en-us/microsoft-365-apps/security/internet-macros-blocked><br>
+  **Used for:** Which Office files can hold macros, for the warning before accepting.
+
+- Microsoft. (2026, June 9). *Anti-malware protection for email in Microsoft 365*. Microsoft Learn. <https://learn.microsoft.com/en-us/defender-office-365/anti-malware-protection-about><br>
+  **Used for:** The same list, compared with what Defender blocks in email.
 
 - Microsoft. (2026, March 9). *DWMWINDOWATTRIBUTE (dwmapi.h)*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute><br>
   **Used for:** The dark title bar. The Flutter window code links to this page.
@@ -194,6 +234,9 @@ Used for finding devices and moving files. See [docs/networking.md](docs/network
 
 - Microsoft. (2026, May 6). *SmartScreen reputation for Windows app developers*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation> †<br>
   **Used for:** Explaining why Windows warns about unsigned downloads.
+
+- Microsoft. (2026, November 26). *Blocked attachments in Outlook*. Microsoft Support. <https://support.microsoft.com/en-us/outlook/blocked-attachments-in-outlook><br>
+  **Used for:** The same list, compared with what Outlook blocks.
 
 - Microsoft. (2026, October 6). *Smart App Control*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/overview> †<br>
   **Used for:** The same explanation in the release safety guide.
@@ -250,6 +293,9 @@ Every library Way2Go names directly in a `Cargo.toml`, at the version in `Cargo.
 - Page, E. (2026, November 24). *clap* (Version 4.6.10) [Computer software]. crates.io. <https://crates.io/crates/clap/4.6.10><br>
   **Used for:** The command-line tool's options.
 
+- Reis, S. (2026, November 24). *crc32fast* (Version 1.5.6) [Computer software]. crates.io. <https://crates.io/crates/crc32fast/1.5.6><br>
+  **Used for:** The checksums in the ZIP for browsers.
+
 - Richner, B. (2026, October 12). *winresource* (Version 0.1.34) [Computer software]. crates.io. <https://crates.io/crates/winresource/0.1.34><br>
   **Used for:** Version information inside the Windows library.
 
@@ -285,7 +331,7 @@ Every library Way2Go names directly in a `Cargo.toml`, at the version in `Cargo.
 The author of a Dart package is its verified publisher on pub.dev.
 
 - Android Developers. (2026, December 16). *CameraX release notes*. Google. <https://developer.android.com/jetpack/androidx/releases/camera><br>
-  **Used for:** The camera library in the QR scanner (version 1.6.2).
+  **Used for:** The camera library in the QR scanner (version 1.7.0).
 
 - Android Developers. (2026, December 24). *Android Gradle plugin 9.5.0 (October 2026)*. Google. <https://developer.android.com/build/releases/agp-9-5-0-release-notes><br>
   **Used for:** Building the Android app.
@@ -348,7 +394,7 @@ The author of a Dart package is its verified publisher on pub.dev.
   **Used for:** Storing identity keys and the PIN.
 
 - theyakka.com. (2023, May 14). *qr_flutter* (Version 4.1.0) [Computer software]. pub.dev. <https://pub.dev/packages/qr_flutter/versions/4.1.0><br>
-  **Used for:** Drawing the pairing QR code.
+  **Used for:** Drawing the QR codes for pairing and for browsers.
 
 - tools.dart.dev. (2026, December 16). *build_runner* (Version 2.17.2) [Computer software]. pub.dev. <https://pub.dev/packages/build_runner/versions/2.17.2><br>
   **Used for:** Running the code generator.
@@ -356,7 +402,7 @@ The author of a Dart package is its verified publisher on pub.dev.
 - victorcarreras.dev. (2026, December 13). *file_picker* (Version 13.6.3) [Computer software]. pub.dev. <https://pub.dev/packages/file_picker/versions/13.6.3><br>
   **Used for:** Choosing files and folders.
 
-- ZXing Project. (2025, November 11). *ZXing* (Version 3.5.4) [Computer software]. GitHub. <https://github.com/zxing/zxing/tree/zxing-3.5.4><br>
+- ZXing Project. (2026, December 19). *ZXing* (Version 3.6.0) [Computer software]. GitHub. <https://github.com/zxing/zxing/tree/zxing-3.6.0><br>
   **Used for:** Reading QR codes on the phone, without Google services.
 
 ## 7. Website
@@ -427,6 +473,9 @@ For [way2go.fyi](https://way2go.fyi).
 - Anthropic. (n.d.). *Claude Code*. Retrieved December 25, 2026, from <https://claude.com/product/claude-code><br>
   **Used for:** The AI assistant that wrote much of Way2Go's code and documentation, as the commits say.
 
+- curl. (n.d.). *curl*. Retrieved December 26, 2026, from <https://curl.se/><br>
+  **Used for:** Testing the page for browsers: downloads in parts, headers and wrong codes.
+
 - Embark Studios. (2026, November 27). *EmbarkStudios/cargo-deny-action* (Version 2.1.5) [Computer software]. GitHub. <https://github.com/EmbarkStudios/cargo-deny-action/tree/v2.1.5><br>
   **Used for:** Running cargo-deny.
 
@@ -472,14 +521,20 @@ For [way2go.fyi](https://way2go.fyi).
 - ImageMagick Studio. (n.d.). *ImageMagick*. Retrieved December 25, 2026, from <https://imagemagick.org/><br>
   **Used for:** Making the Windows icon file.
 
+- Info-ZIP. (n.d.). *UnZip*. Retrieved December 26, 2026, from <https://infozip.sourceforge.net/UnZip.html><br>
+  **Used for:** Checking that the ZIP for browsers opens in another program.
+
 - Kitware. (n.d.). *CMake*. Retrieved December 25, 2026, from <https://cmake.org/><br>
   **Used for:** Building AWS-LC and the Windows app.
 
 - Microsoft. (n.d.). *Playwright*. Retrieved December 25, 2026, from <https://playwright.dev/><br>
-  **Used for:** Drawing the app icons from the SVG files, and website screenshots.
+  **Used for:** Drawing the app icons from the SVG files, website screenshots, and trying the page for browsers in Chromium.
 
 - MinGW-w64. (n.d.). *MinGW-w64*. Retrieved December 25, 2026, from <https://www.mingw-w64.org/><br>
   **Used for:** Checking the Windows code from Linux.
+
+- Python Software Foundation. (n.d.). *zipfile: Work with ZIP archives*. Retrieved December 26, 2026, from <https://docs.python.org/3/library/zipfile.html><br>
+  **Used for:** The same check with a second program.
 
 - Robolectric. (n.d.). *Robolectric*. Retrieved December 25, 2026, from <https://robolectric.org/><br>
   **Used for:** Its Android library files, used to check the Kotlin code without the Android SDK.
@@ -620,4 +675,4 @@ Read on 22 December 2026 for [docs/distribution.md](docs/distribution.md), which
 ## Keeping this list up to date
 
 When you add a library, or rely on a new standard, article or documentation page, add it here in the same
-pull request with a sentence on what it was used for. Version numbers are those of Way2Go 0.3.2.
+pull request with a sentence on what it was used for. Version numbers are those of the code for Way2Go 0.4.0.

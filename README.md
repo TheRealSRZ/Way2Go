@@ -54,8 +54,15 @@ the network. On Windows, allow Way2Go on **Private** networks when Windows Firew
   [Offline and hotspots](#offline-and-hotspots) for the details.
 - **Fast:** files go straight from device to device at local network speed, several at once, with
   no size limit. Pick more while something is sending and it waits in the queue. Interrupted transfers
-  resume where they stopped, and Android keeps transfers running in the background. On Windows,
+  resume where they stopped, small files travel together, and Android keeps transfers running in the
+  background. On Windows,
   Way2Go can stay in the notification area when you close its window, and tells you when files arrive.
+- **Files, folders, text and links:** text is encrypted like files, shown only after **Accept**, and
+  never saved.
+- **Works with devices without Way2Go:** an iPhone or a Mac can download your files in its browser,
+  after scanning a QR code or typing an address and an access code. The connection is encrypted, but
+  this is weaker than sending from app to app, because a browser cannot check who it is talking to.
+  See [docs/crypto.md](docs/crypto.md#sharing-with-a-browser).
 - **Private:** your files never leave your network, and nothing is saved until the receiver taps Accept.
   Each file is checked with SHA-256 before it is saved, existing files are never overwritten, and
   disguised or unsafe file names and links are refused. What the app stores is listed in
@@ -64,6 +71,8 @@ the network. On Windows, allow Way2Go on **Private** networks when Windows Firew
   identities signed with both Ed25519 and ML-DSA-65, and a verification code that is new for every
   connection. Details in [docs/crypto.md](docs/crypto.md); risks and their status in
   [docs/threat-model.md](docs/threat-model.md).
+- **Warns about programs:** before you accept, Way2Go says which files can run code, and points out
+  names such as `invoice.pdf.exe`.
 - **Trusted devices:** verify a device once and Way2Go recognises it from then on, warns if its
   identity changes, and can accept files only from trusted devices.
 - **Finds devices on its own:** signed discovery over multicast, with QR pairing codes, typed IP
@@ -95,6 +104,8 @@ A few things to know:
 - **Way2Go never changes the firewall itself.** Windows asks the first time it runs; if you
   cancelled that, Way2Go's home screen shows how to allow it. Keep `way2go.exe` in the same folder,
   because Windows ties the permission to its location.
+- **Android 17 and newer ask before an app may use the local network.** Choose **Allow**, or allow
+  **Nearby devices** for Way2Go in the Android settings later. Without it, no device can be found.
 - **Some hotspots and guest Wi-Fi networks keep devices apart** ("client isolation"). Two devices
   connected to such a network cannot reach each other; the phone running the hotspot can still
   reach each of them. QR pairing or a typed IP address helps only when a network blocks multicast
@@ -154,6 +165,9 @@ way2go-cli discover
 way2go-cli send "PC A" photo.jpg Holiday/
 # ...or by IP address, or with the way2go:// link PC A prints
 way2go-cli send 192.168.1.20 photo.jpg
+
+# For a device without Way2Go: open a page that its browser can download from
+way2go-cli share photo.jpg Holiday/
 ```
 
 Both screens show the same verification code. The sender asks you to confirm that it matches before
@@ -187,7 +201,8 @@ cd app && flutter_rust_bridge_codegen generate
 | 7. v0.3.1 | Mandarin, smaller downloads, smoother transfers, portable Windows app only until it is signed (done) |
 | 8. v0.3.2 | Notifications that pop up during and after transfers (done) |
 | 9. v0.3.3 | Security fixes from a review of the code and the downloads (done) |
-| 10. Next | Sharing text, sending to several devices at once |
+| 10. v0.4 | Send to a browser, text and links, faster small files, Android 17, warnings about programs (next release) |
+| 11. Later | Sending to several devices at once |
 
 ## Contributing
 

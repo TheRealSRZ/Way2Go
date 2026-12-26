@@ -395,8 +395,9 @@ to the table in section 5.
   - D: flooding the user with questions, or the app with huge text.
 - **Controls (v0.4.0):**
   - Text goes through every check that files do. To a device the user has not verified, nothing is
-    sent before the codes were compared, not even that it is text. The sender asks for the feature
-    first, so an older device is told nothing.
+    sent before the codes were compared. The sender asks what the device supports first, as it does for
+    files, so an older device never gets the text. A device that claims not to know text can tell from
+    the end of the connection that this was some, and nothing else.
   - 64 KiB at most, no control characters, nothing empty; the receiver checks before it asks. The
     text is handed to the app only after Accept. The app keeps the last 20 texts and does not let a
     new offer replace one the user has not read.
@@ -443,16 +444,18 @@ while its screen is open. Why it is weaker than a transfer is explained in
 - **Controls:**
   - *Getting in.* A code of 60 random bits, new for each share, in the link behind the QR code or typed.
     Without it the page names neither the files, their number nor this device. Codes are compared in
-    constant time; after 5 wrong ones from an address, or 20 in total, none are looked at for a minute.
+    constant time; after 5 wrong ones from an address, or 1,000 in total, none are looked at for a
+    minute.
     The code is swapped at once for a random session cookie (`__Host-`, `Secure`, `HttpOnly`,
     `SameSite=Strict`) and leaves the address bar.
   - *Websites.* The `Host` header must be this device's own address and port, which stops DNS
     rebinding. A form that `Sec-Fetch-Site` or `Origin` marks as coming from another site is
     refused, and browsers do not send the cookie along with requests from other sites, so those cannot
-    start a download. The link itself may be opened from anywhere. The page cannot be framed.
+    start a download. The link itself may be opened from anywhere, but only as a page of its own, not in
+    a frame or as a picture. The page cannot be framed.
   - *What is served.* Files are asked for by number, never by path. Only files the user picked are
-    opened, when they are asked for, without following links, and only if they are still the same
-    size and were not changed since. Every file is an `application/octet-stream` attachment with `nosniff` and a sandbox policy,
+    opened, when they are asked for, and only if they are still the same size and were not changed
+    since. Links inside a picked folder are left out. Every file is an `application/octet-stream` attachment with `nosniff` and a sandbox policy,
     so none of them ever runs as part of the page.
   - *The page.* No JavaScript at all and a Content Security Policy that allows none. Names are escaped,
     without control, bidirectional or reserved characters. Nothing is cached.
@@ -461,14 +464,18 @@ while its screen is open. Why it is weaker than a transfer is explained in
     except 256 bytes for the code; time limits for the handshake, for each request and for a browser
     that takes no data (2 minutes); 64 sessions; the browser's name is only ever one of a fixed list.
   - *The end.* The page closes when the user stops it or leaves the screen, when Way2Go closes, and after 30
-    minutes in which nobody with the code used it. Running downloads end with it.
+    minutes in which nobody with the code used it. A running download keeps it open that long, and ends
+    when the page closes. Reading a file for a download stops when the browser leaves.
 - **Residual risk:** an active attacker on the network can stand in between, because the browser
   cannot check the certificate and the user is told to go past the warning. The app says that this
   way is weaker, and to compare the address first, which does not help against ARP spoofing. Whoever
   has the code can pass it on, or download as often as they like until the share ends. The certificate
   names this device's addresses on its other networks to anyone nearby who connects. Browsers may
   keep the address in their history; the code in it is worthless once the share has ended. On a
-  shared network, someone can still fill the connections meant for people without the code.
+  shared network, someone can still fill the connections meant for people without the code, or use up
+  the 1,000 wrong codes a minute from many addresses, so that nobody new gets in. On Windows, closing
+  the window can hide Way2Go in the notification area while the page stays open, until it is unused for
+  30 minutes.
 - **Status:** good for what it is; use the app on both sides where it matters.
 
 ### 4.16 Android's local network permission (`LocalNetworkAccess.kt`, `local_network.dart`)
@@ -493,7 +500,8 @@ while its screen is open. Why it is weaker than a transfer is explained in
   Android apps, Office files with macros and disk images. The lists follow what Outlook, Defender,
   Edge and Chromium block or warn about. Before accepting, the user sees how many there are, of what
   kind and what to do, and those files come first in the list, the deceptive ones on top. The marks
-  stay after the transfer. The sender has no say in it: nothing about this is on the network. The
+  stay after the transfer. Each new offer starts at the top of the screen, where the warning is, and
+  for a deceptive name from an untrusted device **Accept** does not stand out. The sender has no say in it: nothing about this is on the network. The
   text is stronger for a device that is not trusted, and stays for a trusted one, because trust
   proves who sends and not what. The name's real ending is always visible (W2G-26).
 - **Not flagged, on purpose:** web pages and pictures (`html`, `svg`), archives (`zip`) and the old

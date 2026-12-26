@@ -2,6 +2,34 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
+## Unreleased
+
+These changes will ship in 0.4.0. It works with devices that have 0.3.3 down to 0.2.1; sending text and
+the faster way to send small files need the new version on both sides.
+
+### Added
+
+- Send files to someone without Way2Go, such as on an iPhone or a Mac: choose **Send to a browser**, and
+  they scan a QR code or type an address and an access code. You see who opened the page and what they
+  downloaded. Several files can be downloaded as one ZIP, and a download that breaks off can carry on.
+  The connection is encrypted, but this is weaker than sending from app to app, because a browser
+  cannot check who it is talking to. The browser shows a warning for that reason, and Way2Go explains
+  it. `way2go-cli share` does the same from the command line.
+- Send text and links: choose **Write text**, or share text to Way2Go from another Android app. The
+  receiver sees it only after tapping **Accept**, and can copy it or open a link after seeing which site
+  it leads to. Way2Go never saves the text, and keeps it out of the history and notifications.
+- A warning before you accept files that can run code: programs, scripts, Android apps, Office files
+  with macros and disk images, and above all files that pose as something else, such as
+  `invoice.pdf.exe`.
+- Android 17: Way2Go asks for the permission to use the local network, and explains what to do if it is
+  missing. Older versions of Android do not ask.
+
+### Changed
+
+- Many small files arrive much faster, because they travel together. In a test with 10 ms of delay on
+  the network, 1,000 files of 20 KB took 0.2 seconds instead of 9.
+- The camera and QR code libraries on Android are up to date (CameraX 1.7.0 and ZXing 3.6.0).
+
 ## 0.3.3
 
 Version 0.3.3 fixes one medium and two low security problems, found in a review of 0.3.2. Please update,
