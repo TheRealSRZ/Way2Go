@@ -148,6 +148,47 @@ void main() {
     expect(backend.responses, [('s1', true)]);
   });
 
+  testWidgets('an offer that replaces another shows its warning at once', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final many = [
+      for (var i = 0; i < 200; i++) file('$i', 'photo $i.jpg', 1000),
+    ];
+    final backend = await offer(tester, many);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('receive-status')), findsNothing);
+    backend
+      ..emit(const NodeEvent.incomingCancelled(session: 's1', byPeer: true))
+      ..emit(
+        NodeEvent.incomingOffer(
+          session: 's2',
+          fingerprint: phoneFingerprint,
+          senderName: 'Pixel',
+          senderKind: DeviceKind.phone,
+          verificationCode: 'QWER5678TYUI',
+          files: [risky.last, ...many],
+          totalSize: BigInt.from(201000),
+          enoughSpace: true,
+        ),
+      );
+    await settle(tester);
+    expect(find.byKey(const Key('receive-status')), findsOneWidget);
+    expect(warning, findsOneWidget);
+  });
+
+  testWidgets('Accept stands back for a disguised program', (tester) async {
+    final accept = find.widgetWithText(FilledButton, en.accept);
+    await offer(tester, risky);
+    expect(find.widgetWithText(OutlinedButton, en.accept), findsOneWidget);
+    expect(accept, findsNothing);
+    await offer(tester, risky, trusted: true);
+    expect(accept, findsOneWidget);
+  });
+
   testWidgets('speaks more softly for a trusted device', (tester) async {
     await offer(tester, risky, trusted: true);
     await tester.scrollUntilVisible(

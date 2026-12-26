@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
 import '../l10n.dart';
+import '../rust/api/types.dart';
 import '../state/incoming.dart';
 import '../state/providers.dart';
 import '../state/received_texts.dart';
@@ -83,6 +84,9 @@ class ReceiveScreen extends ConsumerWidget {
       ),
       body: Readable(
         child: ListView.builder(
+          // Each question starts at the top. Without a key, an offer that replaces another would
+          // open where that one was scrolled to, with its warning out of sight.
+          key: ValueKey((t.session, t.status == IncomingStatus.verifying)),
           padding: const EdgeInsets.all(16),
           // Builds only the files on screen, however many there are.
           itemCount: 1 + t.files.length,
@@ -217,6 +221,10 @@ class ReceiveScreen extends ConsumerWidget {
                   _AcceptButton(
                     // A new offer gets a new button, which starts disabled again.
                     key: ValueKey(t.session),
+                    // Not the obvious choice for a program that poses as something else.
+                    quiet:
+                        trusted == null &&
+                        t.files.firstOrNull?.risk == FileRisk.disguised,
                     onPressed: () => notifier.accept(t.session),
                   ),
                 ],
@@ -270,9 +278,16 @@ class ReceiveScreen extends ConsumerWidget {
 /// app comes back to the front, for example when a click on a notification or the tray icon
 /// opens the window with the button right under the pointer.
 class _AcceptButton extends StatefulWidget {
-  const _AcceptButton({required this.onPressed, super.key});
+  const _AcceptButton({
+    required this.onPressed,
+    required this.quiet,
+    super.key,
+  });
 
   final VoidCallback onPressed;
+
+  /// Whether to look no more important than Decline.
+  final bool quiet;
 
   @override
   State<_AcceptButton> createState() => _AcceptButtonState();
@@ -306,8 +321,11 @@ class _AcceptButtonState extends State<_AcceptButton> {
   }
 
   @override
-  Widget build(BuildContext context) => FilledButton(
-    onPressed: _ready ? widget.onPressed : null,
-    child: Text(context.l10n.accept),
-  );
+  Widget build(BuildContext context) {
+    final onPressed = _ready ? widget.onPressed : null;
+    final label = Text(context.l10n.accept);
+    return widget.quiet
+        ? OutlinedButton(onPressed: onPressed, child: label)
+        : FilledButton(onPressed: onPressed, child: label);
+  }
 }

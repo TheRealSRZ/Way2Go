@@ -273,7 +273,9 @@ void main() {
     handoff.emit(const HandoffReady(text: 'my secret', shareId: 9));
     await settle(tester);
     await openShare(tester);
-    expect(starter.paths.single, ['/tmp/photo.jpg'], reason: 'asked for files');
+    expect(find.text(en.browserFilesOnly), findsOneWidget);
+    expect(find.byType(BrowserShareScreen), findsNothing);
+    expect(starter.paths, isEmpty);
     expect(container(tester).read(readyFilesProvider)?.text, 'my secret');
   });
 
@@ -302,6 +304,7 @@ void main() {
     handoff.emit(const HandoffReady(paths: ['/cache/shared/8/b'], shareId: 8));
     await settle(tester);
     expect(find.byType(BrowserShareScreen), findsOneWidget);
+    expect(find.text(en.browserOthersWait), findsOneWidget);
     expect(starter.last.stops, 0);
     await tester.tap(find.text(en.stopSharing));
     await settle(tester);
@@ -430,12 +433,31 @@ void main() {
     expect(find.text(en.browserEndedTitle), findsOneWidget);
   });
 
-  testWidgets('says why it could not open, and tries again', (tester) async {
+  testWidgets('a second tap opens no second page', (tester) async {
+    await pump(tester);
+    final tile = find.byKey(const Key('browser-share'));
+    await tester.ensureVisible(tile);
+    await tester.pump();
+    await tester.tap(tile);
+    await tester.tap(tile);
+    await settle(tester);
+    expect(starter.paths, hasLength(1));
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.byType(BrowserShareScreen), findsNothing);
+    await openShare(tester);
+    expect(starter.paths, hasLength(2));
+  });
+
+  testWidgets('says what to check if it could not open, and tries again', (
+    tester,
+  ) async {
     starter.error = AnyhowException('no permission\n\nStack backtrace: x');
     await pump(tester);
     await openShare(tester);
     expect(find.text(en.browserFailedTitle), findsOneWidget);
-    expect(find.text('no permission'), findsOneWidget);
+    expect(find.text(en.browserFailedBody), findsOneWidget);
+    expect(onScreen('no permission'), findsNothing);
     starter.error = null;
     await tester.tap(find.text(en.tryAgain));
     await settle(tester);

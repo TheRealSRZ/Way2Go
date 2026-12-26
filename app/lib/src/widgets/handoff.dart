@@ -34,12 +34,20 @@ class HandoffWatcher extends ConsumerWidget {
           incoming != null &&
           (incoming.isPrompt || incoming.status == IncomingStatus.receiving);
       final receiveRoute = ref.read(receiveRouteProvider);
+      var sharing = false;
       Navigator.of(context).popUntil(
         (route) =>
             route.isFirst ||
             (receiving && receiveRoute.owns(route)) ||
-            keepsBrowserShare(ref, route),
+            (sharing = keepsBrowserShare(ref, route)),
       );
+      if (sharing) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(context.l10n.browserOthersWait)),
+          );
+      }
     });
     return child;
   }

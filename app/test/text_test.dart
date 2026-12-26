@@ -166,6 +166,27 @@ void main() {
       expect(backend.sendCalls, isEmpty);
     });
 
+    testWidgets('text is still there after going back, until it is used', (
+      tester,
+    ) async {
+      await pump(tester);
+      Future<void> write() async {
+        await tapVisible(tester, find.text(en.writeText));
+        await settle(tester);
+      }
+
+      await write();
+      await tester.enterText(find.byType(TextField), _secret);
+      await tester.pageBack();
+      await settle(tester);
+      await write();
+      expect(find.text(_secret), findsOneWidget);
+      await tester.tap(find.text(en.chooseDevice));
+      await settle(tester);
+      await write();
+      expect(find.text(_secret), findsNothing);
+    });
+
     testWidgets('Paste, Ctrl+Enter, nothing and too much', (tester) async {
       String? clipboard;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -408,6 +429,20 @@ void main() {
       await tester.tap(find.byTooltip('Dismiss'));
       await settle(tester);
       expect(find.byKey(const Key('received-texts')), findsNothing);
+    });
+
+    testWidgets('many texts leave room for the devices', (tester) async {
+      final backend = await pump(tester);
+      for (final session in ['s1', 's2', 's3', 's4']) {
+        await receive(tester, backend, session: session);
+        await tester.pageBack();
+        await settle(tester);
+      }
+      expect(find.text('Text from Pixel'), findsNWidgets(2));
+      await tapVisible(tester, find.text(en.showAllTexts(4)));
+      await settle(tester);
+      expect(find.text('Text from Pixel'), findsNWidgets(4));
+      expect(find.textContaining('Today, '), findsWidgets);
     });
 
     testWidgets('a transfer that waits for its sender goes on below it', (

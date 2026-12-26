@@ -102,9 +102,9 @@ struct Texts {
 
 const ENGLISH: Texts = Texts {
     lang: "en",
-    enter_code: "Enter the code",
+    enter_code: "Enter the access code",
     enter_code_help: "You can see it in Way2Go on the device that shares the files.",
-    code: "Code",
+    code: "Access code",
     show_files: "Show files",
     wrong_code: "That code is not right. Check it and try again.",
     too_many: "Too many wrong codes. Try again in a minute.",
@@ -123,9 +123,9 @@ const ENGLISH: Texts = Texts {
 
 const MALAY: Texts = Texts {
     lang: "ms",
-    enter_code: "Masukkan kod",
+    enter_code: "Masukkan kod akses",
     enter_code_help: "Anda boleh melihatnya dalam Way2Go pada peranti yang berkongsi fail.",
-    code: "Kod",
+    code: "Kod akses",
     show_files: "Tunjukkan fail",
     wrong_code: "Kod itu tidak betul. Semak dan cuba lagi.",
     too_many: "Terlalu banyak kod yang salah. Cuba lagi dalam satu minit.",

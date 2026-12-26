@@ -764,7 +764,7 @@ fn nearby_from_hit(hit: way2go_core::scan::ScanHit) -> NearbyDevice {
     }
 }
 
-fn failed(reason: SendFailure, message: impl std::fmt::Display) -> SendUpdate {
+pub(crate) fn failed(reason: SendFailure, message: impl std::fmt::Display) -> SendUpdate {
     SendUpdate::Failed {
         reason,
         message: message.to_string(),

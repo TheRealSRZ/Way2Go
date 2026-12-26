@@ -13,7 +13,6 @@ import '../rust/api/browser_share.dart';
 import '../rust/api/types.dart';
 import '../send_flow.dart';
 import '../state/browser_share.dart';
-import '../state/history.dart';
 import '../state/ready_files.dart';
 import '../widgets/common.dart';
 
@@ -28,15 +27,12 @@ bool keepsBrowserShare(WidgetRef ref, Route<dynamic> route) =>
 /// Takes the files that were shared to or dropped on Way2Go, or else asks for some, and opens a
 /// page where browsers can download them. The page is there for as long as its screen is.
 ///
-/// Text that waits for a device stays where it is: browsers only get files.
 Future<void> shareWithBrowser(BuildContext context, WidgetRef ref) async {
   // Without Android's permission no browser could open the page. Whoever says no still gets to the
   // screen, which explains it.
   await ref.read(localNetworkProvider.notifier).ask();
   if (!context.mounted) return;
-  final handedOver = ref.read(readyFilesProvider)?.paths.isNotEmpty ?? false
-      ? ref.read(readyFilesProvider.notifier).take()
-      : null;
+  final handedOver = ref.read(readyFilesProvider.notifier).take();
   final paths =
       handedOver?.paths ?? await ref.read(pathPickerProvider)(context);
   if (paths == null || !context.mounted) return;
@@ -52,24 +48,50 @@ Future<void> shareWithBrowser(BuildContext context, WidgetRef ref) async {
 }
 
 /// The way to [BrowserShareScreen], for below the list of devices.
-class BrowserShareTile extends ConsumerWidget {
+///
+/// Closed while text waits for a device: browsers only get files.
+class BrowserShareTile extends ConsumerStatefulWidget {
   const BrowserShareTile({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final preparing = ref.watch(
-      readyFilesProvider.select((files) => files?.isPreparing ?? false),
+  ConsumerState<BrowserShareTile> createState() => _BrowserShareTileState();
+}
+
+class _BrowserShareTileState extends ConsumerState<BrowserShareTile> {
+  /// From the tap until its screen is closed, so that a second tap does not open another.
+  bool _sharing = false;
+
+  Future<void> _share() async {
+    if (_sharing) return;
+    _sharing = true;
+    try {
+      await shareWithBrowser(context, ref);
+    } finally {
+      _sharing = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (preparing, text) = ref.watch(
+      readyFilesProvider.select(
+        (files) => (files?.isPreparing ?? false, files?.text != null),
+      ),
     );
     return Card(
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         key: const Key('browser-share'),
-        enabled: !preparing,
+        enabled: !preparing && !text,
         leading: const Icon(Icons.language),
         title: Text(context.l10n.browserShareTile),
-        subtitle: Text(context.l10n.browserShareTileBody),
+        subtitle: Text(
+          text
+              ? context.l10n.browserFilesOnly
+              : context.l10n.browserShareTileBody,
+        ),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => shareWithBrowser(context, ref),
+        onTap: _share,
       ),
     );
   }
@@ -179,7 +201,7 @@ class _BrowserShareScreenState extends ConsumerState<BrowserShareScreen> {
             BrowserSharePhase.failed => _Message(
               icon: Icons.error_outline,
               title: l10n.browserFailedTitle,
-              body: share!.failureMessage ?? '',
+              body: l10n.browserFailedBody,
             ),
           },
         ),
@@ -254,7 +276,7 @@ class _BrowserShareScreenState extends ConsumerState<BrowserShareScreen> {
         Text(l10n.browserFiles, style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          visibleName(ItemSummary.ofFiles(share.files).text(l10n)),
+          visibleName(share.summary.text(l10n)),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.bodyMedium,

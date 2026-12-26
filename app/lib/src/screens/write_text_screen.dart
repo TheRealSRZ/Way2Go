@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n.dart';
@@ -16,22 +17,44 @@ Future<String?> writeText(BuildContext context, {String? deviceName}) =>
       ),
     );
 
+/// Text the user has begun to write. Only in memory. Files shared from another app or going back
+/// close the screen, and must not take the text with them.
+class TextDraftNotifier extends Notifier<String> {
+  @override
+  String build() => '';
+
+  void keep(String text) => state = text;
+}
+
+final textDraftProvider = NotifierProvider<TextDraftNotifier, String>(
+  TextDraftNotifier.new,
+);
+
 /// A field for the text, and Paste. See [writeText].
-class WriteTextScreen extends StatefulWidget {
+class WriteTextScreen extends ConsumerStatefulWidget {
   const WriteTextScreen({this.deviceName, super.key});
 
   final String? deviceName;
 
   @override
-  State<WriteTextScreen> createState() => _WriteTextScreenState();
+  ConsumerState<WriteTextScreen> createState() => _WriteTextScreenState();
 }
 
 enum _Problem { empty, tooLong }
 
-class _WriteTextScreenState extends State<WriteTextScreen> {
-  final _controller = TextEditingController();
+class _WriteTextScreenState extends ConsumerState<WriteTextScreen> {
+  late final TextDraftNotifier _draft;
+  late final TextEditingController _controller;
   final _focus = FocusNode();
   _Problem? _problem;
+
+  @override
+  void initState() {
+    super.initState();
+    _draft = ref.read(textDraftProvider.notifier);
+    _controller = TextEditingController(text: ref.read(textDraftProvider))
+      ..addListener(() => _draft.keep(_controller.text));
+  }
 
   @override
   void dispose() {
@@ -72,7 +95,9 @@ class _WriteTextScreenState extends State<WriteTextScreen> {
       _focus.requestFocus();
       return;
     }
-    Navigator.of(context).pop(_controller.text);
+    final text = _controller.text;
+    _draft.keep('');
+    Navigator.of(context).pop(text);
   }
 
   @override

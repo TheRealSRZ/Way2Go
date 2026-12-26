@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../rust/api/types.dart';
+import 'history.dart' show clockProvider;
 
 /// Text from another device that this user accepted.
 class IncomingMessage {
@@ -10,6 +11,7 @@ class IncomingMessage {
     required this.senderName,
     required this.senderKind,
     required this.text,
+    required this.time,
   });
 
   /// The transfer it came with.
@@ -20,6 +22,9 @@ class IncomingMessage {
   final String senderName;
   final DeviceKind senderKind;
   final ReceivedText text;
+
+  /// When it was accepted.
+  final DateTime time;
 }
 
 /// Received texts, newest first, until the user is done with them.
@@ -47,6 +52,7 @@ class ReceivedTextsNotifier extends Notifier<List<IncomingMessage>> {
       senderName: senderName,
       senderKind: senderKind,
       text: text,
+      time: ref.read(clockProvider)(),
     ),
     ...state.take(_max - 1),
   ];

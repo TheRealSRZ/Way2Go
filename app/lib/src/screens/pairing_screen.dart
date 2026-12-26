@@ -92,6 +92,7 @@ class _ShowCodeState extends ConsumerState<_ShowCode> {
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
+          const LocalNetworkCard(),
           Text(
             l10n.showCodeHelp,
             textAlign: TextAlign.center,

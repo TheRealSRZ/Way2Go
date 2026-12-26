@@ -5,9 +5,11 @@ use std::sync::Arc;
 use flutter_rust_bridge::frb;
 use way2go_core::uri::PairingUri;
 
-use crate::api::types::{NearbyDevice, NodeConfig, NodeEvent, PairingLink, SendTarget, SendUpdate};
+use crate::api::types::{
+    NearbyDevice, NodeConfig, NodeEvent, PairingLink, SendFailure, SendTarget, SendUpdate,
+};
 use crate::frb_generated::StreamSink;
-use crate::node::Node;
+use crate::node::{Emit, Node, failed};
 
 /// Discovery, receiving and sending for this device. Create one with [`Way2GoNode::start`]
 /// when the app opens; dropping it stops everything.
@@ -129,15 +131,12 @@ impl Way2GoNode {
         pin: Option<String>,
         updates: StreamSink<SendUpdate>,
     ) -> anyhow::Result<()> {
-        self.inner.send(
-            id,
-            &target,
-            paths,
-            pin,
-            Arc::new(move |update| {
-                let _ = updates.add(update);
-            }),
-        )
+        let emit: Emit<SendUpdate> = Arc::new(move |update| {
+            let _ = updates.add(update);
+        });
+        let started = self.inner.send(id, &target, paths, pin, emit.clone());
+        report(started, &emit);
+        Ok(())
     }
 
     /// Sends text, such as a link, of up to 64 KiB. Everything else is as in
@@ -151,15 +150,12 @@ impl Way2GoNode {
         pin: Option<String>,
         updates: StreamSink<SendUpdate>,
     ) -> anyhow::Result<()> {
-        self.inner.send_text(
-            id,
-            &target,
-            &text,
-            pin,
-            Arc::new(move |update| {
-                let _ = updates.add(update);
-            }),
-        )
+        let emit: Emit<SendUpdate> = Arc::new(move |update| {
+            let _ = updates.add(update);
+        });
+        let started = self.inner.send_text(id, &target, &text, pin, emit.clone());
+        report(started, &emit);
+        Ok(())
     }
 
     /// Records that the user compared the codes after `SendUpdate::ConfirmCode` and they match,
@@ -173,6 +169,14 @@ impl Way2GoNode {
     #[frb(sync)]
     pub fn cancel_send(&self, id: u32) -> bool {
         self.inner.cancel_send(id)
+    }
+}
+
+/// Tells the app when a send could not even start. The result of a function with a stream reaches
+/// nobody in Dart, and its stream would end without a word.
+fn report(started: anyhow::Result<()>, emit: &Emit<SendUpdate>) {
+    if let Err(e) = started {
+        emit(failed(SendFailure::Other, e));
     }
 }
 

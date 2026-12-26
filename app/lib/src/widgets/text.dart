@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
 import '../l10n.dart';
+import '../screens/history_screen.dart' show formatWhen;
 import '../screens/received_text_screen.dart';
 import '../state/received_texts.dart';
 import '../state/trusted.dart';
@@ -38,11 +39,21 @@ class TextPreview extends StatelessWidget {
 
 /// The texts that arrived and that the user is not done with, on the home screen. Says who they
 /// are from and not what they say, because others may see the screen.
-class ReceivedTextsCard extends ConsumerWidget {
+class ReceivedTextsCard extends ConsumerStatefulWidget {
   const ReceivedTextsCard({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ReceivedTextsCard> createState() => _ReceivedTextsCardState();
+}
+
+class _ReceivedTextsCardState extends ConsumerState<ReceivedTextsCard> {
+  /// More than this many would push the devices off the screen.
+  static const _few = 2;
+
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
     final texts = ref.watch(receivedTextsProvider);
     if (texts.isEmpty) return const SizedBox.shrink();
     final trusted = ref.watch(trustedProvider);
@@ -54,7 +65,7 @@ class ReceivedTextsCard extends ConsumerWidget {
         clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
-            for (final t in texts)
+            for (final t in _all ? texts : texts.take(_few))
               ListTile(
                 key: ValueKey(t.session),
                 leading: const Icon(Icons.notes),
@@ -63,6 +74,7 @@ class ReceivedTextsCard extends ConsumerWidget {
                     trusted[t.fingerprint]?.displayName ?? t.senderName,
                   ),
                 ),
+                subtitle: Text(formatWhen(context, t.time)),
                 trailing: IconButton(
                   tooltip: l10n.dismiss,
                   icon: const Icon(Icons.close),
@@ -75,6 +87,11 @@ class ReceivedTextsCard extends ConsumerWidget {
                     builder: (_) => ReceivedTextScreen(message: t),
                   ),
                 ),
+              ),
+            if (!_all && texts.length > _few)
+              TextButton(
+                onPressed: () => setState(() => _all = true),
+                child: Text(l10n.showAllTexts(texts.length)),
               ),
           ],
         ),

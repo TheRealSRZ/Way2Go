@@ -496,6 +496,7 @@ Map<String, Future<void> Function(WidgetTester)> scenes() => {
             hidden: 12,
             link: TextLink(address: 'https://$host/', host: host),
           ),
+          time: DateTime(2026, 9, 30),
         ),
       ),
     );

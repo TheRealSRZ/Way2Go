@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge.dart'
-    show AnyhowException;
 
 import '../l10n.dart';
 import '../picked_copies.dart';
@@ -109,8 +107,8 @@ class BrowserShareState {
     this.files = const [],
     this.totalSize = 0,
     this.links = const [],
+    this.summary = const ItemSummary(''),
     this.visitors = const {},
-    this.failureMessage,
   });
 
   final BrowserSharePhase phase;
@@ -126,14 +124,14 @@ class BrowserShareState {
   final List<TransferFile> files;
   final int totalSize;
 
+  /// [files] in a few words.
+  final ItemSummary summary;
+
   /// One address for each network this device is on.
   final List<BrowserShareLink> links;
 
   /// Who opened the page, by [BrowserVisitor.id].
   final Map<int, BrowserVisitor> visitors;
-
-  /// Why it could not start, from the core and in English.
-  final String? failureMessage;
 
   bool get isOpen => phase == BrowserSharePhase.open;
 
@@ -153,6 +151,7 @@ class BrowserShareState {
     code: code,
     files: files,
     totalSize: totalSize,
+    summary: summary,
     links: links ?? this.links,
     visitors: visitors ?? this.visitors,
   );
@@ -221,16 +220,16 @@ class BrowserShareNotifier extends Notifier<BrowserShareState?> {
         code: share.code,
         files: files,
         totalSize: files.fold(0, (sum, f) => sum + f.size.toInt()),
+        summary: ItemSummary.ofFiles(files),
         links: share.links(),
       );
-    } on Object catch (e) {
+    } on Object {
       if (run != _run) return;
       _close();
       state = BrowserShareState(
         phase: BrowserSharePhase.failed,
         paths: paths,
         shareId: shareId,
-        failureMessage: _reason(e),
       );
     }
   }
@@ -397,10 +396,6 @@ class BrowserShareNotifier extends Notifier<BrowserShareState?> {
           );
     }
   }
-
-  /// The core's words. Whatever follows the first line is for developers.
-  static String _reason(Object error) =>
-      (error is AnyhowException ? error.message : '$error').split('\n').first;
 }
 
 /// A visitor while a batch of events is taken over.
