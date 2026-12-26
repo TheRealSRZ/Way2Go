@@ -366,5 +366,10 @@
   "guideShare": "Atau bermula dari apl lain: kongsi fail ke Way2Go, kemudian pilih peranti.",
   "guideDrag": "Atau seret fail ke tetingkap Way2Go, kemudian pilih peranti.",
   "guideReceive": "Untuk menerima, biarkan Way2Go terbuka. Anda akan nampak siapa yang menghantar, kemudian pilih Terima atau Tolak.",
-  "guideOpenAgain": "Anda boleh membuka panduan ini semula dari Tetapan."
+  "guideOpenAgain": "Anda boleh membuka panduan ini semula dari Tetapan.",
+  "localNetworkBlocked": "Way2Go memerlukan kebenaran anda untuk mencari dan menghubungi peranti dalam Wi-Fi anda.",
+  "localNetworkAskHelp": "Tanpa kebenaran ini, peranti ini tidak dapat menghantar atau menerima. Apabila Android bertanya, pilih Benarkan.",
+  "localNetworkSettingsHelp": "Tanpa kebenaran ini, peranti ini tidak dapat menghantar atau menerima. Pada halaman yang dibuka, pilih Kebenaran, kemudian Peranti berdekatan, kemudian Benarkan.",
+  "allowLocalNetwork": "Benarkan akses",
+  "guideLocalNetwork": "Android akan bertanya sama ada Way2Go boleh menyambung ke peranti berdekatan. Pilih Benarkan. Jika tidak, peranti anda tidak dapat berhubung antara satu sama lain."
 }

@@ -71,6 +71,7 @@ Future<FakeBackend> pumpApp(
   FileHandoff? handoff,
   DesktopShell? shell,
   bool canScan = false,
+  Duration? autoScanDelay,
   List<Override> overrides = const [],
 }) async {
   final backend = FakeBackend(fingerprint: myFingerprint)
@@ -100,7 +101,7 @@ Future<FakeBackend> pumpApp(
           historyStore ?? MemoryJsonStore(),
         ),
         cryptoSummaryProvider.overrideWithValue('w2g-pq1: test'),
-        autoScanDelayProvider.overrideWithValue(null),
+        autoScanDelayProvider.overrideWithValue(autoScanDelay),
         canScanProvider.overrideWithValue(canScan),
         pathPickerProvider.overrideWithValue((_) async => pick),
         fileHandoffProvider.overrideWithValue(handoff),

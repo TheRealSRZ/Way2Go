@@ -366,5 +366,10 @@
   "guideShare": "也可以从其他应用开始：将文件分享到 Way2Go，然后选择设备。",
   "guideDrag": "也可以将文件拖到 Way2Go 窗口，然后选择设备。",
   "guideReceive": "要接收文件，请保持 Way2Go 打开。你会看到是谁在发送，然后选择“接受”或“拒绝”。",
-  "guideOpenAgain": "你可以随时在“设置”中再次打开本指南。"
+  "guideOpenAgain": "你可以随时在“设置”中再次打开本指南。",
+  "localNetworkBlocked": "Way2Go 需要你的允许，才能查找和连接你 Wi-Fi 中的设备。",
+  "localNetworkAskHelp": "没有这项权限，本设备无法发送或接收。安卓系统询问时，请选择“允许”。",
+  "localNetworkSettingsHelp": "没有这项权限，本设备无法发送或接收。请在打开的页面中依次选择“权限”“附近的设备”“允许”。",
+  "allowLocalNetwork": "允许访问",
+  "guideLocalNetwork": "安卓系统会询问是否允许 Way2Go 连接附近的设备。请选择“允许”，否则你的设备无法互相连接。"
 }

@@ -353,6 +353,19 @@ to the table in section 5.
   updates wait 5 days like the others. Windows signing through SignPath is deliberately
   deferred by the maintainer, so SmartScreen and antivirus warnings remain likely until then.
 
+### 4.16 Android's local network permission (`LocalNetworkAccess.kt`, `local_network.dart`)
+
+- **Threats:** D (without the permission Android 17 drops everything, and the app looks broken), S (an
+  attacker on the network wants the user to believe something about the permission).
+- **Controls:** whether it is missing comes only from Android, never from anything on the network. The
+  card and the question are fixed texts. The button opens only Way2Go's own page in the Android
+  settings. While blocked, the core sends and retries no more than usual and the scan stays off.
+- **Effect on security:** a gain. Someone who declines keeps Way2Go off the local network for good,
+  whatever the app does. Granting it gives Way2Go nothing it did not have before Android 17.
+- **Residual risk:** Android's question speaks of nearby devices in general, and its group also covers
+  Bluetooth and UWB permissions. Way2Go declares none of those, so it cannot get them.
+- **Status:** good.
+
 ## 5. Findings and their status
 
 Severity is for v0.1 for W2G-01 to W2G-15, and for v0.2.0 from W2G-16 on, which a second review

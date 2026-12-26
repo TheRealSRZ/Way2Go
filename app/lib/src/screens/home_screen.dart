@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../android/local_network.dart';
 import '../brand.dart';
 import '../format.dart';
 import '../l10n.dart';
@@ -85,6 +86,7 @@ class HomeScreen extends ConsumerWidget {
               const _StartupNoticeBanner(),
               const _ReceivingOffBanner(),
               const _ActiveTransfers(),
+              const LocalNetworkCard(),
               const NetworkHints(),
               const ReadyFilesCard(),
               const UpdateCard(),
@@ -535,6 +537,13 @@ class _EnterAddressDialogState extends ConsumerState<EnterAddressDialog> {
         setState(() {
           _busy = false;
           _error = l10n.ownAddressError;
+        });
+      }
+    } on LocalNetworkBlocked {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = l10n.localNetworkBlocked;
         });
       }
     } on Object {

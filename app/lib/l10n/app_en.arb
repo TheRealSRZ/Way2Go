@@ -1558,5 +1558,25 @@
   "guideShare": "Or start in another app: share files to Way2Go, then choose a device.",
   "guideDrag": "Or drag files onto the Way2Go window, then choose a device.",
   "guideReceive": "To receive, keep Way2Go open. You see who is sending, then choose Accept or Decline.",
-  "guideOpenAgain": "You can open this guide again from Settings."
+  "guideOpenAgain": "You can open this guide again from Settings.",
+  "localNetworkBlocked": "Way2Go needs your permission to find and reach devices on your Wi-Fi.",
+  "@localNetworkBlocked": {
+    "description": "Android 17 and newer, while the user has not allowed it"
+  },
+  "localNetworkAskHelp": "Without it, this device can't send or receive. When Android asks, choose Allow.",
+  "@localNetworkAskHelp": {
+    "description": "Below localNetworkBlocked. Allow is the button in Android's own question"
+  },
+  "localNetworkSettingsHelp": "Without it, this device can't send or receive. On the page that opens, choose Permissions, then Nearby devices, then Allow.",
+  "@localNetworkSettingsHelp": {
+    "description": "Below localNetworkBlocked. The names are those in the Android settings"
+  },
+  "allowLocalNetwork": "Allow access",
+  "@allowLocalNetwork": {
+    "description": "Button that makes Android ask"
+  },
+  "guideLocalNetwork": "Android asks if Way2Go may connect to nearby devices. Choose Allow, or your devices can't reach each other.",
+  "@guideLocalNetwork": {
+    "description": "In the guide, on Android 17 and newer"
+  }
 }

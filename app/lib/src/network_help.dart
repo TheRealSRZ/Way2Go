@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'android/local_network.dart';
 import 'l10n.dart';
 import 'rust/api/network.dart' as rn;
 import 'rust/api/network.dart' show WindowsFirewall, WindowsSettingsPage;
@@ -213,6 +214,15 @@ class _NetworkHintsState extends ConsumerState<NetworkHints> {
       (_, empty) => _onListEmpty(empty),
       fireImmediately: true,
     );
+    ref.listenManual(localNetworkProvider.select((a) => a.isBlocked), (
+      _,
+      blocked,
+    ) {
+      // Nobody could be found until now: the wait for the first device starts again.
+      if (blocked || ref.read(nearbyProvider).devices.isNotEmpty) return;
+      _onListEmpty(false);
+      _onListEmpty(true);
+    });
   }
 
   @override
@@ -260,7 +270,10 @@ class _NetworkHintsState extends ConsumerState<NetworkHints> {
       quietTooLong: _quietTooLong,
       sendCouldNotConnect: failedToConnect,
     ).where((h) => !_dismissed.contains(h)).toList();
-    if (hints.isEmpty) return const SizedBox.shrink();
+    // While Android keeps Way2Go off the network, LocalNetworkCard says so: that is the reason, not
+    // anything these would guess at.
+    final blocked = ref.watch(localNetworkProvider).isBlocked;
+    if (hints.isEmpty || blocked) return const SizedBox.shrink();
     return Column(
       children: [
         for (final hint in hints)

@@ -52,6 +52,7 @@ a small phone with large text.
 | nickname | 备注名 |
 | notification area | 通知区域 |
 | pair / re-pair | 配对 / 重新配对 |
+| permission (of Android) | 权限 |
 | queue | 队列, 排队 |
 | secure storage | 安全存储 |
 | transfer | 传输 |
@@ -80,6 +81,7 @@ a small phone with large text.
 | nickname | nama panggilan |
 | notification / notification area | pemberitahuan / kawasan pemberitahuan |
 | pair / re-pair | gandingkan / gandingkan semula |
+| permission (of Android) | kebenaran |
 | queue | giliran |
 | quit | keluar |
 | receive / receiving | terima / penerimaan |

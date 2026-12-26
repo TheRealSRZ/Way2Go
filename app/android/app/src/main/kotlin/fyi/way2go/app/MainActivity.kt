@@ -53,6 +53,7 @@ class MainActivity : FlutterActivity() {
         shares = ShareReceiver(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         WebPages.register(this, flutterEngine.dartExecutor.binaryMessenger)
         flutterEngine.plugins.add(QrScannerPlugin())
+        flutterEngine.plugins.add(LocalNetworkAccess())
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
