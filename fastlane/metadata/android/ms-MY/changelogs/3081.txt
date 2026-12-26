@@ -1,0 +1,5 @@
+- Hantar fail ke iPhone, Mac atau mana-mana peranti tanpa Way2Go: peranti itu memuat turunnya dalam penyemak imbas.
+- Hantar teks dan pautan. Teks hanya dipaparkan selepas diterima, dan tidak pernah disimpan.
+- Folder dengan banyak fail kecil sampai dengan lebih pantas.
+- Amaran sebelum anda menerima fail yang boleh menjalankan kod.
+- Sedia untuk Android 17, yang bertanya sebelum apl boleh menggunakan rangkaian setempat.

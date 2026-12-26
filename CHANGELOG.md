@@ -2,10 +2,14 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
-## Unreleased
+## 0.4.0
 
-These changes will ship in 0.4.0. It works with devices that have 0.3.3 down to 0.2.1; sending text and
-the faster way to send small files need the new version on both sides.
+Version 0.4.0 can send to devices without Way2Go, through their browser, and sends text, links and many
+small files. It works with devices that have 0.3.3 down to 0.2.1. Sending text and the faster way to
+send small files need the new version on both sides.
+
+**Windows:** quit Way2Go, unzip this version into the folder of the old one, replacing its files, and
+open `way2go.exe`. In the same folder, Windows Firewall does not ask again.
 
 ### Added
 
