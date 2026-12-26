@@ -371,9 +371,10 @@ async fn relay(target: SocketAddr, rtt: Duration, fault: Option<Fault>) -> Socke
 #[tokio::test]
 async fn a_slow_answer_is_waited_for_once_and_not_for_every_file() {
     let mut pc = Pc::start(|_| {}).await;
-    // Two round trips each, three at a time, would take 10 seconds.
+    // Two round trips each, three at a time, would take 40 seconds. Saving the files takes a few
+    // on a slow disk, however they are sent.
     let (src, files) = folder(&[500; 300]);
-    let addr = relay(pc.receiver.local_addr(), Duration::from_millis(50), None).await;
+    let addr = relay(pc.receiver.local_addr(), Duration::from_millis(200), None).await;
     let started = Instant::now();
     start_sending(addr, &pc, files, |_| {})
         .end()
@@ -381,7 +382,7 @@ async fn a_slow_answer_is_waited_for_once_and_not_for_every_file() {
         .0
         .unwrap();
     let took = started.elapsed();
-    assert!(took < Duration::from_secs(5), "took {took:?}");
+    assert!(took < Duration::from_secs(20), "took {took:?}");
     pc.log().await;
     assert_same(src.path(), pc.dir.path());
 }

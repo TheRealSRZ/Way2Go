@@ -107,7 +107,7 @@ async fn route(state: &Arc<State>, client: &Client, req: Request<Incoming>) -> R
                 open_link(state, client, language, session, code, &req)
             } else if path == "/" {
                 match session {
-                    Some(_) => html(StatusCode::OK, page::file_list(language, &state.list)),
+                    Some(_) => html(StatusCode::OK, state.list_page(language)),
                     None => html(StatusCode::OK, page::enter_code(language, None)),
                 }
             } else if path == page::ALL || path.starts_with("/f/") {
@@ -172,9 +172,11 @@ fn open_link(
     req: &Request<Incoming>,
 ) -> Reply {
     let fetch = |name: &'static str| header_text(req.headers(), &HeaderName::from_static(name));
-    // Only for opening a page. Otherwise any website could use up someone's tries by asking for
-    // pictures at this address.
-    if fetch("sec-fetch-mode").is_some_and(|mode| mode != "navigate") {
+    // Only for opening a page of its own. Otherwise any website could quietly use up someone's
+    // tries by asking for pictures or frames at this address.
+    if fetch("sec-fetch-mode").is_some_and(|mode| mode != "navigate")
+        || fetch("sec-fetch-dest").is_some_and(|dest| dest != "document")
+    {
         return text(StatusCode::FORBIDDEN, "open this address as a page");
     }
     let cookie = if session.is_some() {
@@ -623,7 +625,7 @@ fn respond(status: StatusCode, content_type: &'static str, body: Bytes) -> Reply
     reply
 }
 
-fn html(status: StatusCode, page: String) -> Reply {
+fn html(status: StatusCode, page: impl Into<Bytes>) -> Reply {
     respond(status, "text/html; charset=utf-8", page.into())
 }
 

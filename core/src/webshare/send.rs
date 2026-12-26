@@ -18,7 +18,7 @@ use tokio::sync::mpsc;
 use super::files::SharedFile;
 
 /// Size of one buffer.
-const CHUNK: usize = 256 << 10;
+pub(super) const CHUNK: usize = 256 << 10;
 /// Buffers waiting between disk and network.
 const AHEAD: usize = 2;
 
@@ -26,8 +26,12 @@ const AHEAD: usize = 2;
 /// start of the file or ZIP if the browser has it already.
 pub(super) struct Out {
     tx: mpsc::Sender<io::Result<Bytes>>,
+    /// Empty until there is something to put in it.
     buf: BytesMut,
+    /// How much of `buf` is filled.
     len: usize,
+    /// Bytes still to come, so that a small file gets a small buffer.
+    left: u64,
     /// Buffers handed over. Once the network is done with one, it is used again.
     used: VecDeque<Bytes>,
     /// Bytes still to leave out.
@@ -35,13 +39,23 @@ pub(super) struct Out {
 }
 
 impl Out {
-    fn new(tx: mpsc::Sender<io::Result<Bytes>>, skip: u64) -> Self {
+    pub(super) fn new(tx: mpsc::Sender<io::Result<Bytes>>, skip: u64, left: u64) -> Self {
         Self {
             tx,
-            buf: BytesMut::zeroed(CHUNK),
+            buf: BytesMut::new(),
             len: 0,
+            left,
             used: VecDeque::with_capacity(AHEAD + 2),
             skip,
+        }
+    }
+
+    /// Fails once the browser has gone or the share has ended.
+    pub(super) fn check(&self) -> io::Result<()> {
+        if self.tx.is_closed() {
+            Err(io::ErrorKind::BrokenPipe.into())
+        } else {
+            Ok(())
         }
     }
 
@@ -66,7 +80,7 @@ impl Out {
         let skipped = self.skip_up_to(bytes.len() as u64);
         let mut rest = &bytes[usize::try_from(skipped).unwrap_or(bytes.len())..];
         while !rest.is_empty() {
-            let n = rest.len().min(CHUNK - self.len);
+            let n = rest.len().min(self.room());
             self.buf[self.len..self.len + n].copy_from_slice(&rest[..n]);
             rest = &rest[n..];
             self.advance(n)?;
@@ -83,7 +97,7 @@ impl Out {
         mut look: impl FnMut(&[u8]),
     ) -> io::Result<()> {
         while left > 0 {
-            let room = CHUNK - self.len;
+            let room = self.room();
             let want = usize::try_from(left).unwrap_or(room).min(room);
             let part = &mut self.buf[self.len..self.len + want];
             let got = file.read(part)?;
@@ -97,9 +111,17 @@ impl Out {
         Ok(())
     }
 
+    /// Free bytes in the buffer: at least one.
+    fn room(&mut self) -> usize {
+        if self.buf.is_empty() {
+            self.buf = self.fresh();
+        }
+        self.buf.len() - self.len
+    }
+
     fn advance(&mut self, n: usize) -> io::Result<()> {
         self.len += n;
-        if self.len == CHUNK {
+        if self.len == self.buf.len() {
             self.flush()
         } else {
             Ok(())
@@ -112,9 +134,9 @@ impl Out {
         if self.len == 0 {
             return Ok(());
         }
-        let next = self.fresh();
-        let mut full = std::mem::replace(&mut self.buf, next);
+        let mut full = std::mem::take(&mut self.buf);
         full.truncate(self.len);
+        self.left = self.left.saturating_sub(self.len as u64);
         self.len = 0;
         let full = full.freeze();
         self.used.push_back(full.clone());
@@ -124,14 +146,18 @@ impl Out {
     }
 
     fn fresh(&mut self) -> BytesMut {
+        let size = match usize::try_from(self.left) {
+            Ok(left @ 1..CHUNK) => left,
+            _ => CHUNK,
+        };
         if self.used.len() > AHEAD
             && let Some(oldest) = self.used.pop_front()
             && let Ok(mut buf) = oldest.try_into_mut()
         {
-            buf.resize(CHUNK, 0);
+            buf.resize(size, 0);
             return buf;
         }
-        BytesMut::zeroed(CHUNK)
+        BytesMut::zeroed(size)
     }
 }
 
@@ -146,7 +172,7 @@ pub(super) fn stream(
 ) -> Body {
     let (tx, rx) = mpsc::channel(AHEAD);
     tokio::task::spawn_blocking(move || {
-        let mut out = Out::new(tx.clone(), skip);
+        let mut out = Out::new(tx.clone(), skip, len);
         if let Err(e) = produce(&mut out).and_then(|()| out.flush()) {
             // Nobody is there to hear it if the browser has gone.
             let _ = tx.blocking_send(Err(e));

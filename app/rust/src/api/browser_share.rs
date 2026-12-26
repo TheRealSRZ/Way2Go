@@ -29,7 +29,7 @@ impl Drop for BrowserShare {
 }
 
 /// One address the page can be opened at.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct BrowserShareLink {
     /// Network interface name, such as `wlan0` or `Wi-Fi`.
     pub interface_name: String,

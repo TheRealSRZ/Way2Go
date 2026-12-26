@@ -17,11 +17,13 @@ use std::time::UNIX_EPOCH;
 use crc32fast::Hasher;
 
 use super::files::SharedFile;
-use super::send::Out;
+use super::send::{CHUNK, Out};
 
 /// From this size on, a file's checksum follows it instead of coming first. A phone reads this
 /// much in a fraction of a second.
 const CHECKSUM_LAST: u64 = 64 << 20;
+/// Files up to this size are held in memory for a moment, so that they are read only once.
+const READ_ONCE: u64 = 1 << 20;
 /// Largest size, offset and count without ZIP64. The all-ones values mean "see the ZIP64 record".
 const MAX_32: u64 = 0xFFFF_FFFE;
 const MAX_16: usize = 0xFFFE;
@@ -109,16 +111,18 @@ impl Entry {
         if self.central_zip64_len() > 0 { 45 } else { 20 }
     }
 
-    /// The file's checksum, reading all of it unless that was done before.
-    fn checksum(&self, file: &SharedFile, open: &mut File) -> io::Result<u32> {
+    /// The file's checksum, reading all of it unless that was done before. Fails if whoever
+    /// `out` leads to has gone, so that nobody can keep the disk busy after they left.
+    fn checksum(&self, file: &SharedFile, open: &mut File, out: &Out) -> io::Result<u32> {
         if let Some(&crc) = self.crc.get() {
             return Ok(crc);
         }
         open.seek(SeekFrom::Start(0))?;
         let mut hasher = Hasher::new();
-        let mut buf = vec![0u8; 256 << 10];
+        let mut buf = vec![0u8; CHUNK];
         let mut left = self.size;
         while left > 0 {
+            out.check()?;
             let want = usize::try_from(left).unwrap_or(buf.len()).min(buf.len());
             let got = open.read(&mut buf[..want])?;
             if got == 0 {
@@ -128,7 +132,36 @@ impl Entry {
             left -= got as u64;
         }
         file.unchanged(open)?;
-        Ok(*self.crc.get_or_init(|| hasher.finalize()))
+        self.same_checksum(hasher.finalize())
+    }
+
+    /// Keeps `crc`, or makes sure that it is the one from before.
+    fn same_checksum(&self, crc: u32) -> io::Result<u32> {
+        if *self.crc.get_or_init(|| crc) == crc {
+            Ok(crc)
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the file changed while it was sent",
+            ))
+        }
+    }
+
+    /// Reads a small file into `content` and returns its checksum.
+    fn read_small(
+        &self,
+        file: &SharedFile,
+        open: &mut File,
+        content: &mut Vec<u8>,
+    ) -> io::Result<u32> {
+        content.clear();
+        // One byte more would show that it has grown.
+        open.take(self.size + 1).read_to_end(content)?;
+        if content.len() as u64 != self.size {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        file.unchanged(open)?;
+        self.same_checksum(crc32fast::hash(content))
     }
 
     fn write_local_header(&self, out: &mut Vec<u8>, crc: u32) {
@@ -270,6 +303,7 @@ impl Archive {
     /// the plan was made for. Blocks, so call it from a thread of its own.
     pub(super) fn write(&self, files: &[SharedFile], out: &mut Out) -> io::Result<()> {
         let mut head = Vec::with_capacity(1024);
+        let mut content = Vec::new();
         for (entry, file) in self.entries.iter().zip(files) {
             let head_len = entry.local_header_len();
             if out.pass_over(head_len + entry.size + entry.descriptor_len()) {
@@ -277,10 +311,18 @@ impl Archive {
             }
             head.clear();
             let mut open = file.open()?;
+            if entry.size <= READ_ONCE {
+                let crc = entry.read_small(file, &mut open, &mut content)?;
+                entry.write_local_header(&mut head, crc);
+                debug_assert_eq!(head.len() as u64, head_len);
+                out.write(&head)?;
+                out.write(&content)?;
+                continue;
+            }
             let crc = if entry.checksum_last() {
                 0
             } else {
-                entry.checksum(file, &mut open)?
+                entry.checksum(file, &mut open, out)?
             };
             entry.write_local_header(&mut head, crc);
             debug_assert_eq!(head.len() as u64, head_len);
@@ -293,17 +335,12 @@ impl Archive {
                 hasher.update(bytes);
             })?;
             file.unchanged(&open)?;
-            if skipped == 0
-                && *entry.crc.get_or_init(|| hasher.clone().finalize()) != hasher.finalize()
-            {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "the file changed while it was sent",
-                ));
+            if skipped == 0 {
+                entry.same_checksum(hasher.finalize())?;
             }
             if entry.checksum_last() {
                 head.clear();
-                entry.write_descriptor(&mut head, entry.checksum(file, &mut open)?);
+                entry.write_descriptor(&mut head, entry.checksum(file, &mut open, out)?);
                 out.write(&head)?;
             }
         }
@@ -312,7 +349,7 @@ impl Archive {
             // Known by now, unless the browser came back for the last part only.
             let crc = match entry.crc.get() {
                 Some(&crc) => crc,
-                None => entry.checksum(file, &mut file.open()?)?,
+                None => entry.checksum(file, &mut file.open()?, out)?,
             };
             entry.write_central_header(&mut head, crc);
             out.write(&head)?;
@@ -427,6 +464,23 @@ mod tests {
         ] {
             assert_eq!(dos_time(seconds), want, "{seconds}");
         }
+    }
+
+    #[test]
+    fn nothing_more_is_read_for_a_browser_that_left() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["a", "b"] {
+            std::fs::write(dir.path().join(name), vec![1u8; 3 << 20]).unwrap();
+        }
+        let paths = [dir.path().join("a"), dir.path().join("b")];
+        let files = crate::transfer::collect_files(&paths).unwrap();
+        let files = super::super::files::prepare(files).unwrap();
+        let archive = Archive::new(&files, 0);
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        drop(rx);
+        let result = archive.write(&files, &mut Out::new(tx, 0, archive.size));
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::BrokenPipe);
+        assert!(archive.entries.iter().all(|e| e.crc.get().is_none()));
     }
 
     /// Files over 4 GB cannot be part of a test that runs everywhere, but the plan and the

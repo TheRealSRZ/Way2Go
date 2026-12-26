@@ -15,12 +15,12 @@ use tokio_rustls::{TlsAcceptor, TlsConnector};
 use tokio_util::sync::CancellationToken;
 use way2go_core::tls::{self, SessionCertificate};
 use way2go_core::transfer::{
-    FileOffer, IncomingOffer, MAX_TEXT_BYTES, OfferRequest, OfferText, connect,
+    FileOffer, IncomingOffer, MAX_TEXT_BYTES, OfferRequest, OfferText, OutgoingFile, connect,
 };
 use way2go_core::{
     Authenticated, CodeConfirmation, DeviceInfo, DeviceType, Error, Fingerprint, Identity,
     Receiver, ReceiverConfig, ReceiverEvent, Recipient, Result, SendEvent, SendOptions,
-    authenticate_client, authenticate_server, send_text,
+    authenticate_client, authenticate_server, send_files, send_text,
 };
 
 const WAIT: Duration = Duration::from_secs(20);
@@ -597,4 +597,54 @@ async fn file_offers_look_as_they_did() {
         .await
         .unwrap();
     assert!(info.features.iter().any(|f| f == "text"));
+}
+
+/// While codes are compared, sending text looks the same as sending files: one question about the
+/// device, then the comparison.
+#[tokio::test]
+async fn an_unverified_device_cannot_tell_text_from_files() {
+    let features = r#","features":["verify","text"]"#;
+    let mut heard = Vec::new();
+    for text in [true, false] {
+        let (addr, _, device) = listening_device(features).await;
+        let to = unverified().0;
+        let mut sending = if text {
+            Sending::start(addr, to, SECRET, Some("4821"))
+        } else {
+            let source = std::env::current_exe().unwrap();
+            let file = OutgoingFile {
+                size: source.metadata().unwrap().len(),
+                source,
+                name: "secret.pdf".into(),
+                folder: None,
+            };
+            let mut options = SendOptions::new(DeviceInfo::new("Sender", DeviceType::Phone));
+            options.pin = Some("4821".into());
+            let (tx, events) = mpsc::unbounded_channel();
+            let cancel = CancellationToken::new();
+            let me = Arc::new(Identity::generate().unwrap());
+            let task = tokio::spawn(send_files(
+                me,
+                addr,
+                to,
+                vec![file],
+                options,
+                tx,
+                cancel.clone(),
+            ));
+            Sending {
+                events,
+                cancel,
+                task,
+            }
+        };
+        let event = timeout(WAIT, sending.events.recv()).await.unwrap();
+        assert!(matches!(event, Some(SendEvent::ConfirmCode(_))));
+        sending.cancel.cancel();
+        assert!(matches!(sending.result().await, Err(Error::Cancelled)));
+        heard.push(String::from_utf8(device.await.unwrap()).unwrap());
+    }
+    assert!(heard[0].starts_with("GET /api/v1/info "), "{}", heard[0]);
+    assert_eq!(heard[0].matches("/api/v1/info ").count(), 1);
+    assert_eq!(heard[0], heard[1]);
 }

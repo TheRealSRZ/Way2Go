@@ -353,6 +353,12 @@ async fn a_link_on_another_website_still_works() {
         assert_eq!(answer.status, 403);
         assert!(answer.header("set-cookie").is_none());
     }
+    for dest in ["iframe", "frame", "object", "embed"] {
+        let header = format!("{other}Sec-Fetch-Dest: {dest}\r\n");
+        let answer = ask(s.addr, "GET", &s.link_path(), &header).await;
+        assert_eq!(answer.status, 403, "{dest}");
+        assert!(answer.header("set-cookie").is_none());
+    }
 }
 
 #[tokio::test]
@@ -696,7 +702,7 @@ fn unzip(zip: &[u8]) -> Vec<ZipEntry> {
 fn trip(dir: &Path) {
     let trip = dir.join("Trip");
     fs::create_dir_all(trip.join("Day 1")).unwrap();
-    fs::write(trip.join("照片 1.jpg"), pattern(400_000)).unwrap();
+    fs::write(trip.join("照片 1.jpg"), pattern(1_400_000)).unwrap();
     fs::write(trip.join("Day 1/notes.txt"), b"sunny").unwrap();
     fs::write(trip.join("Day 1/empty"), b"").unwrap();
     // Large enough for its checksum to come after it.
@@ -729,7 +735,7 @@ async fn everything_at_once_as_a_zip() {
     );
     assert_eq!(entries[1].1, b"sunny");
     assert!(entries[2].1 == pattern((64 << 20) + 5));
-    assert!(entries[3].1 == pattern(400_000));
+    assert!(entries[3].1 == pattern(1_400_000));
 
     // Carrying on from any place gives the same bytes, also when nothing was read before: a
     // share of the same files that has not worked out any checksum yet.
@@ -742,7 +748,8 @@ async fn everything_at_once_as_a_zip() {
         first_header,
         1000,
         40 << 20,
-        len - 450_000,
+        len - 1_200_000,
+        len - 1_450_000,
         len - 100,
         len - 1,
     ] {

@@ -277,6 +277,9 @@ fn broken(job: &Job, end: &End, claim: Option<&Claim>) {
         let session = inner.session.as_mut().filter(|s| s.id == job.session_id);
         let Some(session) = session else { return };
         session.batch_broken = true;
+        // Files that arrived whole may still be on their way to the disk. They must not make the
+        // receiver look busy to a sender that starts over.
+        job.stop.cancel();
     }
     if let Some(claim) = claim {
         job.state.emit(ReceiverEvent::Interrupted {

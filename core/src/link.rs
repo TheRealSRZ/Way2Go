@@ -109,13 +109,9 @@ fn checked_host(authority: &str) -> Option<String> {
     };
     let port = checked_port(port)?;
     // As browsers do, so that full-width letters and capitals lead where the user is told. Case
-    // can undo the normal form, so it is made last as well.
-    let name: String = name
-        .nfkc()
-        .collect::<String>()
-        .to_lowercase()
-        .nfkc()
-        .collect();
+    // can undo the normal form, so it is made last as well. Letter by letter, because a whole
+    // word would get a final sigma where browsers leave the usual one.
+    let name: String = name.nfkc().flat_map(char::to_lowercase).nfkc().collect();
     let labels: Vec<&str> = name.split('.').collect();
     let last = labels.last()?;
     let looks_numeric = last.bytes().all(|b| b.is_ascii_digit())
@@ -438,6 +434,11 @@ mod tests {
             (
                 "https://\u{939}\u{93f}\u{928}\u{94d}\u{926}\u{940}.example/",
                 "xn--j2bd4cyah0f.example",
+            ),
+            // A capital sigma at the end of a word is not a final one to a browser.
+            (
+                "https://\u{39d}\u{395}\u{39f}\u{3a3}.example/",
+                "xn--qxaphq.example",
             ),
             // Full-width letters and dots are what a browser makes of them.
             ("https://\u{FF45}vil\u{FF0E}example/", "evil.example"),

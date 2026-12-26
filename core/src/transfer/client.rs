@@ -794,9 +794,13 @@ async fn confirm_code(
     conn: &mut Connection,
     sender: &DeviceInfo,
     confirmation: &CodeConfirmation,
+    info: Option<InfoResponse>,
     events: &mpsc::UnboundedSender<SendEvent>,
 ) -> Result<()> {
-    let info = tokio::time::timeout(VERIFY_TIMEOUT, conn.info()).await??;
+    let info = match info {
+        Some(info) => info,
+        None => tokio::time::timeout(VERIFY_TIMEOUT, conn.info()).await??,
+    };
     if !has_feature(&info.features, FEATURE_VERIFY) {
         // No fallback: a device in the middle could claim to be old to skip the check.
         return Err(Error::CannotVerify);
@@ -814,18 +818,20 @@ async fn confirm_code(
 }
 
 /// Makes sure that `conn` leads to the device the user means, comparing codes if nothing else
-/// vouches for it. Until this has succeeded, nothing about what is being sent may go out.
+/// vouches for it. Until this has succeeded, nothing about what is being sent may go out. `info` is
+/// what the device says about itself, if it was asked already: asking twice would stand out.
 pub(super) async fn check_recipient(
     conn: &mut Connection,
     recipient: &Recipient,
     sender: &DeviceInfo,
+    info: Option<InfoResponse>,
     events: &mpsc::UnboundedSender<SendEvent>,
     cancel: &CancellationToken,
 ) -> Result<()> {
     if let Recipient::Unverified { confirmation, .. } = recipient {
         tokio::select! {
             () = cancel.cancelled() => return Err(Error::Cancelled),
-            result = confirm_code(conn, sender, confirmation, events) => result?,
+            result = confirm_code(conn, sender, confirmation, info, events) => result?,
         }
     }
     let _ = events.send(SendEvent::Connected(conn.peer().clone()));
@@ -856,7 +862,15 @@ pub async fn send_files(
         conn = connect(&identity, addr, recipient.fingerprint()) => conn?,
     };
     let peer = first.peer().clone();
-    check_recipient(&mut first, &recipient, &options.sender, &events, &cancel).await?;
+    check_recipient(
+        &mut first,
+        &recipient,
+        &options.sender,
+        None,
+        &events,
+        &cancel,
+    )
+    .await?;
 
     let offer = OfferRequest {
         sender: options.sender.clone(),
@@ -891,19 +905,7 @@ pub async fn send_files(
         session: session.clone(),
     });
 
-    let mut queue = Queue::new(options.batch && has_feature(&accepted.features, FEATURE_BATCH));
-    for (file, offered) in files.into_iter().zip(&offer.files) {
-        let token = accepted
-            .tokens
-            .get(&offered.id)
-            .ok_or_else(|| Error::Protocol("receiver sent no token for a file".into()))?
-            .clone();
-        queue.push(Queued {
-            id: offered.id.clone(),
-            file,
-            token,
-        });
-    }
+    let queue = queued(files, &offer, &accepted, options.batch)?;
     let workers = options
         .parallel
         .clamp(1, MAX_PARALLEL_UPLOADS)
@@ -947,6 +949,30 @@ pub async fn send_files(
         return Err(e);
     }
     Ok(peer)
+}
+
+/// The accepted files with their tokens, ready to be sent. `batch` is whether this side wants
+/// small files to travel together.
+fn queued(
+    files: Vec<OutgoingFile>,
+    offer: &OfferRequest,
+    accepted: &OfferResponse,
+    batch: bool,
+) -> Result<Queue> {
+    let mut queue = Queue::new(batch && has_feature(&accepted.features, FEATURE_BATCH));
+    for (file, offered) in files.into_iter().zip(&offer.files) {
+        let token = accepted
+            .tokens
+            .get(&offered.id)
+            .ok_or_else(|| Error::Protocol("receiver sent no token for a file".into()))?
+            .clone();
+        queue.push(Queued {
+            id: offered.id.clone(),
+            file,
+            token,
+        });
+    }
+    Ok(queue)
 }
 
 #[derive(Clone)]

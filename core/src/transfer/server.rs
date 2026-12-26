@@ -520,11 +520,12 @@ struct Session {
 }
 
 impl Session {
-    /// Whether an upload or resume check is running for any file.
+    /// Whether an upload or resume check is running for any file. One that was told to stop, or
+    /// whose sender is gone, does not count: it only has what it received left to save.
     fn busy(&self) -> bool {
         self.files
             .values()
-            .any(|f| matches!(f.state, FileState::Busy { .. }))
+            .any(|f| matches!(&f.state, FileState::Busy { stop } if !stop.is_cancelled()))
     }
 
     /// How long this session may sit idle before it is dropped.

@@ -29,9 +29,10 @@ mod zip;
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use bytes::Bytes;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
@@ -43,7 +44,7 @@ use tokio_util::sync::CancellationToken;
 
 use self::files::SharedFile;
 use self::http::TOKEN_BYTES;
-use self::page::FileList;
+use self::page::{FileList, Language};
 use self::stall::StallGuard;
 use self::zip::Archive;
 use crate::error::{Error, Result};
@@ -64,9 +65,12 @@ pub const MAX_CONNECTIONS_PER_IP: usize = 10;
 
 /// Characters in a code: 12 of 5 bits each.
 const CODE_CHARS: usize = 12;
-/// Wrong codes from one address, and from all together, before none are looked at for a minute.
+/// Wrong codes from one address before none from there are looked at for a minute.
 const MAX_WRONG_CODES: u32 = 5;
-const MAX_GLOBAL_WRONG_CODES: u32 = 20;
+/// The same for all addresses together. A device can give itself many addresses, so this is high:
+/// otherwise anyone on the network could keep everybody out. Guessing 1,000 of 2^60 codes a minute
+/// gets nowhere.
+const MAX_GLOBAL_WRONG_CODES: u32 = 1000;
 /// Browsers let in at once. The one that was quiet for longest makes room.
 const MAX_SESSIONS: usize = 64;
 /// Largest request line and headers together.
@@ -146,7 +150,8 @@ pub enum ShareEvent {
         /// Bytes sent, counted from the start of the file.
         sent: u64,
     },
-    /// The last byte was sent.
+    /// The end of the file was sent. A browser has all of it then, unless it asked for the last
+    /// part alone.
     DownloadFinished {
         /// [`Visitor::id`].
         visitor: u32,
@@ -186,7 +191,7 @@ pub struct Visitor {
 }
 
 /// One address a share can be opened at.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ShareLink {
     /// Network interface name, such as `wlan0` or `Wi-Fi`.
     pub interface: String,
@@ -196,6 +201,16 @@ pub struct ShareLink {
     pub address: String,
     /// The address with the code in it, for a QR code. Whoever has it can download the files.
     pub link: String,
+}
+
+impl std::fmt::Debug for ShareLink {
+    /// Leaves out the link, which holds the code.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ShareLink")
+            .field("interface", &self.interface)
+            .field("address", &self.address)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A running share. Dropping it stops it.
@@ -341,6 +356,8 @@ struct State {
     archive: Option<Archive>,
     archive_name: String,
     list: FileList,
+    /// The page with the list, once for each language it was asked for in.
+    list_pages: [OnceLock<Bytes>; 3],
     guard: Mutex<AttemptGuard>,
     sessions: Mutex<Sessions>,
     events: mpsc::UnboundedSender<ShareEvent>,
@@ -385,12 +402,20 @@ impl State {
             archive: (files.len() > 1).then(|| Archive::new(&files, utc_offset)),
             archive_name: archive_name(&files),
             list: FileList::new(device, &files),
+            list_pages: Default::default(),
             files: Arc::new(files),
             guard: Mutex::new(AttemptGuard::new(MAX_WRONG_CODES, MAX_GLOBAL_WRONG_CODES)),
             sessions: Mutex::default(),
             events,
             last_used: Mutex::new(Instant::now()),
         })
+    }
+
+    /// The page with the list of files.
+    fn list_page(&self, language: Language) -> Bytes {
+        self.list_pages[language as usize]
+            .get_or_init(|| page::file_list(language, &self.list).into())
+            .clone()
     }
 
     fn emit(&self, event: ShareEvent) {
