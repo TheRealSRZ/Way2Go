@@ -64,9 +64,11 @@ void main() {
     WidgetTester tester, {
     KindChooser? chooser,
     bool found = true,
+    DateTime Function()? clock,
   }) async {
     final backend = await pumpApp(
       tester,
+      clock: clock,
       historyStore: historyStore,
       overrides: [
         textToolsProvider.overrideWithValue(tools),
@@ -494,7 +496,11 @@ void main() {
   testWidgets('history says that it was text, never what or how long', (
     tester,
   ) async {
-    final backend = await pump(tester);
+    // The real time has the length of the text in its digits now and then.
+    final backend = await pump(
+      tester,
+      clock: () => DateTime.utc(2026, 9, 30, 12),
+    );
     await receive(tester, backend);
     container(tester)
         .read(sendQueueProvider.notifier)
