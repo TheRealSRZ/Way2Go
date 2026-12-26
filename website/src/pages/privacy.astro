@@ -21,7 +21,7 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
       share. They never pass through a server run by Way2Go or anyone else.
     </p>
     <p data-i18n="privacy.this-page-describes-version">
-      This page describes version 0.3.3. In 0.2.1 and older, the Android app read QR codes with
+      This page describes version 0.4.0. In 0.2.1 and older, the Android app read QR codes with
       Google's ML Kit library, which contains Google's own usage reporting and may contact Google
       when your phone is online. It never got your files. Version 0.3.0 no longer includes it.
     </p>
@@ -79,7 +79,9 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
         <strong>History,</strong> if turned on: for each finished transfer, the time, sent or
         received, the other device's name, the name of the first file or folder, the number of
         files, the total size and how it ended. At most 200 entries, kept forever, for 30 days or
-        for 7 days, as you choose. Never file paths, IP addresses or fingerprints.
+        for 7 days, as you choose. Never file paths, IP addresses or fingerprints. For text, only that
+        it was text. For someone who downloaded with a browser, the kind of browser as the name, such
+        as "Safari (iPhone)".
       </li>
       <li data-i18n="privacy.received-files-in-the">
         <strong>Received files,</strong> in the folder you choose (by default <code>Downloads/Way2Go</code>).
@@ -88,17 +90,27 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
       <li data-i18n="privacy.files-you-pick-or">
         <strong>Files you pick or share on Android:</strong> Way2Go sends from a private copy, because
         Android gives only limited access to the originals. It is deleted when the transfer is over,
-        or the next time Way2Go starts. Up to 0.3.0, copies of files you picked stayed in the app's cache.
+        when you stop sharing with a browser, or the next time Way2Go starts. Up to 0.3.0, copies of files you picked stayed in the app's cache.
       </li>
     </ul>
     <p data-i18n="privacy.the-list-of-nearby">
       The list of nearby devices and their addresses, verification codes, and the paths of files
       you send are held in memory only and never saved. Way2Go writes no log files.
     </p>
+    <p data-i18n="privacy.text-you-send-or">
+      Text you send or receive is never saved either. Received text is gone when you close it, or when
+      Way2Go closes. It reaches the clipboard only when you press <strong>Copy</strong>; Windows may
+      then keep it in its clipboard history, if you turned that on. A link opens in your browser only
+      when you press <strong>Open link</strong>.
+    </p>
+    <p data-i18n="privacy.while-you-share-with">
+      While you share with a browser, Way2Go also holds in memory the access code, and the address and
+      kind of each browser that opened the page. It forgets them when sharing ends.
+    </p>
     <p data-i18n="privacy.notifications-are-handed-to">
       Notifications are handed to Android or Windows, which may keep them until you clear them. They
       hold the other device's name, the number of files and their total size, never file names or
-      verification codes.
+      verification codes. For text, they say only that it is text.
     </p>
   </section>
 
@@ -143,6 +155,19 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
         the files, over post-quantum encrypted connections, and your PIN entry if it asked for one.
         Nothing is saved until the receiver accepts. From version 0.2.1, a receiver you haven't
         verified yet gets only your device's name and type until you confirm that the codes match.
+      </li>
+      <li data-i18n="privacy.when-you-send-text">
+        When you send text, it reaches the other device along with the request, over the same protected
+        connection. Way2Go there says only that it is text and how long it is, and shows it after
+        Accept.
+      </li>
+      <li data-i18n="privacy.when-you-send-to">
+        When you send to a browser, whoever has the access code sees your device's name and the names,
+        folders and sizes of the files, and can download them until you stop. Anyone nearby who
+        connects without the code learns only that Way2Go is sharing something, and your device's
+        addresses on the local network. The connection is encrypted, but it withstands future quantum
+        computers only if the browser supports that. The browser stores one cookie, which is useless
+        once sharing ends.
       </li>
     </ul>
   </section>

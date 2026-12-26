@@ -19,16 +19,16 @@ const docs = `${repo}/blob/main/docs`;
     </p>
   </section>
 
-  <article class="release" id="v0.3.3">
+  <article class="release" id="v0.4.0">
     <div class="release-head">
-      <h2 data-i18n="changelog.version-0-3-3">Version 0.3.3</h2>
+      <h2 data-i18n="changelog.version-0-4-0">Version 0.4.0</h2>
       <span class="release-tag" data-i18n="changelog.latest">Latest</span>
       <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
     </div>
-    <p class="lead" data-i18n="changelog.version-0-3-3-fixes">
-      Version 0.3.3 fixes one medium and two low security problems, found in our own review of 0.3.2.
-      Please update, above all on Windows. It works with devices that have 0.3.2, 0.3.1, 0.3.0 or
-      0.2.1.
+    <p class="lead" data-i18n="changelog.version-0-4-0-sends">
+      Version 0.4.0 can send to devices without Way2Go, through their browser. It also sends text and
+      links, and many small files much faster. It works with devices that have 0.2.1 to 0.3.3. Sending
+      text, and the faster way to send small files, need the new version on both sides.
     </p>
 
     <div class="callout">
@@ -41,6 +41,55 @@ const docs = `${repo}/blob/main/docs`;
         </p>
       </div>
     </div>
+
+    <h3 data-i18n="changelog.everywhere">Everywhere</h3>
+    <ul>
+      <li data-i18n="changelog.send-to-a-browser">
+        <strong>Send to a browser:</strong> someone without Way2Go, such as on an iPhone or a Mac,
+        scans a QR code or types an address and an access code, and downloads your files. You see who
+        opened the page and what they downloaded. Several files can come as one ZIP, and a download
+        that breaks off can carry on.
+      </li>
+      <li data-i18n="changelog.the-browser-shows-a">
+        The browser shows a warning, because it cannot check who it is talking to. The connection is
+        encrypted, but this is weaker than sending from app to app. Way2Go explains the warning.
+      </li>
+      <li data-i18n="changelog.write-text-choose">
+        <strong>Write text:</strong> send text or a link, or share it to Way2Go from another Android
+        app. The receiver sees it only after tapping Accept, and can copy it, or open a link after
+        seeing which site it leads to. Way2Go never saves the text, and keeps it out of the history
+        and notifications.
+      </li>
+      <li data-i18n="changelog.a-warning-shows-before">
+        A warning shows before you accept files that can run code: programs, scripts, Android apps,
+        Office files with macros and disk images, and above all files that pose as something else,
+        such as <code>invoice.pdf.exe</code>.
+      </li>
+      <li data-i18n="changelog.many-small-files-arrive">
+        Many small files arrive much faster, because they travel together. In a test on a network with
+        10 ms of delay, 1,000 files of 20 KB took 0.2 seconds instead of 9.
+      </li>
+    </ul>
+
+    <h3 data-i18n="changelog.android">Android</h3>
+    <ul>
+      <li data-i18n="changelog.on-android-17-way2go">
+        On Android 17, Way2Go asks for the permission to use the local network, and explains what to do
+        if it is missing. Older versions of Android do not ask.
+      </li>
+    </ul>
+  </article>
+
+  <article class="release" id="v0.3.3">
+    <div class="release-head">
+      <h2 data-i18n="changelog.version-0-3-3">Version 0.3.3</h2>
+      <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
+    </div>
+    <p class="lead" data-i18n="changelog.version-0-3-3-fixes">
+      Version 0.3.3 fixes one medium and two low security problems, found in our own review of 0.3.2.
+      Please update, above all on Windows. It works with devices that have 0.3.2, 0.3.1, 0.3.0 or
+      0.2.1.
+    </p>
 
     <h3 data-i18n="changelog.windows">Windows</h3>
     <ul>
