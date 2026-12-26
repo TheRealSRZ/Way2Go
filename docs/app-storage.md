@@ -22,13 +22,15 @@ lists everything the Flutter app (Windows and Android) stores, where, and how it
 | Settings | `<app>/settings.json` | Device name, folder for received files, whether a PIN is set (not the PIN), theme, language (`system`, `en`, `ms` or `zh`), history on/off and how long to keep it, receiving on/off, "Only accept from trusted devices", whether the first-time guide was seen, "Check for new versions" (off unless turned on). Used on Windows only: what closing the window does (ask, keep running, quit) and notifications on/off. | App folder. |
 | Update checks | `<app>/updates.json` | When Way2Go last asked GitHub for the newest version, the version number it got, and the version whose card you dismissed. Does not exist until the first check. | App folder. |
 | Trusted devices | `<app>/trusted.json` | For each device the user verified: its fingerprint (public), the name it last gave, a nickname if the user set one, its kind (phone, tablet, PC) and when it was verified. At most 100. | App folder. Verification codes are never stored. |
-| History | `<app>/history.json` | For each finished transfer: time, sent or received, the other device's name and kind, the name of the first file or folder and how many others there were ("Trip and 3 more"), number of files, total size and how it ended. At most 200 entries, kept forever, 30 days or 7 days as the user chooses. | App folder. Never file paths, IP addresses or fingerprints. Can be turned off and cleared. |
-| Shared files (Android) | The app's private cache, `cache/shared` | Copies of files another app shared to Way2Go, needed because Android gives only short-lived access to the originals. | Other apps cannot read it. Deleted when the transfer is over or turned down; anything left is deleted the next time Way2Go starts. |
-| Picked files (Android) | The app's private cache, `cache/file_picker` | Copies of files you picked to send, made by the file picker because Android gives no path to the originals. | Other apps cannot read it. Deleted when the transfer is sent, cancelled or removed from the list; anything left is deleted the next time Way2Go starts. Up to 0.3.0 they stayed. |
+| History | `<app>/history.json` | For each finished transfer: time, sent or received, the other device's name and kind, the name of the first file or folder and how many others there were ("Trip and 3 more"), number of files, total size and how it ended. For someone who downloaded with a browser, one entry with the kind of browser as the name, such as "Safari (iPhone)". At most 200 entries, kept forever, 30 days or 7 days as the user chooses. | App folder. Never file paths, IP addresses or fingerprints. Can be turned off and cleared. |
+| Shared files (Android) | The app's private cache, `cache/shared` | Copies of files another app shared to Way2Go, needed because Android gives only short-lived access to the originals. | Other apps cannot read it. Deleted when the transfer is over or turned down, or when you stop sharing with a browser; anything left is deleted the next time Way2Go starts. |
+| Picked files (Android) | The app's private cache, `cache/file_picker` | Copies of files you picked to send, made by the file picker because Android gives no path to the originals. | Other apps cannot read it. Deleted when the transfer is sent, cancelled or removed from the list, or when you stop sharing with a browser; anything left is deleted the next time Way2Go starts. Up to 0.3.0 they stayed. |
 | Received files | The folder chosen in Settings (default `Downloads/Way2Go`; `Documents/Way2Go` if Way2Go itself was unzipped there) | The files. While a file is arriving it is named `*.way2go-part`; partial files are deleted if the transfer fails or is cancelled. | Ordinary files, readable like any download. |
 
 Held in memory only, never saved: the list of nearby devices and their IP addresses, verification
 codes, the queue of transfers with the paths of files being sent, and where each received file was saved.
+While you share with a browser, also the code, the page's certificate and key, and the address and kind of
+each browser that opened the page. All of that is forgotten when sharing ends.
 
 ## Language
 
@@ -116,6 +118,11 @@ This goes only to devices on the local network (Wi-Fi or hotspot), never to the 
 - When sending: the names, folders and sizes of the files on offer, then the files, over
   post-quantum TLS; and the PIN, if the receiver asks for one. A receiver Way2Go does not know yet
   gets only this device's name and kind until you have confirmed the verification code.
+- When sharing with a browser: whoever has the code sees this device's name and the names, folders
+  and sizes of the files, and can download them until you stop. Anyone nearby who connects without
+  the code learns that Way2Go is sharing something, and this device's local addresses from the page's
+  certificate. The browser stores one cookie, which it normally drops when it is closed and which is useless
+  once sharing ends.
 
 ## Update checks
 

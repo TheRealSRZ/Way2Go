@@ -325,6 +325,26 @@ the save folder tree that were last written more than an hour ago (left by a cra
 never follows or deletes links, goes at most 32 folders deep and looks at no more than 100,000
 entries.
 
+## 4. Pages for browsers
+
+Not part of the protocol between Way2Go devices: a separate HTTPS server, only while the user shares
+files with a browser ([why it is weaker](crypto.md#sharing-with-a-browser)). TLS 1.3 with ALPN
+`http/1.1`, TCP port `52021` or any free one. Other apps should not build on it; it can change at any time.
+
+| Request | Answer |
+| --- | --- |
+| `GET /` | The list of files with a session, else a form for the code (`200`) |
+| `POST /` | `code=...`, at most 256 bytes. Right: a session cookie and `303` to `/`. Wrong: `403`; too many: `429` |
+| `GET /s/<code>` | The link in the QR code. As above, by `GET` |
+| `GET /f/<n>` | File number `n`, from 0 |
+| `GET /all.zip` | All files, stored without compression, ZIP64 where needed |
+| `GET /style.css`, `GET /icon.svg` | What the page looks like |
+
+`HEAD` works wherever `GET` does, except for the link. Downloads have a `Content-Length`, a strong `ETag` and
+`Accept-Ranges: bytes`, and honour one `Range` with `If-Range`, so browsers can resume them; the ZIP
+too, since it is built the same way each time. The code has 12 characters of the alphabet of the
+verification code, and capitals, spaces and dashes do not matter.
+
 ## Versioning
 
 `v` in the hello and the `/api/v1` prefix change together. A device that sees a higher major

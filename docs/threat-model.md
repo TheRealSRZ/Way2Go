@@ -63,6 +63,9 @@ to the table in section 5.
    256 KB at most, no redirects, and only a version number of the form `1.2.3` is taken from it. A
    false answer can at worst name a version that does not exist, or hide one that does. Nothing is
    downloaded or run, and the page that **See what's new** opens is fixed in the app.
+6. **Browsers to core (optional).** Only while the user shares files with a browser, a second server
+   answers on TCP 52021. Every request is hostile, also from someone who has the code: a browser
+   proves no identity (see 4.14).
 
 ## 3. Attackers
 
@@ -352,6 +355,47 @@ to the table in section 5.
   (W2G-24). The Gradle download is checked against its published SHA-256, and Dart package
   updates wait 5 days like the others. Windows signing through SignPath is deliberately
   deferred by the maintainer, so SmartScreen and antivirus warnings remain likely until then.
+
+### 4.14 Sharing with a browser (`core/src/webshare`)
+
+The user can let someone without Way2Go download files from a page on this device. The server is
+separate from the transfer server, on its own TCP port (52021, or any free one), and is there only
+while its screen is open. Why it is weaker than a transfer is explained in
+[crypto.md](crypto.md#sharing-with-a-browser).
+
+- **Threats:** S/T/I (someone in between shows a certificate of their own, A1/A3), I (guessing the
+  code; a website open in a browser on the same network reaches the page; other files than the
+  picked ones), T (a file name that runs as HTML or a script), D (holding connections open).
+- **Controls:**
+  - *Getting in.* A code of 60 random bits, new for each share, in the link behind the QR code or typed.
+    Without it the page names neither the files, their number nor this device. Codes are compared in
+    constant time; after 5 wrong ones from an address, or 20 in total, none are looked at for a minute.
+    The code is swapped at once for a random session cookie (`__Host-`, `Secure`, `HttpOnly`,
+    `SameSite=Strict`) and leaves the address bar.
+  - *Websites.* The `Host` header must be this device's own address and port, which stops DNS
+    rebinding. A form that `Sec-Fetch-Site` or `Origin` marks as coming from another site is
+    refused, and browsers do not send the cookie along with requests from other sites, so those cannot
+    start a download. The link itself may be opened from anywhere. The page cannot be framed.
+  - *What is served.* Files are asked for by number, never by path. Only files the user picked are
+    opened, when they are asked for, without following links, and only if they are still the same
+    size and were not changed since. Every file is an `application/octet-stream` attachment with `nosniff` and a sandbox policy,
+    so none of them ever runs as part of the page.
+  - *The page.* No JavaScript at all and a Content Security Policy that allows none. Names are escaped,
+    without control, bidirectional or reserved characters. Nothing is cached.
+  - *Limits.* Only private, link-local or same-network addresses; 10 connections per address and 32
+    in total, with as many again kept for those who have the code; 16 KB of headers; no request bodies
+    except 256 bytes for the code; time limits for the handshake, for each request and for a browser
+    that takes no data (2 minutes); 64 sessions; the browser's name is only ever one of a fixed list.
+  - *The end.* The page closes when the user stops it or leaves the screen, when Way2Go closes, and after 30
+    minutes in which nobody with the code used it. Running downloads end with it.
+- **Residual risk:** an active attacker on the network can stand in between, because the browser
+  cannot check the certificate and the user is told to go past the warning. The app says that this
+  way is weaker, and to compare the address first, which does not help against ARP spoofing. Whoever
+  has the code can pass it on, or download as often as they like until the share ends. The certificate
+  names this device's addresses on its other networks to anyone nearby who connects. Browsers may
+  keep the address in their history; the code in it is worthless once the share has ended. On a
+  shared network, someone can still fill the connections meant for people without the code.
+- **Status:** good for what it is; use the app on both sides where it matters.
 
 ## 5. Findings and their status
 
