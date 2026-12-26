@@ -34,7 +34,7 @@ enum TransferOutcome {
 ///
 /// Kept deliberately small: no file paths, addresses or fingerprints. Only the name of the
 /// first file or folder, how many there were, their total size, the other device's name and
-/// how it ended.
+/// how it ended. Of text it only says that it was text, not even how long: it may be a password.
 @immutable
 class HistoryEntry {
   const HistoryEntry({
@@ -47,6 +47,7 @@ class HistoryEntry {
     required this.totalBytes,
     required this.outcome,
     this.more = 0,
+    this.isText = false,
   });
 
   final DateTime time;
@@ -66,8 +67,14 @@ class HistoryEntry {
   final int totalBytes;
   final TransferOutcome outcome;
 
-  /// What was transferred, for a list.
+  /// Whether this was text rather than files.
+  final bool isText;
+
   ItemSummary get items => ItemSummary(label, more);
+
+  /// What was transferred, for a list.
+  String itemsText(AppLocalizations l10n) =>
+      isText ? l10n.kindText : items.text(l10n);
 
   Map<String, Object?> toJson() => {
     't': time.toUtc().toIso8601String(),
@@ -78,6 +85,7 @@ class HistoryEntry {
     if (more > 0) 'more': more,
     'files': fileCount,
     'bytes': totalBytes,
+    if (isText) 'text': true,
     'outcome': outcome.name,
   };
 
@@ -109,6 +117,7 @@ class HistoryEntry {
       fileCount: files is int ? files : 0,
       totalBytes: bytes is int ? bytes : 0,
       outcome: outcome,
+      isText: json['text'] == true,
     );
   }
 
@@ -200,8 +209,8 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
     });
     ref.listen(incomingProvider, (previous, next) {
       for (final t in [next?.paused, next]) {
-        // Without files it never got as far as an offer.
-        if (t == null || t.files.isEmpty) continue;
+        // Without files or text it never got as far as an offer.
+        if (t == null || t.files.isEmpty && !t.isText) continue;
         if (t.status != IncomingStatus.finished &&
             t.status != IncomingStatus.cancelled) {
           continue;
@@ -296,6 +305,7 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
       fileCount: t.files.isEmpty ? t.paths.length : t.files.length,
       totalBytes: t.totalSize,
       outcome: outcome,
+      isText: t.isText,
     );
   }
 
@@ -323,6 +333,7 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
       fileCount: t.files.length,
       totalBytes: t.totalSize,
       outcome: outcome,
+      isText: t.isText,
     );
   }
 }

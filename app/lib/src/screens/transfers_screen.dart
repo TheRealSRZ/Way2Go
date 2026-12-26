@@ -128,7 +128,8 @@ class _TransferTile extends ConsumerWidget {
     final trusted = ref.watch(trustedProvider)[t.device.fingerprint];
     final name = trusted?.displayName ?? t.device.name;
     final failed = t.status == SendStatus.failed;
-    final running = t.status == SendStatus.sending;
+    // Text arrives at once, so there is no progress to show.
+    final running = t.status == SendStatus.sending && !t.isText;
     final status = running && !t.isReconnecting
         ? [
             l10n.sizeProgress(
@@ -160,10 +161,12 @@ class _TransferTile extends ConsumerWidget {
                 color: failed ? theme.colorScheme.error : null,
               ),
               title: Text(
-                (t.files.isEmpty
-                        ? ItemSummary.ofPaths(t.paths)
-                        : ItemSummary.ofFiles(t.files))
-                    .text(l10n),
+                t.isText
+                    ? l10n.kindText
+                    : (t.files.isEmpty
+                              ? ItemSummary.ofPaths(t.paths)
+                              : ItemSummary.ofFiles(t.files))
+                          .text(l10n),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

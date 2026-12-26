@@ -30,9 +30,9 @@ use super::paths::{
     SafePath, check_collisions, create_dirs, create_unique, persist_no_replace, remove_stale_parts,
 };
 use super::protocol::{
-    CompleteRequest, ErrorBody, FEATURE_BATCH, FEATURE_RESUME, FEATURE_VERIFY, FileOffer,
-    InfoResponse, MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER, OfferRequest, OfferResponse,
-    UPLOAD_COMPLETE, UPLOAD_OFFSET, VerifyRequest, has_feature,
+    CompleteRequest, ErrorBody, FEATURE_BATCH, FEATURE_RESUME, FEATURE_TEXT, FEATURE_VERIFY,
+    FileOffer, InfoResponse, MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER, OfferRequest, OfferResponse,
+    OfferText, UPLOAD_COMPLETE, UPLOAD_OFFSET, VerifyRequest, has_feature,
 };
 use crate::channel::{AUTH_TIMEOUT, Authenticated, SUITE, authenticate_server_within};
 use crate::device::{DeviceInfo, clean_name};
@@ -193,9 +193,17 @@ pub enum ReceiverEvent {
         /// How the sender describes itself. Only the fingerprint is proven.
         sender: DeviceInfo,
     },
-    /// Someone wants to send files. Call [`IncomingOffer::accept`] or
+    /// Someone wants to send files or text. Call [`IncomingOffer::accept`] or
     /// [`IncomingOffer::decline`]; dropping it declines.
     Offer(IncomingOffer),
+    /// The text of an offer the user accepted. It was all there was to send: no other event follows
+    /// for this session, and the receiver is free again.
+    TextReceived {
+        /// Session id.
+        session: String,
+        /// The text as it was sent. Make it safe to show with [`crate::plain_text::readable`].
+        text: OfferText,
+    },
     /// Bytes have arrived for a file.
     Progress {
         /// Session id.
@@ -267,8 +275,11 @@ pub struct IncomingOffer {
     pub verification_code: String,
     /// How the sender describes itself. Only the fingerprint is proven.
     pub sender: DeviceInfo,
-    /// Files on offer, with checked names.
+    /// Files on offer, with checked names. Empty if this offers text.
     pub files: Vec<FileOffer>,
+    /// If this offers text, how many characters it has. The text itself follows once the user has
+    /// accepted ([`ReceiverEvent::TextReceived`]), so it cannot end up on screen before.
+    pub text_chars: Option<usize>,
     /// Whether the save folder has room for the files. If not, accepting cannot work: either
     /// answer tells the sender that there is not enough space. The sender learns that only from
     /// the user's answer, so it cannot measure free space on its own.
@@ -1117,7 +1128,7 @@ fn upload_start(headers: &HeaderMap) -> std::result::Result<UploadStart, Reply> 
 
 /// Features this receiver supports.
 fn features(config: &ReceiverConfig) -> Vec<String> {
-    let mut features = vec![FEATURE_VERIFY.to_owned()];
+    let mut features = vec![FEATURE_VERIFY.to_owned(), FEATURE_TEXT.to_owned()];
     if config.resume {
         features.push(FEATURE_RESUME.to_owned());
     }
@@ -1172,8 +1183,18 @@ fn equal_secret(a: &str, b: &str) -> bool {
     aws_lc_rs::constant_time::verify_slices_are_equal(a.as_ref(), b.as_ref()).is_ok()
 }
 
-/// Checks every file in an offer and pairs it with its safe path.
-fn check_offer(files: &[FileOffer]) -> Result<Vec<(FileOffer, SafePath)>> {
+/// Checks every file in an offer and pairs it with its safe path. An offer of text, which was
+/// checked while reading it, must have none.
+fn check_offer(files: &[FileOffer], is_text: bool) -> Result<Vec<(FileOffer, SafePath)>> {
+    if is_text {
+        return if files.is_empty() {
+            Ok(Vec::new())
+        } else {
+            Err(Error::Protocol(
+                "offer must be files or text, not both".into(),
+            ))
+        };
+    }
     if files.is_empty() || files.len() > MAX_FILES_PER_OFFER {
         return Err(Error::Protocol("offer must list 1 to 10000 files".into()));
     }
@@ -1416,6 +1437,48 @@ fn prompt_for_offer(state: &State, client: &Client) -> std::result::Result<Strin
     Ok(id)
 }
 
+/// Runs [`check_offer`] and tells whether the save folder has room for the files. Checking
+/// thousands of names takes a moment of computing, so that happens apart from the async threads.
+async fn checked_files(
+    config: &ReceiverConfig,
+    files: Vec<FileOffer>,
+    is_text: bool,
+) -> std::result::Result<(Vec<(FileOffer, SafePath)>, bool), Reply> {
+    let files = match tokio::task::spawn_blocking(move || check_offer(&files, is_text)).await {
+        Ok(Ok(files)) => files,
+        Ok(Err(e)) => return Err(error(StatusCode::BAD_REQUEST, e.to_string())),
+        Err(_) => {
+            return Err(error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "offer check failed",
+            ));
+        }
+    };
+    if is_text {
+        // Never saved, so it needs no room.
+        return Ok((files, true));
+    }
+    let needed = space_needed(files.iter().map(|(offer, _)| offer));
+    let enough_space = check_free_space(config.save_dir.clone(), needed).await?;
+    Ok((files, enough_space))
+}
+
+/// Hands the text the user just accepted to the app. Nothing more follows, so there is no session,
+/// and one that waits for its sender to come back can go on.
+fn deliver_text(state: &State, client: &Client, session: String, text: OfferText) -> Reply {
+    state.lock().prompts.succeeded(client.ip);
+    let reply = json(
+        StatusCode::OK,
+        &OfferResponse {
+            session: session.clone(),
+            tokens: HashMap::new(),
+            features: Vec::new(),
+        },
+    );
+    state.emit(ReceiverEvent::TextReceived { session, text });
+    reply
+}
+
 async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply {
     let peer = &client.peer;
     // First of all, so a device that may not send learns nothing else from this one.
@@ -1423,7 +1486,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
         return declined();
     }
     let config = state.config();
-    let request: OfferRequest =
+    let mut request: OfferRequest =
         match read_json(req.into_body(), MAX_OFFER_BYTES, config.body_timeout).await {
             Ok(r) => r,
             Err(reply) => return reply,
@@ -1431,16 +1494,10 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
     if let Some(reply) = check_pin(state, client.ip, request.pin.as_deref()) {
         return reply;
     }
-    // Checking thousands of names takes a moment of computing, so not on the async threads.
-    let checked = tokio::task::spawn_blocking(move || check_offer(&request.files)).await;
-    let files = match checked {
-        Ok(Ok(files)) => files,
-        Ok(Err(e)) => return error(StatusCode::BAD_REQUEST, e.to_string()),
-        Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "offer check failed"),
-    };
-    let needed = space_needed(files.iter().map(|(offer, _)| offer));
-    let enough_space = match check_free_space(config.save_dir.clone(), needed).await {
-        Ok(enough) => enough,
+    let text = request.text.take();
+    let is_text = text.is_some();
+    let (files, enough_space) = match checked_files(&config, request.files, is_text).await {
+        Ok(checked) => checked,
         Err(reply) => return reply,
     };
     let resumable = config.resume && has_feature(&request.features, FEATURE_RESUME);
@@ -1467,6 +1524,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
             device_type: request.sender.device_type,
         },
         files: files.iter().map(|(offer, _)| offer.clone()).collect(),
+        text_chars: text.as_ref().map(OfferText::chars),
         enough_space,
         reply,
     }));
@@ -1499,6 +1557,9 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
             });
             return declined();
         }
+    }
+    if let Some(text) = text {
+        return deliver_text(state, client, id.clone(), text);
     }
     let tokens = match start_session(state, &id, client, &config, files, (resumable, batch)) {
         Ok(tokens) => tokens,

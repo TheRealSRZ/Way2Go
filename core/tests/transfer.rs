@@ -353,6 +353,7 @@ fn offer_many(files: &[(&str, Option<&str>, u64)]) -> OfferRequest {
                 path: path.map(str::to_owned),
             })
             .collect(),
+        text: None,
         pin: None,
         features: Vec::new(),
     }
@@ -1466,7 +1467,7 @@ async fn info_advertises_features() {
         .info()
         .await
         .unwrap();
-    assert_eq!(info.features, ["verify", "resume", "batch"]);
+    assert_eq!(info.features, ["verify", "text", "resume", "batch"]);
 }
 
 /// Waits until nothing is left in `dir`: partial files are deleted by the upload handler once it

@@ -67,6 +67,16 @@ abstract class Way2GoNode implements RustOpaqueInterface {
     String? pin,
   });
 
+  /// Sends text, such as a link, of up to 64 KiB. Everything else is as in
+  /// [`Way2GoNode::send`]; the updates are `ConfirmCode`, `Connected`, `Accepted` and the final
+  /// one.
+  Stream<SendUpdate> sendText({
+    required int id,
+    required SendTarget target,
+    required String text,
+    String? pin,
+  });
+
   /// Limits receiving to the devices with these fingerprints, or lifts the limit with `null`.
   /// Everyone else is refused without asking, and learns nothing about this device.
   void setAllowedSenders({List<String>? fingerprints});

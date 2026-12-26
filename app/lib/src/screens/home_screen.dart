@@ -6,16 +6,19 @@ import '../brand.dart';
 import '../format.dart';
 import '../l10n.dart';
 import '../network_help.dart';
+import '../notices.dart';
 import '../rust/api/types.dart';
 import '../send_flow.dart';
 import '../state/incoming.dart';
 import '../state/nearby.dart';
 import '../state/outgoing.dart';
 import '../state/providers.dart';
+import '../state/ready_files.dart';
 import '../state/settings.dart';
 import '../state/trusted.dart';
 import '../widgets/common.dart';
 import '../widgets/handoff.dart';
+import '../widgets/text.dart';
 import '../widgets/trust.dart';
 import '../widgets/updates.dart';
 import 'guide_screen.dart';
@@ -25,6 +28,7 @@ import 'receive_screen.dart';
 import 'send_screen.dart';
 import 'settings_screen.dart';
 import 'transfers_screen.dart';
+import 'write_text_screen.dart';
 
 /// First screen: nearby devices to send to, and this device's details.
 class HomeScreen extends ConsumerWidget {
@@ -87,20 +91,30 @@ class HomeScreen extends ConsumerWidget {
               const _ReceivingOffBanner(),
               const _ActiveTransfers(),
               const LocalNetworkCard(),
+              const ReceivedTextsCard(),
               const NetworkHints(),
               const ReadyFilesCard(),
               const UpdateCard(),
-              // The button goes below the heading when both do not fit on one line.
+              // The buttons go below the heading when they do not fit on one line.
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 8,
                 children: [
                   Text(l10n.sendTo, style: theme.textTheme.titleMedium),
-                  TextButton.icon(
-                    icon: const Icon(Icons.dialpad),
-                    label: Text(l10n.enterIpAddress),
-                    onPressed: () => _enterAddress(context, ref),
+                  Wrap(
+                    children: [
+                      TextButton.icon(
+                        icon: const Icon(Icons.notes),
+                        label: Text(l10n.writeText),
+                        onPressed: () => _writeText(context, ref),
+                      ),
+                      TextButton.icon(
+                        icon: const Icon(Icons.dialpad),
+                        label: Text(l10n.enterIpAddress),
+                        onPressed: () => _enterAddress(context, ref),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -143,6 +157,15 @@ Future<void> _enterAddress(BuildContext context, WidgetRef ref) async {
   );
   if (device != null && context.mounted) {
     await sendTo(context, ref, device);
+  }
+}
+
+/// Text to send, for whichever device the user chooses next: from the list, by address or by QR code,
+/// as with shared files.
+Future<void> _writeText(BuildContext context, WidgetRef ref) async {
+  final text = await writeText(context);
+  if (text != null && context.mounted) {
+    ref.read(readyFilesProvider.notifier).writeText(text);
   }
 }
 
@@ -367,7 +390,7 @@ class _ActiveTransfers extends ConsumerWidget {
         _Banner(
           icon: Icons.download,
           text: incoming.isPrompt
-              ? l10n.wantsToSendFiles(incoming.senderName)
+              ? wantsToSend(l10n, incoming, incoming.senderName)
               : l10n.receivingPercent(
                   incoming.senderName,
                   (incoming.fraction * 100).round(),
@@ -380,6 +403,8 @@ class _ActiveTransfers extends ConsumerWidget {
           icon: Icons.upload,
           text: outgoing.status == SendStatus.confirming
               ? l10n.compareCodeWith(outgoing.device.name)
+              : outgoing.isText
+              ? l10n.sendingTextTo(outgoing.device.name)
               : l10n.sendingPercent(
                   outgoing.device.name,
                   (outgoing.fraction * 100).round(),

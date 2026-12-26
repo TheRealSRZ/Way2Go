@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::device::DeviceInfo;
 use crate::error::{Error, Result};
 use crate::identity::Fingerprint;
+use crate::plain_text;
 
 /// Most files one offer may list.
 pub const MAX_FILES_PER_OFFER: usize = 10_000;
@@ -33,6 +34,11 @@ pub const MAX_TOKEN_LEN: usize = 64;
 /// Longest body of a batch: the bytes of its files, and around each a header and a hash.
 pub const MAX_BATCH_BODY: u64 =
     MAX_BATCH_BYTES + (MAX_BATCH_FILES * (2 + MAX_FILE_ID_LEN + MAX_TOKEN_LEN + 32)) as u64;
+/// Feature name for offers of text instead of files (`docs/protocol.md`, "Text"). Always listed by
+/// receivers that know it; a sender offers text only to those.
+pub const FEATURE_TEXT: &str = "text";
+/// Longest text one offer may carry, in bytes of UTF-8.
+pub const MAX_TEXT_BYTES: usize = 64 << 10;
 /// Header that carries the bytes a receiver holds (`HEAD`) and where an upload starts (`PUT`).
 /// The name follows the IETF resumable uploads draft.
 pub const UPLOAD_OFFSET: &str = "upload-offset";
@@ -90,13 +96,60 @@ pub struct VerifyRequest {
     pub sender: DeviceInfo,
 }
 
-/// `POST /api/v1/transfers` body.
+/// The text of an offer. It has passed the checks of [`plain_text::problem`]: there is no other way
+/// to make or receive one. `Debug` shows only its length, because it can be a password.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct OfferText(String);
+
+impl OfferText {
+    /// The text itself, exactly as the sender's user wrote it. Not safe to show as it is, see
+    /// [`plain_text::readable`].
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Its length in characters, line breaks and spaces included.
+    #[must_use]
+    pub fn chars(&self) -> usize {
+        self.0.chars().count()
+    }
+}
+
+impl TryFrom<String> for OfferText {
+    type Error = Error;
+
+    fn try_from(text: String) -> Result<Self> {
+        match plain_text::problem(&text, MAX_TEXT_BYTES) {
+            None => Ok(Self(text)),
+            Some(problem) => Err(Error::InvalidText(problem)),
+        }
+    }
+}
+
+impl Serialize for OfferText {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_str(&self.0)
+    }
+}
+
+impl std::fmt::Debug for OfferText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "OfferText({} bytes)", self.0.len())
+    }
+}
+
+/// `POST /api/v1/transfers` body. It offers either files or one text, never both.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OfferRequest {
     /// Who is sending, for the receiver's prompt.
     pub sender: DeviceInfo,
-    /// The files on offer.
+    /// The files on offer. Empty if this offers text.
     pub files: Vec<FileOffer>,
+    /// The text on offer, only for receivers with the `"text"` feature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<OfferText>,
     /// The receiver's PIN, if it asked for one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pin: Option<String>,

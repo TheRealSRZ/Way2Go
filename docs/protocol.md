@@ -1,6 +1,7 @@
 # Way2Go protocol v1 (draft, implemented in `core/`)
 
-This describes how two Way2Go devices on the same local network find each other and move files.
+This describes how two Way2Go devices on the same local network find each other and move files and
+text.
 The security layer is described in [crypto.md](crypto.md). Everything below runs inside the
 authenticated TLS channel unless it says otherwise.
 
@@ -90,7 +91,7 @@ device" error instead of hanging. There is no fallback to the 0.1 exchange
 | --- | --- |
 | `GET /api/v1/info` | Name, type, versions, fingerprint |
 | `POST /api/v1/verify` | Show the verification code on the receiver ([comparing codes first](#comparing-codes-first), v0.2.1) |
-| `POST /api/v1/transfers` | Offer files; returns a session id and per-file tokens |
+| `POST /api/v1/transfers` | Offer files; returns a session id and per-file tokens. Or offer [text](#text), which needs nothing after it |
 | `PUT /api/v1/transfers/{id}/files/{fileId}?token=...` | Upload one file's bytes |
 | `POST /api/v1/transfers/{id}/files/{fileId}/complete` | Send the file's SHA-256 |
 | `POST /api/v1/transfers/{id}/batch` | Upload many small files at once ([batches](#batches-of-small-files), after v0.3.3) |
@@ -107,7 +108,8 @@ to 4 MiB for an offer and 4 KiB for everything else (`413`).
 
 `GET /api/v1/info` answers with the device's name and type, `v`, `suite`, `fingerprint`,
 `version` (app version) and, from v0.2, `features`: a list of optional protocol features the
-device supports: `"resume"` (v0.2), `"verify"` (v0.2.1) and `"batch"` (after v0.3.3). A missing list means none (v0.1).
+device supports: `"resume"` (v0.2), `"verify"` (v0.2.1), `"batch"` and `"text"` (both v0.4). A missing
+list means none (v0.1).
 Unknown features and unknown JSON fields are ignored, which is what lets v0.1 and v0.2 devices
 talk to each other.
 
@@ -200,9 +202,45 @@ The receiver asks its user, who has 120 seconds to answer. Responses:
   `410` if the receiver cancelled while asking, `400` for an unsafe offer, `507` if it does not
   fit.
 
+An offer has either `files` or [`text`](#text), never both: `400` otherwise.
+
 A receiver handles one session and shows one question at a time. If the sender disconnects before the user answers, the
 offer is withdrawn. An accepted session with no upload activity for 120 seconds is dropped, unless
 it is resumable (see [Resume](#resume)).
+
+### Text
+
+A sender can offer text, such as a link, instead of files. It does so only if the receiver lists
+`"text"` in the `features` of `GET /api/v1/info`; otherwise it stops there, before any codes are
+compared, and tells its user that the other device needs a newer Way2Go. An older receiver would
+refuse an offer without files, but only after it had been sent the text.
+
+```json
+{
+  "sender": { "name": "Sarvez's PC", "type": "desktop" },
+  "files": [],
+  "text": "https://way2go.fyi/"
+}
+```
+
+- `text` is 1 byte to 64 KiB of UTF-8 (65,536 bytes, counted after JSON is decoded). It has no
+  control characters except tab, line feed and carriage return, and at least one character that can
+  be seen. The receiver refuses anything else with `400`, before it asks its user. The sender checks
+  the same first.
+- Everything that guards an offer of files guards this one, in the same order:
+  [comparing codes first](#comparing-codes-first), trusted devices only, the PIN, the limits on
+  questions, one question at a time, and 120 seconds to answer. The answers are the same as well.
+  There is no check of free space, because text is never saved, so no `507`.
+- The receiver tells its user that this is text and how many characters it has, and shows the text
+  only after Accept. The text is part of the offer and so has reached the receiving device by then: a
+  sender must not take a decline to mean that the other device never had it.
+- After Accept the receiver answers `200` with a `session`, empty `tokens` and no `features`. That is
+  the end: there is no session, nothing to complete or cancel, and the receiver is free again.
+- An interrupted transfer that waits for its sender ([resume](#resume)) goes on waiting. Text ends it
+  neither when it is offered nor when it is accepted.
+
+What the app does with received text is part of
+[the threat model](threat-model.md#4-review-by-area) under "Text and links from other devices".
 
 ### Upload
 
@@ -256,8 +294,8 @@ the part file and keeps that file open, without reopening it by path later. Ever
 came from the proven sender, in order. The file waits in that state until:
 
 - the sender resumes it;
-- the receiver's user cancels, the sender sends `DELETE`, or the same sender makes a new offer
-  (it has given up on the old session); the part files are deleted;
+- the receiver's user cancels, the sender sends `DELETE`, or the same sender makes a new offer of
+  files (it has given up on the old session); the part files are deleted;
 - the session has had no activity for **10 minutes** (the resume window): the session is
   cancelled and the part files are deleted. Ten minutes covers roaming, a hotspot restart or a
   briefly paused app, while bounding how long an abandoned session holds disk space;

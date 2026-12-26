@@ -149,6 +149,7 @@ fn offer(name: &str) -> OfferRequest {
             mime: None,
             path: None,
         }],
+        text: None,
         pin: None,
         features: Vec::new(),
     }

@@ -47,6 +47,8 @@ class OutgoingTransfer {
     required this.id,
     required this.device,
     required this.paths,
+    this.text,
+    bool? isText,
     this.run = 0,
     this.pin,
     this.verified = false,
@@ -62,7 +64,8 @@ class OutgoingTransfer {
     this.failure,
     this.failureMessage,
     RateMeter? meter,
-  }) : meter = meter ?? RateMeter();
+  }) : isText = isText ?? text != null,
+       meter = meter ?? RateMeter();
 
   /// Stays the same when the transfer is tried again.
   final int id;
@@ -73,8 +76,14 @@ class OutgoingTransfer {
   /// Who the files go to.
   final NearbyDevice device;
 
-  /// What the user picked.
+  /// What the user picked. Empty for text.
   final List<String> paths;
+
+  /// The text to send, instead of files. Forgotten once it was sent or cancelled.
+  final String? text;
+
+  /// Whether this sends text.
+  final bool isText;
 
   /// The receiver's PIN, if one was asked for.
   final String? pin;
@@ -134,6 +143,7 @@ class OutgoingTransfer {
       switch (failure) {
         SendFailure.pinRequired ||
         SendFailure.outdated ||
+        SendFailure.textNotSupported ||
         SendFailure.cannotVerify => false,
         _ => true,
       };
@@ -144,6 +154,7 @@ class OutgoingTransfer {
     run: run,
     device: device,
     paths: paths,
+    text: text,
     pin: pin ?? this.pin,
     verified: verified,
     shareId: shareId,
@@ -163,11 +174,16 @@ class OutgoingTransfer {
           port: port ?? device.port,
         ),
         paths: paths,
+        text: text,
         pin: pin,
         verified: verified,
         shareId: shareId,
-        status: SendStatus.preparing,
+        // Text is ready as it is.
+        status: isText ? SendStatus.connecting : SendStatus.preparing,
       );
+
+  /// The same transfer without the text itself, which nobody needs any more.
+  OutgoingTransfer withoutText() => copyWith(forgetText: true);
 
   OutgoingTransfer copyWith({
     String? pin,
@@ -182,11 +198,14 @@ class OutgoingTransfer {
     Set<String>? reconnecting,
     SendFailure? failure,
     String? failureMessage,
+    bool forgetText = false,
   }) => OutgoingTransfer(
     id: id,
     run: run,
     device: device,
     paths: paths,
+    text: forgetText ? null : text,
+    isText: isText,
     pin: pin ?? this.pin,
     verified: verified ?? this.verified,
     shareId: shareId,
@@ -229,8 +248,8 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
     return const [];
   }
 
-  /// Puts `paths` for `device` in line, and starts at once if nothing else is running. Returns
-  /// the transfer's id.
+  /// Puts `paths`, or `text` instead, for `device` in line, and starts at once if nothing else is
+  /// running. Returns the transfer's id.
   ///
   /// `verified` says that the user has just checked `device`'s fingerprint some other way, by
   /// scanning its QR code or link. Without that or a trusted entry, nothing about the files is
@@ -238,6 +257,7 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
   int add(
     NearbyDevice device,
     List<String> paths, {
+    String? text,
     String? pin,
     bool verified = false,
     int? shareId,
@@ -249,6 +269,7 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
         id: id,
         device: device,
         paths: paths,
+        text: text,
         pin: pin,
         verified: verified,
         shareId: shareId,
@@ -375,16 +396,18 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
       t.run,
       SendUpdate.failed(reason: SendFailure.other, message: message),
     );
-    _sub = ref
-        .read(backendProvider)
-        .send(t.run, target, t.paths, pin: t.pin)
-        .listen(
-          (update) => _onUpdate(t.run, update),
-          onError: (Object e) => fail('$e'),
-          // The last update ends the transfer; without one, do not hold up the line.
-          // The screen says so in the user's language.
-          onDone: () => fail(''),
-        );
+    final backend = ref.read(backendProvider);
+    final text = t.text;
+    final updates = text == null
+        ? backend.send(t.run, target, t.paths, pin: t.pin)
+        : backend.sendText(t.run, target, text, pin: t.pin);
+    _sub = updates.listen(
+      (update) => _onUpdate(t.run, update),
+      onError: (Object e) => fail('$e'),
+      // The last update ends the transfer; without one, do not hold up the line.
+      // The screen says so in the user's language.
+      onDone: () => fail(''),
+    );
   }
 
   void _applyProgress(List<(int, SendUpdate)> updates) {
@@ -407,9 +430,12 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
     _batcher.flush();
     final current = state.where((t) => t.run == run && t.isActive).firstOrNull;
     if (current == null) return;
-    final next = _applied(current, update);
-    // Only a failed transfer can be tried again, so only that one needs its files.
-    if (next.isOver && next.status != SendStatus.failed) _discardCopies(next);
+    var next = _applied(current, update);
+    // Only a failed transfer can be tried again, so only that one needs its files or text.
+    if (next.isOver && next.status != SendStatus.failed) {
+      _discardCopies(next);
+      next = next.withoutText();
+    }
     final list = [for (final t in state) t.id == next.id ? next : t];
     if (next.isOver) {
       final finished = [

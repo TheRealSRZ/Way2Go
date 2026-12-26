@@ -80,8 +80,9 @@ class SendScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 // First, because it is what people look for once files move.
-                if (t.status == SendStatus.sending ||
-                    t.status == SendStatus.done)
+                if (!t.isText &&
+                    (t.status == SendStatus.sending ||
+                        t.status == SendStatus.done))
                   OverallProgress(
                     done: t.sentBytes,
                     total: t.totalSize,
@@ -94,8 +95,9 @@ class SendScreen extends ConsumerWidget {
                         ? t.meter.timeLeft(t.totalSize)
                         : null,
                   ),
-                if (t.status == SendStatus.sending ||
-                    t.status == SendStatus.done)
+                if (!t.isText &&
+                    (t.status == SendStatus.sending ||
+                        t.status == SendStatus.done))
                   const SizedBox(height: 16),
                 if (code != null &&
                     proven != null &&
@@ -138,6 +140,8 @@ class SendScreen extends ConsumerWidget {
                     '${formatBytes(l10n, t.totalSize)}',
                     style: theme.textTheme.labelLarge,
                   ),
+                if (t.isText)
+                  Text(l10n.kindText, style: theme.textTheme.labelLarge),
               ],
             );
           },
@@ -204,6 +208,7 @@ String sendStatusText(AppLocalizations l10n, OutgoingTransfer t) =>
       SendStatus.waiting => l10n.sendWaiting(t.device.name),
       SendStatus.sending when t.isReconnecting => l10n.sendReconnecting,
       SendStatus.sending => l10n.sendSending,
+      SendStatus.done when t.isText => l10n.textSent,
       SendStatus.done => l10n.sendDone(
         t.files.length,
         formatBytes(l10n, t.totalSize),
@@ -305,6 +310,7 @@ String failureText(AppLocalizations l10n, OutgoingTransfer t) {
     SendFailure.incompatible => l10n.failIncompatible(name),
     SendFailure.outdated => l10n.failOutdated,
     SendFailure.cannotVerify => l10n.failCannotVerify(name),
+    SendFailure.textNotSupported => l10n.failTextNotSupported(name),
     SendFailure.noSpace => l10n.failNoSpace,
     SendFailure.unreachable => l10n.failUnreachable(name, t.device.ip),
     SendFailure.fileError => l10n.failFileError,

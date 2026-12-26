@@ -22,13 +22,27 @@ lists everything the Flutter app (Windows and Android) stores, where, and how it
 | Settings | `<app>/settings.json` | Device name, folder for received files, whether a PIN is set (not the PIN), theme, language (`system`, `en`, `ms` or `zh`), history on/off and how long to keep it, receiving on/off, "Only accept from trusted devices", whether the first-time guide was seen, "Check for new versions" (off unless turned on). Used on Windows only: what closing the window does (ask, keep running, quit) and notifications on/off. | App folder. |
 | Update checks | `<app>/updates.json` | When Way2Go last asked GitHub for the newest version, the version number it got, and the version whose card you dismissed. Does not exist until the first check. | App folder. |
 | Trusted devices | `<app>/trusted.json` | For each device the user verified: its fingerprint (public), the name it last gave, a nickname if the user set one, its kind (phone, tablet, PC) and when it was verified. At most 100. | App folder. Verification codes are never stored. |
-| History | `<app>/history.json` | For each finished transfer: time, sent or received, the other device's name and kind, the name of the first file or folder and how many others there were ("Trip and 3 more"), number of files, total size and how it ended. At most 200 entries, kept forever, 30 days or 7 days as the user chooses. | App folder. Never file paths, IP addresses or fingerprints. Can be turned off and cleared. |
+| History | `<app>/history.json` | For each finished transfer: time, sent or received, the other device's name and kind, the name of the first file or folder and how many others there were ("Trip and 3 more"), number of files, total size and how it ended. For text only that it was text: not what it said, nor how long it was. At most 200 entries, kept forever, 30 days or 7 days as the user chooses. | App folder. Never file paths, IP addresses or fingerprints. Can be turned off and cleared. |
 | Shared files (Android) | The app's private cache, `cache/shared` | Copies of files another app shared to Way2Go, needed because Android gives only short-lived access to the originals. | Other apps cannot read it. Deleted when the transfer is over or turned down; anything left is deleted the next time Way2Go starts. |
 | Picked files (Android) | The app's private cache, `cache/file_picker` | Copies of files you picked to send, made by the file picker because Android gives no path to the originals. | Other apps cannot read it. Deleted when the transfer is sent, cancelled or removed from the list; anything left is deleted the next time Way2Go starts. Up to 0.3.0 they stayed. |
 | Received files | The folder chosen in Settings (default `Downloads/Way2Go`; `Documents/Way2Go` if Way2Go itself was unzipped there) | The files. While a file is arriving it is named `*.way2go-part`; partial files are deleted if the transfer fails or is cancelled. | Ordinary files, readable like any download. |
 
 Held in memory only, never saved: the list of nearby devices and their IP addresses, verification
-codes, the queue of transfers with the paths of files being sent, and where each received file was saved.
+codes, the queue of transfers with the paths of files being sent, where each received file was saved, and
+text.
+
+## Text and links
+
+- **Text you send**, whether you write it, paste it or share it from another app, is in memory until it
+  was sent, you cancel it, or you remove it from the list after it failed.
+- **Text you receive** is in memory until you press **Done** or close its card on the home screen. Way2Go
+  keeps the last 20, and closing Way2Go forgets them all.
+- **The clipboard** gets text only when you press **Copy**. On Android, Way2Go marks it as sensitive, since
+  it may be a password: Android 13 and newer then do not show it on screen. On Windows, the clipboard
+  history (Windows key + V) may keep it if you turned that on. Way2Go reads the clipboard only when you
+  press **Paste**.
+- **A link** opens in your browser only when you press **Open link**. From then on the browser treats it
+  like any page you visit.
 
 ## Language
 
@@ -42,7 +56,7 @@ hold names and numbers, not sentences, so they follow the language too.
 
 Notifications are handed to Android or Windows, which can keep them in their own list until they are
 cleared. They hold the other device's name, the number of files and, for an offer, the total size.
-Never file names, folders, addresses or verification codes. On Android the lock screen shows no
+Never file names, folders, addresses or verification codes, and of text only that it is text. On Android the lock screen shows no
 device name or numbers. On Windows, whether the lock screen shows notifications is a Windows setting.
 
 Windows shows a notification only if it knows who sends it. So each time it starts, Way2Go writes its
@@ -114,7 +128,7 @@ This goes only to devices on the local network (Wi-Fi or hotspot), never to the 
   discovery messages. With receiving off, it still announces its name and fingerprint when
   looking for others, but marks itself as not receiving and accepts no connections.
 - When sending: the names, folders and sizes of the files on offer, then the files, over
-  post-quantum TLS; and the PIN, if the receiver asks for one. A receiver Way2Go does not know yet
+  post-quantum TLS; or the text; and the PIN, if the receiver asks for one. A receiver Way2Go does not know yet
   gets only this device's name and kind until you have confirmed the verification code.
 
 ## Update checks

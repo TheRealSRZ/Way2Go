@@ -18,6 +18,7 @@ use clap::{Parser, Subcommand};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use way2go_core::discovery::DEFAULT_PORT;
+use way2go_core::plain_text::readable;
 use way2go_core::transfer::{IncomingOffer, collect_files};
 use way2go_core::uri::PairingUri;
 use way2go_core::{
@@ -228,7 +229,7 @@ async fn receive(
                 ..
             } => {
                 println!(
-                    "\n\"{}\" ({}) wants to send files.",
+                    "\n\"{}\" ({}) wants to send you something.",
                     sender.name,
                     short(&peer)
                 );
@@ -250,6 +251,7 @@ async fn receive(
                     println!("Declined.");
                 }
             }
+            ReceiverEvent::TextReceived { text, .. } => print_text(text.as_str()),
             ReceiverEvent::Progress {
                 file_id, received, ..
             } => progress.update(&file_id, received),
@@ -259,9 +261,7 @@ async fn receive(
             }
             ReceiverEvent::Interrupted { file_id, .. } => {
                 progress.clear_line();
-                println!(
-                    "Connection lost during file {file_id}; waiting for the sender to resume."
-                );
+                println!("Connection lost during file {file_id}; waiting for the sender.");
             }
             ReceiverEvent::Resumed { file_id, .. } => {
                 progress.clear_line();
@@ -284,7 +284,28 @@ async fn receive(
     }
 }
 
+/// Prints received text without what could disguise it or steer the terminal.
+fn print_text(text: &str) {
+    let shown = readable(text);
+    println!("\n{}\n", shown.text);
+    if shown.hidden > 0 {
+        println!("({} hidden character(s) left out)\n", shown.hidden);
+    }
+}
+
 fn print_offer(offer: &IncomingOffer) {
+    if let Some(chars) = offer.text_chars {
+        println!(
+            "\n\"{}\" ({}) wants to send text, {chars} character(s).",
+            offer.sender.name,
+            short(&offer.peer)
+        );
+        println!(
+            "Verification code: {}  (must match the sender's screen)",
+            offer.verification_code
+        );
+        return;
+    }
     println!(
         "\n\"{}\" ({}) wants to send {} file(s), {}:",
         offer.sender.name,

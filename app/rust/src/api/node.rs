@@ -140,6 +140,28 @@ impl Way2GoNode {
         )
     }
 
+    /// Sends text, such as a link, of up to 64 KiB. Everything else is as in
+    /// [`Way2GoNode::send`]; the updates are `ConfirmCode`, `Connected`, `Accepted` and the final
+    /// one.
+    pub fn send_text(
+        &self,
+        id: u32,
+        target: SendTarget,
+        text: String,
+        pin: Option<String>,
+        updates: StreamSink<SendUpdate>,
+    ) -> anyhow::Result<()> {
+        self.inner.send_text(
+            id,
+            &target,
+            &text,
+            pin,
+            Arc::new(move |update| {
+                let _ = updates.add(update);
+            }),
+        )
+    }
+
     /// Records that the user compared the codes after `SendUpdate::ConfirmCode` and they match,
     /// which lets the file list go out. Returns `false` if the send already ended.
     #[frb(sync)]

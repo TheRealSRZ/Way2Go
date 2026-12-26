@@ -74,7 +74,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NodeConfig dco_decode_box_autoadd_node_config(dynamic raw);
 
   @protected
+  ReceivedText dco_decode_box_autoadd_received_text(dynamic raw);
+
+  @protected
   SendTarget dco_decode_box_autoadd_send_target(dynamic raw);
+
+  @protected
+  TextLink dco_decode_box_autoadd_text_link(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
   WindowsFirewall dco_decode_box_autoadd_windows_firewall(dynamic raw);
@@ -136,6 +145,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FileRisk? dco_decode_opt_box_autoadd_file_risk(dynamic raw);
 
   @protected
+  TextLink? dco_decode_opt_box_autoadd_text_link(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
   WindowsFirewall? dco_decode_opt_box_autoadd_windows_firewall(dynamic raw);
 
   @protected
@@ -145,6 +160,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PairingLink dco_decode_pairing_link(dynamic raw);
 
   @protected
+  ReceivedText dco_decode_received_text(dynamic raw);
+
+  @protected
   SendFailure dco_decode_send_failure(dynamic raw);
 
   @protected
@@ -152,6 +170,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SendUpdate dco_decode_send_update(dynamic raw);
+
+  @protected
+  TextLink dco_decode_text_link(dynamic raw);
 
   @protected
   TransferFile dco_decode_transfer_file(dynamic raw);
@@ -232,7 +253,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NodeConfig sse_decode_box_autoadd_node_config(SseDeserializer deserializer);
 
   @protected
+  ReceivedText sse_decode_box_autoadd_received_text(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SendTarget sse_decode_box_autoadd_send_target(SseDeserializer deserializer);
+
+  @protected
+  TextLink sse_decode_box_autoadd_text_link(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
   WindowsFirewall sse_decode_box_autoadd_windows_firewall(
@@ -304,6 +336,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FileRisk? sse_decode_opt_box_autoadd_file_risk(SseDeserializer deserializer);
 
   @protected
+  TextLink? sse_decode_opt_box_autoadd_text_link(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
   WindowsFirewall? sse_decode_opt_box_autoadd_windows_firewall(
     SseDeserializer deserializer,
   );
@@ -315,6 +353,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PairingLink sse_decode_pairing_link(SseDeserializer deserializer);
 
   @protected
+  ReceivedText sse_decode_received_text(SseDeserializer deserializer);
+
+  @protected
   SendFailure sse_decode_send_failure(SseDeserializer deserializer);
 
   @protected
@@ -322,6 +363,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SendUpdate sse_decode_send_update(SseDeserializer deserializer);
+
+  @protected
+  TextLink sse_decode_text_link(SseDeserializer deserializer);
 
   @protected
   TransferFile sse_decode_transfer_file(SseDeserializer deserializer);
@@ -419,10 +463,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_received_text(
+    ReceivedText self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_send_target(
     SendTarget self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_text_link(
+    TextLink self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_windows_firewall(
@@ -512,6 +571,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_text_link(
+    TextLink? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_windows_firewall(
     WindowsFirewall? self,
     SseSerializer serializer,
@@ -524,6 +592,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_pairing_link(PairingLink self, SseSerializer serializer);
 
   @protected
+  void sse_encode_received_text(ReceivedText self, SseSerializer serializer);
+
+  @protected
   void sse_encode_send_failure(SendFailure self, SseSerializer serializer);
 
   @protected
@@ -531,6 +602,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_send_update(SendUpdate self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_text_link(TextLink self, SseSerializer serializer);
 
   @protected
   void sse_encode_transfer_file(TransferFile self, SseSerializer serializer);
