@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
+import '../desktop/history_table.dart';
+import '../desktop/wide.dart' show desktopColumns;
 import '../format.dart';
 import '../l10n.dart';
 import '../state/history.dart';
@@ -42,15 +44,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           ),
         ],
       ),
-      body: Readable(
-        child: entries.isEmpty
-            ? _Empty(keep: keep)
-            : ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                itemCount: entries.length,
-                itemBuilder: (context, i) => _EntryTile(entry: entries[i]),
-              ),
-      ),
+      body: entries.isNotEmpty && desktopColumns(context, ref) > 1
+          ? const HistoryTable()
+          : Readable(
+              child: entries.isEmpty
+                  ? _Empty(keep: keep)
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      itemCount: entries.length,
+                      itemBuilder: (context, i) =>
+                          _EntryTile(entry: entries[i]),
+                    ),
+            ),
     );
   }
 }
@@ -101,12 +106,7 @@ class _EntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final sent = entry.direction == TransferDirection.sent;
-    final ok =
-        entry.outcome == TransferOutcome.completed ||
-        entry.outcome == TransferOutcome.partial;
     final l10n = context.l10n;
     final details = [
       sent ? l10n.toDevice(entry.peerName) : l10n.fromDevice(entry.peerName),
@@ -115,15 +115,7 @@ class _EntryTile extends StatelessWidget {
       formatWhen(context, entry.time),
     ].join(' · ');
     return ListTile(
-      leading: CircleAvatar(
-        backgroundColor: ok
-            ? colors.primaryContainer
-            : colors.surfaceContainerHighest,
-        foregroundColor: ok
-            ? colors.onPrimaryContainer
-            : colors.onSurfaceVariant,
-        child: Icon(sent ? Icons.upload : Icons.download),
-      ),
+      leading: DirectionIcon(entry: entry, radius: 20),
       title: Text(
         entry.itemsText(l10n),
         maxLines: 1,
@@ -135,6 +127,78 @@ class _EntryTile extends StatelessWidget {
   }
 }
 
+/// Which way a transfer went, in a circle that is brighter if something arrived.
+class DirectionIcon extends StatelessWidget {
+  const DirectionIcon({required this.entry, this.radius = 16, super.key});
+
+  final HistoryEntry entry;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ok =
+        entry.outcome == TransferOutcome.completed ||
+        entry.outcome == TransferOutcome.partial;
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: ok
+          ? colors.primaryContainer
+          : colors.surfaceContainerHighest,
+      foregroundColor: ok ? colors.onPrimaryContainer : colors.onSurfaceVariant,
+      child: Icon(
+        entry.direction == TransferDirection.sent
+            ? Icons.upload
+            : Icons.download,
+        size: radius * 1.2,
+      ),
+    );
+  }
+}
+
+/// How a transfer ended: a word, an icon and their colour.
+class OutcomeLook {
+  const OutcomeLook(this.text, this.icon, this.color);
+
+  factory OutcomeLook.of(BuildContext context, HistoryEntry entry) {
+    final colors = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
+    return switch (entry.outcome) {
+      TransferOutcome.completed => OutcomeLook(
+        entry.direction == TransferDirection.sent
+            ? l10n.outcomeSent
+            : l10n.outcomeReceived,
+        Icons.check_circle,
+        colors.primary,
+      ),
+      TransferOutcome.partial => OutcomeLook(
+        l10n.outcomeIncomplete,
+        Icons.error_outline,
+        colors.tertiary,
+      ),
+      TransferOutcome.declined => OutcomeLook(
+        l10n.outcomeDeclined,
+        Icons.block,
+        colors.onSurfaceVariant,
+      ),
+      TransferOutcome.cancelled => OutcomeLook(
+        l10n.outcomeCancelled,
+        Icons.cancel_outlined,
+        colors.onSurfaceVariant,
+      ),
+      TransferOutcome.failed => OutcomeLook(
+        l10n.outcomeFailed,
+        Icons.error_outline,
+        colors.error,
+      ),
+    };
+  }
+
+  final String text;
+  final IconData icon;
+  final Color color;
+}
+
 class _OutcomeLabel extends StatelessWidget {
   const _OutcomeLabel({required this.entry});
 
@@ -142,44 +206,18 @@ class _OutcomeLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final sent = entry.direction == TransferDirection.sent;
-    final l10n = context.l10n;
-    final (text, icon, color) = switch (entry.outcome) {
-      TransferOutcome.completed => (
-        sent ? l10n.outcomeSent : l10n.outcomeReceived,
-        Icons.check_circle,
-        colors.primary,
-      ),
-      TransferOutcome.partial => (
-        l10n.outcomeIncomplete,
-        Icons.error_outline,
-        colors.tertiary,
-      ),
-      TransferOutcome.declined => (
-        l10n.outcomeDeclined,
-        Icons.block,
-        colors.onSurfaceVariant,
-      ),
-      TransferOutcome.cancelled => (
-        l10n.outcomeCancelled,
-        Icons.cancel_outlined,
-        colors.onSurfaceVariant,
-      ),
-      TransferOutcome.failed => (
-        l10n.outcomeFailed,
-        Icons.error_outline,
-        colors.error,
-      ),
-    };
+    final look = OutcomeLook.of(context, entry);
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Icon(icon, size: 20, color: color),
+        Icon(look.icon, size: 20, color: look.color),
         const SizedBox(height: 2),
-        Text(text, style: theme.textTheme.labelSmall?.copyWith(color: color)),
+        Text(
+          look.text,
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: look.color),
+        ),
       ],
     );
   }

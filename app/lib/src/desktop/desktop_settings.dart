@@ -8,7 +8,14 @@ import '../widgets/common.dart';
 /// The settings that only make sense on Windows: what closing the window does, and
 /// notifications (Android has its own page for those).
 class DesktopSettings extends ConsumerWidget {
-  const DesktopSettings({required this.onChanged, super.key});
+  const DesktopSettings({
+    required this.onChanged,
+    this.compact = false,
+    super.key,
+  });
+
+  /// Whether this is in a narrow column of a wide window.
+  final bool compact;
 
   /// Applies and saves the new settings.
   final ValueChanged<AppSettings> onChanged;
@@ -30,11 +37,12 @@ class DesktopSettings extends ConsumerWidget {
           }),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
+          padding: EdgeInsets.fromLTRB(compact ? 16 : 72, 0, 16, 8),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Choices(
               key: const Key('when-closed'),
+              compact: compact,
               choices: [
                 (value: WhenClosed.ask, label: l10n.askMe, icon: null),
                 (value: WhenClosed.keep, label: l10n.keepRunning, icon: null),

@@ -303,7 +303,7 @@ void main() {
 
   group('says what applies', () {
     testWidgets('on Android', (tester) async {
-      await start(tester, network: const NetworkStatus(realInterfaces: 1));
+      await start(tester, network: const NetworkStatus(interfaces: [wifi]));
       await tapNext(tester);
       expect(
         find.textContaining('scan the code on the other device'),
@@ -332,7 +332,7 @@ void main() {
         android: false,
         network: firewall == null
             ? null
-            : NetworkStatus(realInterfaces: 1, windowsFirewall: firewall),
+            : NetworkStatus(interfaces: [wifi], windowsFirewall: firewall),
         onOpenSettings: onOpenSettings,
       );
       for (var i = 0; i < 3; i++) {
@@ -474,7 +474,7 @@ void main() {
               guideOnAndroidProvider.overrideWithValue(android),
               networkStatusReaderProvider.overrideWithValue(
                 () async => const NetworkStatus(
-                  realInterfaces: 1,
+                  interfaces: [wifi],
                   windowsFirewall: WindowsFirewall.blocksOnPublic,
                 ),
               ),

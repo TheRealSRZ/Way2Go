@@ -34,6 +34,9 @@ class FakeBackend implements Way2GoBackend {
   final String fingerprint;
 
   @override
+  int port = 52020;
+
+  @override
   Stream<NodeEvent> get events => _events.stream;
 
   void emit(NodeEvent event) => _events.add(event);

@@ -10,7 +10,7 @@ import 'package:way2go/src/state/outgoing.dart';
 import 'package:way2go/src/state/providers.dart';
 
 import 'fake_backend.dart';
-import 'helpers.dart' show en;
+import 'helpers.dart' show en, wifi;
 
 /// Answers whatever `status` holds when asked; counts the reads.
 class FakeNetwork {
@@ -26,20 +26,20 @@ class FakeNetwork {
 }
 
 const publicWifi = NetworkStatus(
-  realInterfaces: 1,
+  interfaces: [wifi],
   windowsFirewall: WindowsFirewall.publicNetwork,
 );
 
 /// The portable exe on a phone hotspot, after the Windows prompt was cancelled.
 const blockedOnHotspot = NetworkStatus(
-  realInterfaces: 1,
+  interfaces: [wifi],
   windowsFirewall: WindowsFirewall.blocksOnPublic,
 );
 const privateWifi = NetworkStatus(
-  realInterfaces: 1,
+  interfaces: [wifi],
   windowsFirewall: WindowsFirewall.allows,
 );
-const offline = NetworkStatus(realInterfaces: 0);
+const offline = NetworkStatus(interfaces: []);
 
 final laptop = NearbyDevice(
   fingerprint: 'bb' * 32,
@@ -116,7 +116,7 @@ void main() {
         int interfaces = 1,
       }) => chooseNetworkHints(
         status: NetworkStatus(
-          realInterfaces: interfaces,
+          interfaces: List.filled(interfaces, wifi),
           windowsFirewall: firewall,
         ),
         quietTooLong: false,

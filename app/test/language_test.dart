@@ -54,6 +54,7 @@ const quoted = {
   'checkNowHelp': ['checkNow'],
   'pinLostBody': ['settings'],
   'historyOffBody': ['settings'],
+  'internetOff': ['checkNow', 'settings'],
   'keepRunningBody': ['settings'],
 };
 

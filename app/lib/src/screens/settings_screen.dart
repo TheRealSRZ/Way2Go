@@ -10,6 +10,7 @@ import '../android/background_transfers.dart' show backgroundHostProvider;
 import '../android/notification_settings.dart';
 import '../desktop/desktop_settings.dart';
 import '../desktop/desktop_shell.dart';
+import '../desktop/wide.dart';
 import '../l10n.dart';
 import '../platform.dart';
 import '../state/history.dart';
@@ -72,231 +73,278 @@ class SettingsScreen extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.settings)),
-      body: Readable(
-        child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          children: [
-            _Heading(l10n.thisDevice),
-            ListTile(
-              leading: const Icon(Icons.badge_outlined),
-              title: Text(l10n.deviceName),
-              subtitle: Text(settings.deviceName),
-              trailing: const Icon(Icons.edit_outlined),
-              onTap: () => _rename(context, ref),
-            ),
-            _Heading(l10n.sectionReceiving),
-            SwitchListTile(
-              key: const Key('receive-switch'),
-              secondary: const Icon(Icons.download_outlined),
-              title: Text(l10n.receiveFiles),
-              subtitle: Text(
-                settings.receiving ? l10n.receiveFilesOn : l10n.receiveFilesOff,
+    final columns = desktopColumns(context, ref);
+    final wide = columns > 1;
+    final device = (
+      l10n.thisDevice,
+      <Widget>[
+        ListTile(
+          leading: const Icon(Icons.badge_outlined),
+          title: Text(l10n.deviceName),
+          subtitle: Text(settings.deviceName),
+          trailing: const Icon(Icons.edit_outlined),
+          onTap: () => _rename(context, ref),
+        ),
+      ],
+    );
+    final receiving = (
+      l10n.sectionReceiving,
+      <Widget>[
+        SwitchListTile(
+          key: const Key('receive-switch'),
+          secondary: const Icon(Icons.download_outlined),
+          title: Text(l10n.receiveFiles),
+          subtitle: Text(
+            settings.receiving ? l10n.receiveFilesOn : l10n.receiveFilesOff,
+          ),
+          value: settings.receiving,
+          onChanged: (on) => _apply(
+            context,
+            ref,
+            settings.copyWith(receiving: on),
+            error: l10n.receivingFailed,
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.folder_outlined),
+          title: Text(l10n.saveFolder),
+          subtitle: Text(settings.saveDir),
+          trailing: const Icon(Icons.edit_outlined),
+          onTap: () => _chooseFolder(context, ref),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.pin_outlined),
+          title: Text(l10n.askForPin),
+          subtitle: Text(
+            settings.pin.isEmpty ? l10n.askForPinOff : l10n.askForPinOn,
+          ),
+          value: settings.pin.isNotEmpty,
+          onChanged: (on) => on
+              ? _setPin(context, ref)
+              : _apply(context, ref, settings.copyWith(pin: '')),
+        ),
+        if (settings.pin.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(left: wide ? 44 : 72),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => _setPin(context, ref),
+                child: Text(l10n.changePin),
               ),
-              value: settings.receiving,
-              onChanged: (on) => _apply(
-                context,
-                ref,
-                settings.copyWith(receiving: on),
-                error: l10n.receivingFailed,
+            ),
+          ),
+        SwitchListTile(
+          key: const Key('only-trusted-switch'),
+          secondary: const Icon(Icons.verified_user_outlined),
+          title: Text(l10n.onlyTrusted),
+          subtitle: Text(l10n.onlyTrustedHelp),
+          value: settings.onlyTrusted,
+          onChanged: (on) =>
+              _apply(context, ref, settings.copyWith(onlyTrusted: on)),
+        ),
+        ListTile(
+          leading: const Icon(Icons.devices_outlined),
+          title: Text(l10n.trustedDevices),
+          subtitle: Text(l10n.trustedCount(ref.watch(trustedProvider).length)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => openTrustedDevices(context),
+        ),
+      ],
+    );
+    final background = (
+      l10n.sectionBackground,
+      <Widget>[
+        if (ref.watch(desktopShellProvider) != null)
+          DesktopSettings(
+            compact: wide,
+            onChanged: (next) => _apply(context, ref, next),
+          ),
+        if (ref.watch(backgroundHostProvider) != null)
+          const AndroidNotificationSettings(),
+      ],
+    );
+    final appearance = (
+      l10n.sectionAppearance,
+      <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Choices(
+            compact: wide,
+            choices: [
+              (
+                value: ThemeMode.system,
+                label: l10n.themeSystem,
+                icon: Icons.brightness_auto_outlined,
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.folder_outlined),
-              title: Text(l10n.saveFolder),
-              subtitle: Text(settings.saveDir),
-              trailing: const Icon(Icons.edit_outlined),
-              onTap: () => _chooseFolder(context, ref),
-            ),
-            SwitchListTile(
-              secondary: const Icon(Icons.pin_outlined),
-              title: Text(l10n.askForPin),
-              subtitle: Text(
-                settings.pin.isEmpty ? l10n.askForPinOff : l10n.askForPinOn,
+              (
+                value: ThemeMode.light,
+                label: l10n.themeLight,
+                icon: Icons.light_mode_outlined,
               ),
-              value: settings.pin.isNotEmpty,
-              onChanged: (on) => on
-                  ? _setPin(context, ref)
-                  : _apply(context, ref, settings.copyWith(pin: '')),
-            ),
-            if (settings.pin.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(left: 72),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () => _setPin(context, ref),
-                    child: Text(l10n.changePin),
-                  ),
-                ),
+              (
+                value: ThemeMode.dark,
+                label: l10n.themeDark,
+                icon: Icons.dark_mode_outlined,
               ),
-            SwitchListTile(
-              key: const Key('only-trusted-switch'),
-              secondary: const Icon(Icons.verified_user_outlined),
-              title: Text(l10n.onlyTrusted),
-              subtitle: Text(l10n.onlyTrustedHelp),
-              value: settings.onlyTrusted,
-              onChanged: (on) =>
-                  _apply(context, ref, settings.copyWith(onlyTrusted: on)),
-            ),
-            ListTile(
-              leading: const Icon(Icons.devices_outlined),
-              title: Text(l10n.trustedDevices),
-              subtitle: Text(
-                l10n.trustedCount(ref.watch(trustedProvider).length),
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => openTrustedDevices(context),
-            ),
-            if (ref.watch(desktopShellProvider) != null) ...[
-              _Heading(l10n.sectionBackground),
-              DesktopSettings(onChanged: (next) => _apply(context, ref, next)),
             ],
-            if (ref.watch(backgroundHostProvider) != null) ...[
-              _Heading(l10n.sectionBackground),
-              const AndroidNotificationSettings(),
-            ],
-            _Heading(l10n.sectionAppearance),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Choices(
-                choices: [
-                  (
-                    value: ThemeMode.system,
-                    label: l10n.themeSystem,
-                    icon: Icons.brightness_auto_outlined,
-                  ),
-                  (
-                    value: ThemeMode.light,
-                    label: l10n.themeLight,
-                    icon: Icons.light_mode_outlined,
-                  ),
-                  (
-                    value: ThemeMode.dark,
-                    label: l10n.themeDark,
-                    icon: Icons.dark_mode_outlined,
-                  ),
-                ],
-                selected: settings.themeMode,
-                onChanged: (mode) =>
-                    _apply(context, ref, settings.copyWith(themeMode: mode)),
-              ),
-            ),
-            ListTile(
-              key: const Key('language'),
-              leading: const Icon(Icons.language),
-              title: Text(l10n.language),
-              subtitle: Text(_languageName(l10n, settings.language)),
-              trailing: const Icon(Icons.edit_outlined),
-              onTap: () => _chooseLanguage(context, ref),
-            ),
-            _Heading(l10n.history),
-            SwitchListTile(
-              secondary: const Icon(Icons.history),
-              title: Text(l10n.keepTransferHistory),
-              subtitle: Text(l10n.keepTransferHistoryHelp),
-              value: settings.keepHistory,
-              onChanged: (on) =>
-                  _apply(context, ref, settings.copyWith(keepHistory: on)),
-            ),
-            if (settings.keepHistory)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.keepEntriesFor,
-                      style: theme.textTheme.labelMedium,
+            selected: settings.themeMode,
+            onChanged: (mode) =>
+                _apply(context, ref, settings.copyWith(themeMode: mode)),
+          ),
+        ),
+        ListTile(
+          key: const Key('language'),
+          leading: const Icon(Icons.language),
+          title: Text(l10n.language),
+          subtitle: Text(_languageName(l10n, settings.language)),
+          trailing: const Icon(Icons.edit_outlined),
+          onTap: () => _chooseLanguage(context, ref),
+        ),
+      ],
+    );
+    final history = (
+      l10n.history,
+      <Widget>[
+        SwitchListTile(
+          secondary: const Icon(Icons.history),
+          title: Text(l10n.keepTransferHistory),
+          subtitle: Text(l10n.keepTransferHistoryHelp),
+          value: settings.keepHistory,
+          onChanged: (on) =>
+              _apply(context, ref, settings.copyWith(keepHistory: on)),
+        ),
+        if (settings.keepHistory)
+          Padding(
+            padding: EdgeInsets.fromLTRB(wide ? 16 : 72, 0, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.keepEntriesFor, style: theme.textTheme.labelMedium),
+                const SizedBox(height: 4),
+                Choices(
+                  key: const Key('history-retention'),
+                  compact: wide,
+                  choices: [
+                    (
+                      value: HistoryRetention.forever,
+                      label: l10n.keepForever,
+                      icon: null,
                     ),
-                    const SizedBox(height: 4),
-                    Choices(
-                      key: const Key('history-retention'),
-                      choices: [
-                        (
-                          value: HistoryRetention.forever,
-                          label: l10n.keepForever,
-                          icon: null,
-                        ),
-                        (
-                          value: HistoryRetention.month,
-                          label: l10n.keepDays(30),
-                          icon: null,
-                        ),
-                        (
-                          value: HistoryRetention.week,
-                          label: l10n.keepDays(7),
-                          icon: null,
-                        ),
-                      ],
-                      selected: settings.historyRetention,
-                      onChanged: (choice) => _apply(
-                        context,
-                        ref,
-                        settings.copyWith(historyRetention: choice),
-                      ),
+                    (
+                      value: HistoryRetention.month,
+                      label: l10n.keepDays(30),
+                      icon: null,
+                    ),
+                    (
+                      value: HistoryRetention.week,
+                      label: l10n.keepDays(7),
+                      icon: null,
                     ),
                   ],
+                  selected: settings.historyRetention,
+                  onChanged: (choice) => _apply(
+                    context,
+                    ref,
+                    settings.copyWith(historyRetention: choice),
+                  ),
                 ),
-              ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: Text(l10n.clearHistory),
-              enabled: ref.watch(historyProvider).isNotEmpty,
-              onTap: () => confirmClearHistory(context, ref),
+              ],
             ),
-            if (ref.watch(updateCheckAvailableProvider)) ...[
-              _Heading(l10n.sectionUpdates),
-              UpdateSettings(
-                onChanged: (on) =>
-                    _apply(context, ref, settings.copyWith(checkUpdates: on)),
-              ),
-            ],
-            _Heading(l10n.sectionAbout),
-            ListTile(
-              leading: const Icon(Icons.help_outline),
-              title: Text(l10n.howWay2GoWorks),
-              subtitle: Text(l10n.guideSubtitle),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => openGuide(context),
-            ),
-            ListTile(
-              leading: const Way2GoLogo(size: 24),
-              title: Text('Way2Go ${ref.watch(appVersionProvider)}'),
-              subtitle: Text(
-                [
-                  l10n.appLicence,
-                  ref.watch(cryptoSummaryProvider),
-                ].where((s) => s.isNotEmpty).join('\n'),
-              ),
-              isThreeLine: ref.watch(cryptoSummaryProvider).isNotEmpty,
-            ),
-            ListTile(
-              leading: const Icon(Icons.description_outlined),
-              title: Text(l10n.openSourceLicences),
-              onTap: () => showLicensePage(
-                context: context,
-                applicationName: 'Way2Go',
-                applicationVersion: '${ref.read(appVersionProvider)}',
-                applicationIcon: const Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Way2GoLogo(size: 48),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                l10n.changesNextTransfer,
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-            const SizedBox(height: 16),
-          ],
+          ),
+        ListTile(
+          leading: const Icon(Icons.delete_outline),
+          title: Text(l10n.clearHistory),
+          enabled: ref.watch(historyProvider).isNotEmpty,
+          onTap: () => confirmClearHistory(context, ref),
         ),
-      ),
+      ],
+    );
+    final updates = (
+      l10n.sectionUpdates,
+      <Widget>[
+        if (ref.watch(updateCheckAvailableProvider))
+          UpdateSettings(
+            onChanged: (on) =>
+                _apply(context, ref, settings.copyWith(checkUpdates: on)),
+          ),
+      ],
+    );
+    final about = (
+      l10n.sectionAbout,
+      <Widget>[
+        ListTile(
+          leading: const Icon(Icons.help_outline),
+          title: Text(l10n.howWay2GoWorks),
+          subtitle: Text(l10n.guideSubtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => openGuide(context),
+        ),
+        ListTile(
+          leading: const Way2GoLogo(size: 24),
+          title: Text('Way2Go ${ref.watch(appVersionProvider)}'),
+          subtitle: Text(
+            [
+              l10n.appLicence,
+              ref.watch(cryptoSummaryProvider),
+            ].where((s) => s.isNotEmpty).join('\n'),
+          ),
+          isThreeLine: ref.watch(cryptoSummaryProvider).isNotEmpty,
+        ),
+        ListTile(
+          leading: const Icon(Icons.description_outlined),
+          title: Text(l10n.openSourceLicences),
+          onTap: () => showLicensePage(
+            context: context,
+            applicationName: 'Way2Go',
+            applicationVersion: '${ref.read(appVersionProvider)}',
+            applicationIcon: const Padding(
+              padding: EdgeInsets.all(8),
+              child: Way2GoLogo(size: 48),
+            ),
+          ),
+        ),
+      ],
+    );
+    final note = Padding(
+      padding: const EdgeInsets.all(16),
+      child: Text(l10n.changesNextTransfer, style: theme.textTheme.bodySmall),
+    );
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.settings)),
+      body: wide
+          ? _WideSettings(
+              columns: columns > 2
+                  ? [
+                      // So that all of it fits a small laptop without scrolling.
+                      [device, appearance, updates],
+                      [receiving, about],
+                      [background, history],
+                    ]
+                  : [
+                      [device, receiving, background],
+                      [appearance, history, updates, about],
+                    ],
+              note: note,
+            )
+          : Readable(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                children: [
+                  for (final (title, rows) in [
+                    device,
+                    receiving,
+                    background,
+                    appearance,
+                    history,
+                    updates,
+                    about,
+                  ])
+                    if (rows.isNotEmpty) ...[_Heading(title), ...rows],
+                  note,
+                ],
+              ),
+            ),
     );
   }
 
@@ -444,6 +492,47 @@ Future<void> confirmClearHistory(BuildContext context, WidgetRef ref) async {
     ),
   );
   if (clear ?? false) ref.read(historyProvider.notifier).clear();
+}
+
+/// All settings at once, a card for each part, so that a wide window has nothing to scroll.
+class _WideSettings extends StatelessWidget {
+  const _WideSettings({required this.columns, required this.note});
+
+  final List<List<(String, List<Widget>)>> columns;
+  final Widget note;
+
+  @override
+  Widget build(BuildContext context) => ListTileTheme.merge(
+    // Closer together than on a phone, where fingers need the room.
+    minVerticalPadding: 4,
+    visualDensity: const VisualDensity(vertical: -4),
+    child: WideColumns(
+      columns: [
+        for (final parts in columns)
+          [
+            for (final (title, rows) in parts)
+              if (rows.isNotEmpty)
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                          child: PanelHeading(title),
+                        ),
+                        ...rows,
+                      ],
+                    ),
+                  ),
+                ),
+            if (parts == columns.first) note,
+          ],
+      ],
+    ),
+  );
 }
 
 class _Heading extends StatelessWidget {
