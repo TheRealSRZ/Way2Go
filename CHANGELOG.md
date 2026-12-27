@@ -15,7 +15,7 @@ All notable changes are documented here. This file is updated from Conventional 
 ### Added
 
 - Windows: the home page of a wide window shows what is otherwise hidden: the networks and addresses
-  of this PC, the port and multicast group, whether Windows Firewall lets others send to it, its whole
+  of this PC, the port and multicast group, whether Windows Firewall lets others send to it, its
   fingerprint, where received files go, who can send, the encryption, what others on the network can
   see, and what the internet is used for.
 
