@@ -1882,5 +1882,180 @@
   "@browserNetworkPublic": {
     "description": "Public and Private are the names Windows shows in English"
   },
-  "browserFirewallBlocks": "Windows Firewall is blocking Way2Go, so browsers cannot open the page. To allow it:"
+  "browserFirewallBlocks": "Windows Firewall is blocking Way2Go, so browsers cannot open the page. To allow it:",
+  "transfers": "Transfers",
+  "@transfers": {
+    "description": "Heading over the running and past transfers"
+  },
+  "recentTransfers": "Recent",
+  "@recentTransfers": {
+    "description": "Heading over the latest past transfers, below the running ones"
+  },
+  "seeAll": "See all {count}",
+  "@seeAll": {
+    "description": "Button that opens the whole history",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dropHint": "You can also drop files or folders anywhere in this window, then choose the device.",
+  "@dropHint": {
+    "description": "Below the list of devices on Windows"
+  },
+  "receivingOnTitle": "Receiving is on",
+  "whoCanSend": "Who can send",
+  "@whoCanSend": {
+    "description": "Label for who may send files to this device"
+  },
+  "sendersAnyone": "Anyone on your network. You accept or decline every time.",
+  "sendersWithPin": "Anyone who knows your PIN. You accept or decline every time.",
+  "sendersTrusted": "Only devices you trust. You accept or decline every time.",
+  "sendersTrustedWithPin": "Only devices you trust, with your PIN. You accept or decline every time.",
+  "sendersNobody": "Nobody, because receiving is off.",
+  "copyValue": "Copy {text}",
+  "@copyValue": {
+    "description": "Tooltip of a small button beside a fingerprint, address or folder",
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "network": "Network",
+  "@network": {
+    "description": "Heading over the networks this device is on"
+  },
+  "noNetworkFound": "No Wi-Fi, Ethernet or hotspot",
+  "virtualAdapter": "Virtual. Other devices can't reach it.",
+  "@virtualAdapter": {
+    "description": "Below the address of a network that a virtual machine made"
+  },
+  "port": "Port",
+  "@port": {
+    "description": "Label for a port number"
+  },
+  "portUse": "{port}, UDP and TCP",
+  "@portUse": {
+    "description": "Value beside Port",
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "multicastGroup": "Multicast group",
+  "@multicastGroup": {
+    "description": "Label for the address devices find each other through"
+  },
+  "windowsFirewall": "Windows Firewall",
+  "@windowsFirewall": {
+    "description": "Label. The name Windows gives it"
+  },
+  "firewallAllows": "Lets other devices send to this PC",
+  "@firewallAllows": {
+    "description": "Value beside Windows Firewall"
+  },
+  "firewallBlocks": "Keeps other devices from sending to this PC",
+  "@firewallBlocks": {
+    "description": "Value beside Windows Firewall"
+  },
+  "privacy": "Security and privacy",
+  "@privacy": {
+    "description": "Heading"
+  },
+  "encryption": "Encryption",
+  "@encryption": {
+    "description": "Label for the names of the encryption"
+  },
+  "internetUse": "Internet",
+  "@internetUse": {
+    "description": "Label for what Way2Go uses the internet for"
+  },
+  "internetOff": "Not used, unless you press Check now in Settings",
+  "@internetOff": {
+    "description": "Value beside Internet. Check now is the button in Settings"
+  },
+  "internetOn": "Only to ask GitHub for the newest version, about once a day",
+  "@internetOn": {
+    "description": "Value beside Internet"
+  },
+  "othersSee": "Others can see",
+  "@othersSee": {
+    "description": "Label for what this device tells the network about itself"
+  },
+  "othersSeeWhat": "This device's name, type, address and fingerprint",
+  "@othersSeeWhat": {
+    "description": "Value beside Others can see"
+  },
+  "searchHistory": "Search by file or device",
+  "@searchHistory": {
+    "description": "Label of the search field over the history"
+  },
+  "filterAll": "All",
+  "@filterAll": {
+    "description": "Choice next to Sent and Received"
+  },
+  "nothingMatches": "No transfer matches",
+  "showAllTransfers": "Show all transfers",
+  "@showAllTransfers": {
+    "description": "Button that clears the search and the filter"
+  },
+  "columnDevice": "Device",
+  "@columnDevice": {
+    "description": "Column of the history table"
+  },
+  "columnFiles": "Files",
+  "@columnFiles": {
+    "description": "Column of the history table with how many files there were. Little room"
+  },
+  "columnSize": "Size",
+  "@columnSize": {
+    "description": "Column of the history table"
+  },
+  "columnWhen": "When",
+  "@columnWhen": {
+    "description": "Column of the history table with the date and time"
+  },
+  "columnResult": "Result",
+  "@columnResult": {
+    "description": "Column of the history table with how a transfer ended"
+  },
+  "totals": "Totals",
+  "@totals": {
+    "description": "Heading over how much was sent and received"
+  },
+  "totalOf": "{count, plural, one{1 transfer} other{{count} transfers}} · {size}",
+  "@totalOf": {
+    "description": "How many transfers there were and how much data that was",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "notCompleted": "Not completed",
+  "@notCompleted": {
+    "description": "Label for how many transfers did not finish"
+  },
+  "transferCount": "{count, plural, one{1 transfer} other{{count} transfers}}",
+  "@transferCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "byDevice": "By device",
+  "@byDevice": {
+    "description": "Heading over the totals of each device"
+  },
+  "whatIsKept": "What is kept",
+  "@whatIsKept": {
+    "description": "Heading over what the history holds"
+  }
 }

@@ -500,7 +500,7 @@ void main() {
       overrides: [
         networkStatusReaderProvider.overrideWithValue(
           () async => const NetworkStatus(
-            realInterfaces: 1,
+            interfaces: [wifi],
             windowsFirewall: WindowsFirewall.blocksOnPrivate,
           ),
         ),

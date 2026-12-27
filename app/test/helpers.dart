@@ -8,6 +8,7 @@ import 'package:way2go/src/handoff.dart';
 import 'package:way2go/src/identity_store.dart';
 import 'package:way2go/src/json_store.dart';
 import 'package:way2go/src/l10n.dart';
+import 'package:way2go/src/rust/api/network.dart' show NetworkInterfaceInfo;
 import 'package:way2go/src/rust/api/types.dart';
 import 'package:way2go/src/screens/pairing_screen.dart';
 import 'package:way2go/src/screens/settings_screen.dart';
@@ -49,6 +50,14 @@ NearbyDevice self({String ip = '192.168.56.1'}) => NearbyDevice(
   kind: DeviceKind.desktop,
   ip: ip,
   port: 52020,
+);
+
+/// The Wi-Fi this device is on.
+const wifi = NetworkInterfaceInfo(
+  name: 'Wi-Fi',
+  ip: '192.168.1.20',
+  prefixLen: 24,
+  virtualAdapter: false,
 );
 
 TransferFile file(

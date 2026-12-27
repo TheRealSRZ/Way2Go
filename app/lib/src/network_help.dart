@@ -1,26 +1,31 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'android/local_network.dart';
 import 'l10n.dart';
 import 'rust/api/network.dart' as rn;
-import 'rust/api/network.dart' show WindowsFirewall, WindowsSettingsPage;
+import 'rust/api/network.dart'
+    show NetworkInterfaceInfo, WindowsFirewall, WindowsSettingsPage;
 import 'rust/api/types.dart';
 import 'state/nearby.dart';
 import 'state/outgoing.dart';
 
-/// What the network hints know about this device's networks.
+/// What the app knows about this device's networks, for the hints and the wide home screen.
 ///
 /// Built from the Rust `networkDiagnostics()` call (see [networkStatusReaderProvider]); tests
 /// build it by hand, so nothing here needs the native library.
 @immutable
 class NetworkStatus {
-  const NetworkStatus({required this.realInterfaces, this.windowsFirewall});
+  const NetworkStatus({required this.interfaces, this.windowsFirewall});
 
-  /// Wi-Fi, Ethernet, hotspot and USB tethering interfaces, without virtual machine adapters.
-  final int realInterfaces;
+  /// The networks Way2Go uses: real ones first, then virtual machine adapters.
+  final List<NetworkInterfaceInfo> interfaces;
+
+  /// How many are Wi-Fi, Ethernet, a hotspot or USB tethering, and not a virtual machine adapter.
+  int get realInterfaces => interfaces.where((i) => !i.virtualAdapter).length;
 
   /// Whether Windows Firewall lets other devices send to this PC, and otherwise what fixes it.
   /// Null when unknown or not on Windows.
@@ -29,11 +34,11 @@ class NetworkStatus {
   @override
   bool operator ==(Object other) =>
       other is NetworkStatus &&
-      other.realInterfaces == realInterfaces &&
+      listEquals(other.interfaces, interfaces) &&
       other.windowsFirewall == windowsFirewall;
 
   @override
-  int get hashCode => Object.hash(realInterfaces, windowsFirewall);
+  int get hashCode => Object.hash(Object.hashAll(interfaces), windowsFirewall);
 }
 
 /// Reads the current [NetworkStatus], or null when nothing is known.
@@ -65,6 +70,40 @@ final isolationHintDelayProvider = Provider<Duration?>(
 /// How often the network is read again while the home screen is open, so a firewall that now
 /// allows Way2Go (or a Wi-Fi that came back) clears its hint without a restart.
 const networkRecheckInterval = Duration(seconds: 15);
+
+/// The networks as they were read last; null until the first answer, or when nothing is known.
+///
+/// One reading for everything on the home screen that needs it: on Windows each goes through every
+/// firewall rule.
+class NetworkStatusNotifier extends Notifier<NetworkStatus?> {
+  @override
+  NetworkStatus? build() {
+    final recheck = Timer.periodic(networkRecheckInterval, (_) => _read());
+    // Coming back from Windows Settings (or Android's hotspot settings): look again.
+    final lifecycle = AppLifecycleListener(onResume: _read);
+    ref
+      ..onDispose(recheck.cancel)
+      ..onDispose(lifecycle.dispose);
+    unawaited(_read());
+    return null;
+  }
+
+  Future<void> _read() async {
+    NetworkStatus? status;
+    try {
+      status = await ref.read(networkStatusReaderProvider)();
+    } on Object {
+      // A diagnostic must never break the home screen; show no network hints instead.
+      status = null;
+    }
+    if (ref.mounted) state = status;
+  }
+}
+
+final networkStatusProvider =
+    NotifierProvider.autoDispose<NetworkStatusNotifier, NetworkStatus?>(
+      NetworkStatusNotifier.new,
+    );
 
 /// A problem the home screen explains.
 enum NetworkHint {
@@ -193,11 +232,8 @@ class NetworkHints extends ConsumerStatefulWidget {
 }
 
 class _NetworkHintsState extends ConsumerState<NetworkHints> {
-  NetworkStatus? _status;
   bool _quietTooLong = false;
   Timer? _quietTimer;
-  Timer? _recheck;
-  AppLifecycleListener? _lifecycle;
 
   /// Hints the user closed. They come back only if the situation changes and returns.
   final Set<NetworkHint> _dismissed = {};
@@ -205,10 +241,6 @@ class _NetworkHintsState extends ConsumerState<NetworkHints> {
   @override
   void initState() {
     super.initState();
-    unawaited(_read());
-    _recheck = Timer.periodic(networkRecheckInterval, (_) => _read());
-    // Coming back from Windows Settings (or Android's hotspot settings): look again.
-    _lifecycle = AppLifecycleListener(onResume: _read);
     ref.listenManual(
       nearbyProvider.select((s) => s.devices.isEmpty),
       (_, empty) => _onListEmpty(empty),
@@ -228,20 +260,7 @@ class _NetworkHintsState extends ConsumerState<NetworkHints> {
   @override
   void dispose() {
     _quietTimer?.cancel();
-    _recheck?.cancel();
-    _lifecycle?.dispose();
     super.dispose();
-  }
-
-  Future<void> _read() async {
-    NetworkStatus? status;
-    try {
-      status = await ref.read(networkStatusReaderProvider)();
-    } on Object {
-      // A diagnostic must never break the home screen; show no network hints instead.
-      status = null;
-    }
-    if (mounted && status != _status) setState(() => _status = status);
   }
 
   void _onListEmpty(bool empty) {
@@ -266,7 +285,7 @@ class _NetworkHintsState extends ConsumerState<NetworkHints> {
     );
     if (!failedToConnect) _dismissed.remove(NetworkHint.couldNotConnect);
     final hints = chooseNetworkHints(
-      status: _status,
+      status: ref.watch(networkStatusProvider),
       quietTooLong: _quietTooLong,
       sendCouldNotConnect: failedToConnect,
     ).where((h) => !_dismissed.contains(h)).toList();
@@ -421,7 +440,7 @@ Future<NetworkStatus?> readRustNetworkStatus() async {
   try {
     final d = await rn.networkDiagnostics();
     return NetworkStatus(
-      realInterfaces: d.interfaces.where((i) => !i.virtualAdapter).length,
+      interfaces: d.interfaces,
       windowsFirewall: d.windowsFirewall,
     );
   } on Object {

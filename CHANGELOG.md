@@ -2,6 +2,23 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
+## Unreleased
+
+### Changed
+
+- Windows: Way2Go uses the whole window. In a wide window, devices, transfers and facts about this PC
+  stand next to each other instead of in one narrow column, and so do the settings, the QR code page
+  and the pages for sending and receiving. A narrow window, phones and tablets look as before.
+- Windows: the history is a table in a wide window, with a search, a filter for sent and received, and
+  totals for each device.
+
+### Added
+
+- Windows: the home page of a wide window shows what is otherwise hidden: the networks and addresses
+  of this PC, the port and multicast group, whether Windows Firewall lets others send to it, its
+  fingerprint, where received files go, who can send, the encryption, what others on the network can
+  see, and what the internet is used for.
+
 ## 0.4.0
 
 Version 0.4.0 can send to devices without Way2Go, through their browser, and sends text, links and many

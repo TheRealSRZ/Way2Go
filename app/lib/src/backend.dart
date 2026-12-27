@@ -8,6 +8,9 @@ abstract interface class Way2GoBackend {
   /// This device's fingerprint as hex.
   String get fingerprint;
 
+  /// The port this device receives on, over TCP.
+  int get port;
+
   /// Nearby-device and incoming-transfer events. A broadcast stream.
   Stream<NodeEvent> get events;
 
@@ -87,6 +90,9 @@ class RustBackend implements Way2GoBackend {
 
   @override
   String get fingerprint => _node.fingerprint;
+
+  @override
+  int get port => _node.port;
 
   @override
   List<NearbyDevice> nearby() => _node.nearby();

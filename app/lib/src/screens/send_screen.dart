@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../desktop/wide.dart' show TransferLayout;
 import '../format.dart';
 import '../l10n.dart';
 import '../rust/api/types.dart';
@@ -41,110 +42,99 @@ class SendScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.sendToDevice(name))),
-      body: Readable(
-        child: ListView.builder(
-          padding: const EdgeInsets.all(16),
-          // Builds only the files on screen, however many there are.
-          itemCount: 1 + t.files.length,
-          itemBuilder: (context, i) {
-            if (i > 0) {
-              final f = t.files[i - 1];
-              return FileProgressTile(
-                file: f,
-                bytes: t.sent[f.id] ?? 0,
-                done: t.confirmed.contains(f.id),
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: TransferLayout(
+        alone: t.isText,
+        title: t.isText
+            ? l10n.kindText
+            : t.files.isEmpty
+            ? null
+            : '${l10n.fileCount(t.files.length)} · '
+                  '${formatBytes(l10n, t.totalSize)}',
+        itemCount: t.files.length,
+        itemBuilder: (context, i) {
+          final f = t.files[i];
+          return FileProgressTile(
+            file: f,
+            bytes: t.sent[f.id] ?? 0,
+            done: t.confirmed.contains(f.id),
+          );
+        },
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Icon(deviceIcon(t.device.kind), size: 32),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(name, style: theme.textTheme.titleMedium),
-                          if (trusted != null) const TrustedBadge(),
-                          Text(
-                            sendStatusText(l10n, t),
-                            key: const Key('send-status'),
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ],
+                Icon(deviceIcon(t.device.kind), size: 32),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name, style: theme.textTheme.titleMedium),
+                      if (trusted != null) const TrustedBadge(),
+                      Text(
+                        sendStatusText(l10n, t),
+                        key: const Key('send-status'),
+                        style: theme.textTheme.bodyMedium,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 16),
-                // First, because it is what people look for once files move.
-                if (!t.isText &&
-                    (t.status == SendStatus.sending ||
-                        t.status == SendStatus.done))
-                  OverallProgress(
-                    done: t.sentBytes,
-                    total: t.totalSize,
-                    bytesPerSecond:
-                        t.status == SendStatus.sending && !t.isReconnecting
-                        ? t.meter.steadySpeed
-                        : null,
-                    timeLeft:
-                        t.status == SendStatus.sending && !t.isReconnecting
-                        ? t.meter.timeLeft(t.totalSize)
-                        : null,
-                  ),
-                if (!t.isText &&
-                    (t.status == SendStatus.sending ||
-                        t.status == SendStatus.done))
-                  const SizedBox(height: 16),
-                if (code != null &&
-                    proven != null &&
-                    (t.status == SendStatus.confirming ||
-                        t.status == SendStatus.waiting ||
-                        t.status == SendStatus.sending ||
-                        t.status == SendStatus.done))
-                  VerificationPanel(
-                    code: code,
-                    fingerprint: proven,
-                    name: t.device.name,
-                    kind: t.device.kind,
-                    comparing: t.status == SendStatus.confirming,
-                  ),
-                if (t.status == SendStatus.confirming)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      l10n.receiverDoesNotKnow(name),
-                      style: theme.textTheme.bodySmall,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                if (t.status == SendStatus.preparing ||
-                    t.status == SendStatus.connecting ||
-                    t.status == SendStatus.waiting)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: LinearProgressIndicator(),
-                  ),
-                if (t.status == SendStatus.failed)
-                  if (trusted != null && t.failure == SendFailure.wrongDevice)
-                    IdentityChangedCard(trusted: trusted)
-                  else
-                    _FailureCard(transfer: t),
-                const SizedBox(height: 16),
-                if (t.files.isNotEmpty)
-                  Text(
-                    '${l10n.fileCount(t.files.length)} · '
-                    '${formatBytes(l10n, t.totalSize)}',
-                    style: theme.textTheme.labelLarge,
-                  ),
-                if (t.isText)
-                  Text(l10n.kindText, style: theme.textTheme.labelLarge),
               ],
-            );
-          },
+            ),
+            const SizedBox(height: 16),
+            // First, because it is what people look for once files move.
+            if (!t.isText &&
+                (t.status == SendStatus.sending || t.status == SendStatus.done))
+              OverallProgress(
+                done: t.sentBytes,
+                total: t.totalSize,
+                bytesPerSecond:
+                    t.status == SendStatus.sending && !t.isReconnecting
+                    ? t.meter.steadySpeed
+                    : null,
+                timeLeft: t.status == SendStatus.sending && !t.isReconnecting
+                    ? t.meter.timeLeft(t.totalSize)
+                    : null,
+              ),
+            if (!t.isText &&
+                (t.status == SendStatus.sending || t.status == SendStatus.done))
+              const SizedBox(height: 16),
+            if (code != null &&
+                proven != null &&
+                (t.status == SendStatus.confirming ||
+                    t.status == SendStatus.waiting ||
+                    t.status == SendStatus.sending ||
+                    t.status == SendStatus.done))
+              VerificationPanel(
+                code: code,
+                fingerprint: proven,
+                name: t.device.name,
+                kind: t.device.kind,
+                comparing: t.status == SendStatus.confirming,
+              ),
+            if (t.status == SendStatus.confirming)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  l10n.receiverDoesNotKnow(name),
+                  style: theme.textTheme.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            if (t.status == SendStatus.preparing ||
+                t.status == SendStatus.connecting ||
+                t.status == SendStatus.waiting)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: LinearProgressIndicator(),
+              ),
+            if (t.status == SendStatus.failed)
+              if (trusted != null && t.failure == SendFailure.wrongDevice)
+                IdentityChangedCard(trusted: trusted)
+              else
+                _FailureCard(transfer: t),
+          ],
         ),
       ),
       bottomNavigationBar: SafeArea(

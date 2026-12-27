@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../desktop/wide.dart' show desktopColumns;
 import '../format.dart';
 import '../l10n.dart';
 import '../rust/api/types.dart';
@@ -38,6 +39,7 @@ class TransfersScreen extends ConsumerWidget {
         ],
       ),
       body: Readable(
+        maxWidth: desktopColumns(context, ref) > 1 ? 1200 : 640,
         child: queue.isEmpty
             ? const _NothingHere()
             : ListView(
@@ -47,7 +49,7 @@ class TransfersScreen extends ConsumerWidget {
                     Padding(
                       key: ValueKey(t.id),
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: _TransferTile(transfer: t),
+                      child: TransferTile(transfer: t),
                     ),
                 ],
               ),
@@ -112,16 +114,24 @@ class _NothingHere extends StatelessWidget {
 }
 
 /// One transfer, with what can be done about it. Opens the details when tapped.
-class _TransferTile extends ConsumerWidget {
-  const _TransferTile({required this.transfer});
+class TransferTile extends ConsumerWidget {
+  const TransferTile({required this.transfer, super.key});
 
   final OutgoingTransfer transfer;
 
   /// Below this width a button beside the text would squeeze the text, so it goes under it.
-  static const _narrow = 480.0;
+  static const _narrow = 448.0;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => LayoutBuilder(
+    builder: (context, box) => _build(
+      context,
+      ref,
+      narrow: box.maxWidth < MediaQuery.textScalerOf(context).scale(_narrow),
+    ),
+  );
+
+  Widget _build(BuildContext context, WidgetRef ref, {required bool narrow}) {
     final t = transfer;
     final theme = Theme.of(context);
     final l10n = context.l10n;
@@ -142,10 +152,7 @@ class _TransferTile extends ConsumerWidget {
         ? failureText(l10n, t)
         : sendStatusText(l10n, t);
     final button = _button(context, ref);
-    final below =
-        button != null &&
-        MediaQuery.sizeOf(context).width <
-            MediaQuery.textScalerOf(context).scale(_narrow);
+    final below = button != null && narrow;
     return Card.outlined(
       clipBehavior: Clip.antiAlias,
       child: InkWell(

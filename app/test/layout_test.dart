@@ -174,7 +174,7 @@ Future<_World> _open(
 
 Override _firewall(WindowsFirewall state) =>
     networkStatusReaderProvider.overrideWithValue(
-      () async => NetworkStatus(realInterfaces: 1, windowsFirewall: state),
+      () async => NetworkStatus(interfaces: [wifi], windowsFirewall: state),
     );
 
 HistoryEntry _entry(TransferOutcome outcome, {bool sent = true}) =>
@@ -687,6 +687,10 @@ void main() {
       (Size(360, 780), 1.0),
       (Size(360, 780), 1.3),
       (Size(1280, 720), 1.3),
+      // Two and three columns on Windows; short, small and large windows.
+      (Size(900, 420), 1.0),
+      (Size(1264, 681), 1.0),
+      (Size(1920, 1000), 1.0),
     ]) {
       group(
         '${language.name} fits ${size.width.round()}x${size.height.round()} '

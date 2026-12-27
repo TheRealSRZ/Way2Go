@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../desktop/wide.dart';
 import '../format.dart';
 import '../l10n.dart';
 import '../state/trusted.dart';
@@ -18,22 +19,31 @@ class TrustedDevicesScreen extends ConsumerWidget {
         (a, b) =>
             a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
       );
+    final columns = desktopColumns(context, ref);
+    final explained = Padding(
+      padding: const EdgeInsets.all(16),
+      child: Text(context.l10n.trustedExplained),
+    );
     return Scaffold(
       appBar: AppBar(title: Text(context.l10n.trustedDevices)),
-      body: Readable(
-        child: devices.isEmpty
-            ? const _Empty()
-            : ListView(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                children: [
-                  for (final d in devices) _DeviceTile(device: d),
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(context.l10n.trustedExplained),
-                  ),
-                ],
-              ),
-      ),
+      body: devices.isNotEmpty && columns > 1
+          ? WideColumns(
+              columns: WideColumns.deal(columns, [
+                for (final d in devices) Card(child: _DeviceTile(device: d)),
+                explained,
+              ]),
+            )
+          : Readable(
+              child: devices.isEmpty
+                  ? const _Empty()
+                  : ListView(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      children: [
+                        for (final d in devices) _DeviceTile(device: d),
+                        explained,
+                      ],
+                    ),
+            ),
     );
   }
 }

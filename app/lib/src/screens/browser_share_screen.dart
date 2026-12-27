@@ -6,6 +6,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../android/local_network.dart';
 import '../brand.dart';
+import '../desktop/wide.dart';
 import '../format.dart';
 import '../l10n.dart';
 import '../network_help.dart';
@@ -188,6 +189,7 @@ class _BrowserShareScreenState extends ConsumerState<BrowserShareScreen> {
           ),
         ),
         body: Readable(
+          maxWidth: _wide ? double.infinity : 640,
           child: switch (share?.phase) {
             // Null once the page is closed, while this screen slides away.
             null => const SizedBox.shrink(),
@@ -212,6 +214,9 @@ class _BrowserShareScreenState extends ConsumerState<BrowserShareScreen> {
     );
   }
 
+  /// Whether there is room for who downloads beside how to open the page.
+  bool get _wide => desktopColumns(context, ref) > 1;
+
   Widget _open(BrowserShareState share) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
@@ -229,64 +234,83 @@ class _BrowserShareScreenState extends ConsumerState<BrowserShareScreen> {
       sendCouldNotConnect: false,
     ).where((h) => networkHintSettings(h) != null).firstOrNull;
     final visitors = share.visitors.values.toList();
+    final howTo = <Widget>[
+      const LocalNetworkCard(),
+      if (link == null)
+        const NetworkHintCard(hint: NetworkHint.noNetwork)
+      else ...[
+        if (firewall != null)
+          NetworkHintCard(
+            hint: firewall,
+            text: firewall == NetworkHint.windowsPublic
+                ? l10n.browserNetworkPublic
+                : l10n.browserFirewallBlocks,
+          ),
+        if (links.length > 1) ...[
+          DropdownButton<BrowserShareLink>(
+            value: link,
+            // Long names of networks go on a second line.
+            isExpanded: true,
+            itemHeight: null,
+            items: [
+              for (final l in links)
+                DropdownMenuItem(
+                  value: l,
+                  child: Text('${l.interfaceName} · ${_host(l)}'),
+                ),
+            ],
+            onChanged: (l) => setState(() => _picked = l),
+          ),
+          const SizedBox(height: 16),
+        ],
+        _HowToOpen(link: link, code: share.code),
+        const SizedBox(height: 16),
+        const _BrowserWarning(),
+      ],
+    ];
+    final who = <Widget>[
+      Text(l10n.browserVisitors, style: theme.textTheme.titleMedium),
+      const SizedBox(height: 8),
+      if (visitors.isEmpty)
+        Text(l10n.browserNobodyYet, style: theme.textTheme.bodyMedium)
+      else
+        for (final v in visitors.reversed)
+          _VisitorCard(visitor: v, files: share.files),
+      const SizedBox(height: 24),
+      Text(l10n.browserFiles, style: theme.textTheme.titleMedium),
+      const SizedBox(height: 4),
+      Text(
+        visibleName(share.summary.text(l10n)),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodyMedium,
+      ),
+      Text(
+        '${l10n.fileCount(share.files.length)} · '
+        '${formatBytes(l10n, share.totalSize)}',
+        style: theme.textTheme.bodySmall,
+      ),
+    ];
+    if (_wide) {
+      Widget card(List<Widget> children) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      );
+      return WideColumns(
+        columns: [
+          [card(howTo)],
+          [card(who)],
+        ],
+      );
+    }
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: [
-        const LocalNetworkCard(),
-        if (link == null)
-          const NetworkHintCard(hint: NetworkHint.noNetwork)
-        else ...[
-          if (firewall != null)
-            NetworkHintCard(
-              hint: firewall,
-              text: firewall == NetworkHint.windowsPublic
-                  ? l10n.browserNetworkPublic
-                  : l10n.browserFirewallBlocks,
-            ),
-          if (links.length > 1) ...[
-            DropdownButton<BrowserShareLink>(
-              value: link,
-              // Long names of networks go on a second line.
-              isExpanded: true,
-              itemHeight: null,
-              items: [
-                for (final l in links)
-                  DropdownMenuItem(
-                    value: l,
-                    child: Text('${l.interfaceName} · ${_host(l)}'),
-                  ),
-              ],
-              onChanged: (l) => setState(() => _picked = l),
-            ),
-            const SizedBox(height: 16),
-          ],
-          _HowToOpen(link: link, code: share.code),
-          const SizedBox(height: 16),
-          const _BrowserWarning(),
-        ],
-        const SizedBox(height: 24),
-        Text(l10n.browserVisitors, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 8),
-        if (visitors.isEmpty)
-          Text(l10n.browserNobodyYet, style: theme.textTheme.bodyMedium)
-        else
-          for (final v in visitors.reversed)
-            _VisitorCard(visitor: v, files: share.files),
-        const SizedBox(height: 24),
-        Text(l10n.browserFiles, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 4),
-        Text(
-          visibleName(share.summary.text(l10n)),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium,
-        ),
-        Text(
-          '${l10n.fileCount(share.files.length)} · '
-          '${formatBytes(l10n, share.totalSize)}',
-          style: theme.textTheme.bodySmall,
-        ),
-      ],
+      children: [...howTo, const SizedBox(height: 24), ...who],
     );
   }
 
@@ -518,11 +542,13 @@ class _BottomBar extends ConsumerWidget {
     final sent = running.fold(0, (sum, d) => sum + d.sent);
     final notifier = ref.read(browserShareProvider.notifier);
     return SafeArea(
-      // As wide as [Readable], and no higher than it needs to be.
+      // As wide as the page above it, and no higher than it needs to be.
       child: Center(
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
+          constraints: BoxConstraints(
+            maxWidth: desktopColumns(context, ref) > 1 ? double.infinity : 640,
+          ),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(

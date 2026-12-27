@@ -369,6 +369,18 @@ These are covered by automated tests; on devices, check the cases a user can act
 | --- | --- | --- | --- | --- |
 | QU1 NV | Android: scan a pairing code in good light, in the dark with the torch, and from an angle | It is read as quickly as with 0.3.3, and the picture is upright | | |
 
+## 30. Wide windows on Windows (after v0.4.0)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| WW1 NV | Open Way2Go at its first size, maximise it, then make it as narrow as it goes | Three columns, then one like before. Nothing is cut off | | |
+| WW2 NV | Compare **Network** on the home page with `ipconfig` | The same networks and addresses. Adapters of WSL or Hyper-V are marked as virtual | | |
+| WW3 NV | Switch the network from Private to Public, and wait 15 seconds | **Windows Firewall** changes, and the help appears | | |
+| WW4 | Turn Wi-Fi off, then on | It says that there is no network, then shows the address again without a restart | | |
+| WW5 | Send several files at once | **Transfers** shows the running one and the ones that wait, then all of them under **Recent** | | |
+| WW6 | History: search for a file and for a device, then choose **Received** | Only what matches. The totals stay those of the whole history | | |
+| WW7 | Text at 150 % in Windows, in Malay and in Chinese | Fewer columns if there is no room, and no text is cut off | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

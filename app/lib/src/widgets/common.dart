@@ -17,15 +17,16 @@ IconData deviceIcon(DeviceKind kind) => switch (kind) {
 
 /// Keeps content at a readable width on wide Windows windows.
 class Readable extends StatelessWidget {
-  const Readable({required this.child, super.key});
+  const Readable({required this.child, this.maxWidth = 640, super.key});
 
   final Widget child;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.topCenter,
     child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 640),
+      constraints: BoxConstraints(maxWidth: maxWidth),
       child: child,
     ),
   );
@@ -38,6 +39,7 @@ class Choices<T> extends StatelessWidget {
     required this.choices,
     required this.selected,
     required this.onChanged,
+    this.compact = false,
     super.key,
   });
 
@@ -45,8 +47,14 @@ class Choices<T> extends StatelessWidget {
   final T selected;
   final ValueChanged<T> onChanged;
 
-  /// Icon or check mark, its gap, and the padding of one segment.
-  static const _extra = 18 + 8 + 24;
+  /// Leaves out the check mark, so that the choices fit side by side in a narrow column.
+  final bool compact;
+
+  /// The padding of one segment.
+  static const _padding = 24;
+
+  /// Icon or check mark, and its gap.
+  static const _icon = 18 + 8;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -63,9 +71,12 @@ class Choices<T> extends StatelessWidget {
             ),
           )
           .reduce(max);
-      final fits = (widest + _extra) * choices.length <= constraints.maxWidth;
+      final icons = !compact || choices.any((c) => c.icon != null);
+      final segment = widest + _padding + (icons ? _icon : 0);
+      final fits = segment * choices.length <= constraints.maxWidth;
       return SegmentedButton<T>(
         direction: fits ? Axis.horizontal : Axis.vertical,
+        showSelectedIcon: !compact,
         // The usual fully round ends would cut into the words of a tall stack.
         style: fits
             ? null

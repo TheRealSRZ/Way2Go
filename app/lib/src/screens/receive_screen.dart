@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../desktop/wide.dart' show TransferLayout;
 import '../format.dart';
 import '../l10n.dart';
 import '../rust/api/types.dart';
@@ -82,121 +83,109 @@ class ReceiveScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(l10n.fromDevice(trusted?.displayName ?? t.senderName)),
       ),
-      body: Readable(
-        child: ListView.builder(
-          // Each question starts at the top. Without a key, an offer that replaces another would
-          // open where that one was scrolled to, with its warning out of sight.
-          key: ValueKey((t.session, t.status == IncomingStatus.verifying)),
-          padding: const EdgeInsets.all(16),
-          // Builds only the files on screen, however many there are.
-          itemCount: 1 + t.files.length,
-          itemBuilder: (context, i) {
-            if (i > 0) {
-              final f = t.files[i - 1];
-              return FileProgressTile(
-                file: f,
-                bytes: t.received[f.id] ?? 0,
-                done: t.saved.containsKey(f.id),
-                error: t.failed[f.id],
-                markRisk: true,
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: TransferLayout(
+        // Each question starts at the top. Without a key, an offer that replaces another would
+        // open where that one was scrolled to, with its warning out of sight.
+        key: ValueKey((t.session, t.status == IncomingStatus.verifying)),
+        alone: t.files.isEmpty,
+        title: switch (t.textChars) {
+          final chars? => l10n.textLength(chars),
+          null when t.files.isEmpty => null,
+          null =>
+            '${l10n.fileCount(t.files.length)} · '
+                '${formatBytes(l10n, t.totalSize)}',
+        },
+        itemCount: t.files.length,
+        itemBuilder: (context, i) {
+          final f = t.files[i];
+          return FileProgressTile(
+            file: f,
+            bytes: t.received[f.id] ?? 0,
+            done: t.saved.containsKey(f.id),
+            error: t.failed[f.id],
+            markRisk: true,
+          );
+        },
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Icon(deviceIcon(t.senderKind), size: 32),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _headline(l10n, t),
-                            key: const Key('receive-status'),
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          if (trusted != null)
-                            const TrustedBadge()
-                          else
-                            Text(
-                              l10n.notVerified(shortFingerprint(t.fingerprint)),
-                              style: theme.textTheme.bodySmall,
-                            ),
-                        ],
+                Icon(deviceIcon(t.senderKind), size: 32),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _headline(l10n, t),
+                        key: const Key('receive-status'),
+                        style: theme.textTheme.titleMedium,
                       ),
-                    ),
-                  ],
+                      if (trusted != null)
+                        const TrustedBadge()
+                      else
+                        Text(
+                          l10n.notVerified(shortFingerprint(t.fingerprint)),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 16),
-                // First, because it is what people look for once files move.
-                if (!t.isText &&
-                    (t.status == IncomingStatus.receiving ||
-                        t.status == IncomingStatus.finished))
-                  OverallProgress(
-                    done: t.receivedBytes,
-                    total: t.totalSize,
-                    bytesPerSecond:
-                        t.status == IncomingStatus.receiving &&
-                            !t.waitingForSender
-                        ? t.meter.steadySpeed
-                        : null,
-                    timeLeft:
-                        t.status == IncomingStatus.receiving &&
-                            !t.waitingForSender
-                        ? t.meter.timeLeft(t.totalSize)
-                        : null,
-                  ),
-                if (t.status == IncomingStatus.finished &&
-                    !t.isText &&
-                    saveDir.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(l10n.savedIn, style: theme.textTheme.labelMedium),
-                  SelectableText(saveDir),
-                ],
-                if (t.status == IncomingStatus.receiving ||
-                    t.status == IncomingStatus.finished)
-                  const SizedBox(height: 16),
-                // Above the code, which most users have just compared: at large text sizes only one
-                // of the two is on screen, and this is news.
-                if (t.status == IncomingStatus.asking)
-                  RiskWarning(files: t.files, trusted: trusted != null),
-                if (t.status != IncomingStatus.cancelled)
-                  VerificationPanel(
-                    code: t.verificationCode,
-                    fingerprint: t.fingerprint,
-                    name: t.senderName,
-                    kind: t.senderKind,
-                    comparing: t.status == IncomingStatus.verifying,
-                  ),
-                if (t.status == IncomingStatus.asking && !t.enoughSpace)
-                  Card.outlined(
-                    key: const Key('no-space'),
-                    child: ListTile(
-                      leading: Icon(
-                        Icons.error_outline,
-                        color: theme.colorScheme.error,
-                      ),
-                      title: Text(l10n.notEnoughSpaceTitle),
-                      subtitle: Text(l10n.notEnoughSpaceBody(t.senderName)),
-                    ),
-                  ),
-                const SizedBox(height: 16),
-                if (t.files.isNotEmpty)
-                  Text(
-                    '${l10n.fileCount(t.files.length)} · '
-                    '${formatBytes(l10n, t.totalSize)}',
-                    style: theme.textTheme.labelLarge,
-                  ),
-                if (t.textChars case final chars?)
-                  Text(
-                    l10n.textLength(chars),
-                    style: theme.textTheme.labelLarge,
-                  ),
               ],
-            );
-          },
+            ),
+            const SizedBox(height: 16),
+            // First, because it is what people look for once files move.
+            if (!t.isText &&
+                (t.status == IncomingStatus.receiving ||
+                    t.status == IncomingStatus.finished))
+              OverallProgress(
+                done: t.receivedBytes,
+                total: t.totalSize,
+                bytesPerSecond:
+                    t.status == IncomingStatus.receiving && !t.waitingForSender
+                    ? t.meter.steadySpeed
+                    : null,
+                timeLeft:
+                    t.status == IncomingStatus.receiving && !t.waitingForSender
+                    ? t.meter.timeLeft(t.totalSize)
+                    : null,
+              ),
+            if (t.status == IncomingStatus.finished &&
+                !t.isText &&
+                saveDir.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(l10n.savedIn, style: theme.textTheme.labelMedium),
+              SelectableText(saveDir),
+            ],
+            if (t.status == IncomingStatus.receiving ||
+                t.status == IncomingStatus.finished)
+              const SizedBox(height: 16),
+            // Above the code, which most users have just compared: at large text sizes only one
+            // of the two is on screen, and this is news.
+            if (t.status == IncomingStatus.asking)
+              RiskWarning(files: t.files, trusted: trusted != null),
+            if (t.status != IncomingStatus.cancelled)
+              VerificationPanel(
+                code: t.verificationCode,
+                fingerprint: t.fingerprint,
+                name: t.senderName,
+                kind: t.senderKind,
+                comparing: t.status == IncomingStatus.verifying,
+              ),
+            if (t.status == IncomingStatus.asking && !t.enoughSpace)
+              Card.outlined(
+                key: const Key('no-space'),
+                child: ListTile(
+                  leading: Icon(
+                    Icons.error_outline,
+                    color: theme.colorScheme.error,
+                  ),
+                  title: Text(l10n.notEnoughSpaceTitle),
+                  subtitle: Text(l10n.notEnoughSpaceBody(t.senderName)),
+                ),
+              ),
+          ],
         ),
       ),
       bottomNavigationBar: SafeArea(

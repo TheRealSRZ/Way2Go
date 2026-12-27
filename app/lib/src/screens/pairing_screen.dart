@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../android/local_network.dart';
+import '../desktop/wide.dart';
 import '../l10n.dart';
 import '../rust/api/types.dart';
 import '../send_flow.dart';
@@ -23,7 +24,50 @@ class PairingScreen extends ConsumerWidget {
   const PairingScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => DefaultTabController(
+  Widget build(BuildContext context, WidgetRef ref) =>
+      desktopColumns(context, ref) > 1 ? _wide(context) : _tabs(context);
+
+  /// Both ways side by side.
+  Widget _wide(BuildContext context) {
+    final l10n = context.l10n;
+    Widget half(IconData icon, String title, Widget child) => Expanded(
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Row(
+                spacing: 12,
+                children: [
+                  Icon(icon),
+                  Expanded(child: PanelHeading(title)),
+                ],
+              ),
+            ),
+            Expanded(child: child),
+          ],
+        ),
+      ),
+    );
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.pairWithQrCode)),
+      body: Padding(
+        padding: const EdgeInsets.all(wideGap),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: wideGap,
+          children: [
+            half(Icons.qr_code_2, l10n.showMyCode, const _ShowCode()),
+            half(Icons.qr_code_scanner, l10n.scanACode, const _ScanCode()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tabs(BuildContext context) => DefaultTabController(
     length: 2,
     child: Scaffold(
       appBar: AppBar(
