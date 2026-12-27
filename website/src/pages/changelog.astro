@@ -19,15 +19,16 @@ const docs = `${repo}/blob/main/docs`;
     </p>
   </section>
 
-  <article class="release" id="v0.4.1">
+  <article class="release" id="v0.5.0">
     <div class="release-head">
-      <h2 data-i18n="changelog.version-0-4-1">Version 0.4.1</h2>
+      <h2 data-i18n="changelog.version-0-5-0">Version 0.5.0</h2>
       <span class="release-tag" data-i18n="changelog.latest">Latest</span>
       <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
     </div>
-    <p class="lead" data-i18n="changelog.version-0-4-1-gives">
-      Version 0.4.1 gives the Windows app a layout that uses the whole window, and shows more about
-      what Way2Go does. On Android nothing changes. It works with devices that have 0.2.1 to 0.4.0.
+    <p class="lead" data-i18n="changelog.version-0-5-0-sends">
+      Version 0.5.0 sends the same files or text to several devices at once, and remembers groups of
+      devices you often send to. Only the sending device needs it: it works with devices that have
+      0.2.1 to 0.4.1.
     </p>
 
     <div class="callout">
@@ -40,6 +41,44 @@ const docs = `${repo}/blob/main/docs`;
         </p>
       </div>
     </div>
+
+    <h3 data-i18n="changelog.everywhere">Everywhere</h3>
+    <ul>
+      <li data-i18n="changelog.several-devices-at-once">
+        <strong>Several devices at once:</strong> choose <strong>Several devices</strong> below the
+        list, tick them, and pick files, a folder or text just once. Each device gets its own encrypted
+        transfer and accepts for itself, so one that declines, is slow or asks for a PIN does not hold
+        up the others.
+      </li>
+      <li data-i18n="changelog.one-page-for-all">
+        <strong>One page for all of them</strong> shows how each device is doing,
+        with <strong>Cancel all</strong> and a button to try the failed ones again. Codes of devices you
+        do not trust yet come up there one after another.
+      </li>
+      <li data-i18n="changelog.groups-save-devices-you">
+        <strong>Groups:</strong> save devices you often send to together under a name, such as Family.
+        One tap on the group sends to everyone in it. If someone is not nearby, Way2Go shows who before
+        anything is sent. A group does not make its devices trusted. Groups are in Settings too.
+      </li>
+      <li data-i18n="changelog.transfers-to-different-devices">
+        Transfers to different devices run side by side, up to four at once, instead of all waiting in
+        one line. Several transfers to the same device still go one after another.
+      </li>
+      <li data-i18n="changelog.sending-to-several-gives">
+        Sending to several devices gives one notification at the end instead of one for each device.
+      </li>
+    </ul>
+  </article>
+
+  <article class="release" id="v0.4.1">
+    <div class="release-head">
+      <h2 data-i18n="changelog.version-0-4-1">Version 0.4.1</h2>
+      <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
+    </div>
+    <p class="lead" data-i18n="changelog.version-0-4-1-gives">
+      Version 0.4.1 gives the Windows app a layout that uses the whole window, and shows more about
+      what Way2Go does. On Android nothing changes. It works with devices that have 0.2.1 to 0.4.0.
+    </p>
 
     <h3 data-i18n="changelog.windows">Windows</h3>
     <ul>
