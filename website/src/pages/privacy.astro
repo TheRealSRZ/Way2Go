@@ -21,7 +21,7 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
       share. They never pass through a server run by Way2Go or anyone else.
     </p>
     <p data-i18n="privacy.this-page-describes-version">
-      This page describes version 0.4.1. In 0.2.1 and older, the Android app read QR codes with
+      This page describes version 0.5.0. In 0.2.1 and older, the Android app read QR codes with
       Google's ML Kit library, which contains Google's own usage reporting and may contact Google
       when your phone is online. It never got your files. Version 0.3.0 no longer includes it.
     </p>
@@ -74,6 +74,11 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
         <strong>Trusted devices:</strong> for each device you verified, its public fingerprint, the
         name it last used, a nickname if you set one, its kind and when you verified it. At most
         100. Verification codes are never stored.
+      </li>
+      <li data-i18n="privacy.groups-if-you-save">
+        <strong>Groups,</strong> if you save any: the name of the group, and for each device in it its
+        public fingerprint, the name it had when you added it and its kind. At most 20 groups of 50
+        devices.
       </li>
       <li data-i18n="privacy.history-if-turned-on">
         <strong>History,</strong> if turned on: for each finished transfer, the time, sent or
@@ -177,13 +182,14 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
     <ul>
       <li data-i18n="privacy.history-clear-history-in">History: <strong>Clear history</strong> in Settings or on the History page.</li>
       <li data-i18n="privacy.trusted-devices-remove-any">Trusted devices: remove any device in Settings, under Trusted devices.</li>
+      <li data-i18n="privacy.groups-delete-any-group">Groups: delete any group in Settings, under Groups.</li>
       <li data-i18n="privacy.android-uninstalling-way2go-removes">
         Android: uninstalling Way2Go removes all of its data. Received files stay until you delete
         them.
       </li>
       <li data-i18n="privacy.windows-uninstalling-may-leave">
         Windows: uninstalling may leave the <code>%APPDATA%\Way2Go\Way2Go</code> folder. Delete it to
-        remove the identity, PIN, settings, trusted devices and history. Received files stay until
+        remove the identity, PIN, settings, trusted devices, groups and history. Received files stay until
         you delete them.
       </li>
     </ul>
