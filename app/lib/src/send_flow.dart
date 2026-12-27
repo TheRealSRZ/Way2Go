@@ -8,8 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import 'l10n.dart';
 import 'rust/api/types.dart';
 import 'screens/write_text_screen.dart';
+import 'screens/send_group_screen.dart';
 import 'screens/send_screen.dart';
 import 'screens/transfers_screen.dart';
+import 'state/device_groups.dart';
 import 'state/outgoing.dart';
 import 'state/ready_files.dart';
 import 'state/trusted.dart';
@@ -169,26 +171,22 @@ Future<void> sendTo(
     await showIdentityChangedDialog(context, impersonated);
     return;
   }
-  final ready = ref.read(readyFilesProvider);
-  if (ready != null && ready.isPreparing) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.sharedFilesPreparing)));
-    return;
-  }
-  final handedOver = ref.read(readyFilesProvider.notifier).take();
-  final (paths, text) = handedOver == null
-      ? await _askWhat(context, ref, device)
-      : (handedOver.paths, handedOver.text);
-  if (paths == null || !context.mounted) return;
+  final what = await _takeOrAsk(
+    context,
+    ref,
+    deviceName:
+        ref.read(trustedProvider)[device.fingerprint]?.displayName ??
+        device.name,
+  );
+  if (what == null || !context.mounted) return;
   final id = ref
       .read(sendQueueProvider.notifier)
       .add(
         device,
-        paths,
-        text: text,
+        what.paths,
+        text: what.text,
         verified: verified,
-        shareId: handedOver?.shareId,
+        shareId: what.shareId,
       );
   // One that has to wait its turn is better seen among the others.
   final waits = ref
@@ -204,22 +202,67 @@ Future<void> sendTo(
   }
 }
 
-/// Asks what to send to `device`: paths, or none and a text. Without paths, the user cancelled.
-Future<(List<String>?, String?)> _askWhat(
+/// Like [sendTo], with the same files or text for each of `devices`. Ends the ticking of devices once
+/// they are on their way.
+///
+/// Being picked together vouches for nobody: whoever is not trusted has a code to compare, and if one
+/// uses the name of a trusted device with another identity, nothing is sent at all.
+Future<void> sendToAll(
   BuildContext context,
   WidgetRef ref,
-  NearbyDevice device,
+  List<NearbyDevice> devices,
 ) async {
-  final ask = ref.read(kindChooserProvider);
-  if (ask == null) return (await ref.read(pathPickerProvider)(context), null);
-  final kind = await ask(context);
-  if (kind == null || !context.mounted) return (null, null);
-  if (kind == SendKind.text) {
-    final name =
-        ref.read(trustedProvider)[device.fingerprint]?.displayName ??
-        device.name;
-    final text = await writeText(context, deviceName: name);
-    return (text == null ? null : const <String>[], text);
+  if (devices.isEmpty) return;
+  if (devices.length == 1) {
+    ref.read(devicePickProvider.notifier).stop();
+    return sendTo(context, ref, devices.single);
   }
-  return (await _pick(context, folder: kind == SendKind.folder), null);
+  final trusted = ref.read(trustedProvider.notifier);
+  final impersonated = devices
+      .map((d) => trusted.impersonated(d.fingerprint, d.name))
+      .nonNulls
+      .firstOrNull;
+  if (impersonated != null) {
+    await showIdentityChangedDialog(context, impersonated);
+    return;
+  }
+  final what = await _takeOrAsk(context, ref);
+  if (what == null || !context.mounted) return;
+  ref.read(devicePickProvider.notifier).stop();
+  final batch = ref
+      .read(sendQueueProvider.notifier)
+      .addAll(devices, what.paths, text: what.text, shareId: what.shareId);
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => SendGroupScreen(batch: batch)),
+  );
 }
+
+/// The files or text waiting on the home screen, or else what the user picks now. Null if there is
+/// nothing to send (yet). `deviceName` is who it is for, if that is one device.
+Future<ReadyFiles?> _takeOrAsk(
+  BuildContext context,
+  WidgetRef ref, {
+  String? deviceName,
+}) async {
+  final ready = ref.read(readyFilesProvider);
+  if (ready != null && ready.isPreparing) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(context.l10n.sharedFilesPreparing)));
+    return null;
+  }
+  final handedOver = ref.read(readyFilesProvider.notifier).take();
+  if (handedOver != null) return handedOver;
+  final ask = ref.read(kindChooserProvider);
+  if (ask == null) return _files(await ref.read(pathPickerProvider)(context));
+  final kind = await ask(context);
+  if (kind == null || !context.mounted) return null;
+  if (kind == SendKind.text) {
+    final text = await writeText(context, deviceName: deviceName);
+    return text == null ? null : ReadyFiles(text: text);
+  }
+  return _files(await _pick(context, folder: kind == SendKind.folder));
+}
+
+ReadyFiles? _files(List<String>? paths) =>
+    paths == null ? null : ReadyFiles(paths: paths);

@@ -2057,5 +2057,158 @@
   "whatIsKept": "What is kept",
   "@whatIsKept": {
     "description": "Heading over what the history holds"
+  },
+  "send": "Send",
+  "@send": {
+    "description": "Button while no device is ticked yet"
+  },
+  "sendToCount": "Send to {count, plural, one{1 device} other{{count} devices}}",
+  "@sendToCount": {
+    "description": "Button, and title of the page about several transfers",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "severalDevices": "Several devices",
+  "@severalDevices": {
+    "description": "Starts ticking devices to send to"
+  },
+  "severalDevicesHint": "Send the same to more than one",
+  "tickDevices": "Tick the devices to send to.",
+  "notNearby": "Not nearby now: {names}",
+  "@notNearby": {
+    "description": "Devices of a group that cannot be sent to",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "saveAsGroup": "Save as group",
+  "@saveAsGroup": {
+    "description": "Button"
+  },
+  "groups": "Groups",
+  "@groups": {
+    "description": "Groups of devices the user sends to together"
+  },
+  "groupCount": "{count, plural, =0{None yet} one{1 group} other{{count} groups}}",
+  "@groupCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupNearby": "{present} of {total} nearby",
+  "@groupNearby": {
+    "description": "How many devices of a group can be sent to",
+    "placeholders": {
+      "present": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "noGroupsTitle": "No groups yet",
+  "groupsExplained": "A group saves you ticking the same devices every time. It does not make them trusted: Way2Go still asks you to compare the code with a device you do not trust yet.",
+  "newGroup": "New group",
+  "@newGroup": {
+    "description": "Button and page title"
+  },
+  "editGroup": "Edit group",
+  "@editGroup": {
+    "description": "Page title"
+  },
+  "groupName": "Name of the group",
+  "groupNameEmpty": "Enter a name, such as Family.",
+  "groupNameTaken": "You already have a group with this name.",
+  "groupNeedsDevices": "Tick at least 2 devices.",
+  "saveGroup": "Save group",
+  "@saveGroup": {
+    "description": "Button"
+  },
+  "deleteGroup": "Delete group",
+  "@deleteGroup": {
+    "description": "Button"
+  },
+  "deleteGroupTitle": "Delete the group {name}?",
+  "@deleteGroupTitle": {
+    "description": "Dialog title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteGroupBody": "Its devices stay as they are, also those you trust.",
+  "keepGroup": "Keep group",
+  "@keepGroup": {
+    "description": "Button"
+  },
+  "groupListFull": "You have {limit} groups already. Delete one you no longer use, then try again.",
+  "@groupListFull": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "devices": "Devices",
+  "@devices": {
+    "description": "Heading above the devices that something is sent to"
+  },
+  "sentToSome": "Sent to {sent} of {total} devices",
+  "@sentToSome": {
+    "description": "Also the title of a notification",
+    "placeholders": {
+      "sent": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeSentToDevices": "Sent to {count} devices",
+  "@noticeSentToDevices": {
+    "description": "Title of a notification",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sendingToDevices": "Sending to {count} devices",
+  "@sendingToDevices": {
+    "description": "Also the title of a notification",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sendingToDevicesPercent": "Sending to {count} devices · {percent}%",
+  "@sendingToDevicesPercent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "cancelAll": "Cancel all",
+  "@cancelAll": {
+    "description": "Button that stops sending to every device"
+  },
+  "skipDevice": "Skip this device",
+  "@skipDevice": {
+    "description": "Button beside codesMatchSend, for a code that does not match or a device that is not at hand"
   }
 }

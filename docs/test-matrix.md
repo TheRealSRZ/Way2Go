@@ -381,6 +381,22 @@ These are covered by automated tests; on devices, check the cases a user can act
 | WW6 | History: search for a file and for a device, then choose **Received** | Only what matches. The totals stay those of the whole history | | |
 | WW7 | Text at 150 % in Windows, in Malay and in Chinese | Fewer columns if there is no room, and no text is cut off | | |
 
+## 31. Several devices at once (v0.5.0)
+
+Needs three devices, such as a PC, a laptop and a phone.
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| SD1 NV | Phone: choose **Several devices**, tick two trusted devices, pick a 1 GB video | Both are asked at once and receive side by side. Both files are intact | | |
+| SD2 NV | The same with two devices that are not trusted yet | One code after the other on the same page. Each matches the device it names, and the second appears only after the first was confirmed or skipped | | |
+| SD3 NV | One of three declines, one does not answer, one accepts | The one that accepts gets the files right away. The page says what happened to the others, and **Try 2 again** asks both again | | |
+| SD4 NV | Phone: send to two devices, then lock the screen | Both transfers finish. One notification while it runs and one at the end | | |
+| SD5 NV | Phone: after SD3, look at the storage Way2Go uses, then remove the failed ones | The copy of the files goes only once no device needs it any more | | |
+| SD6 NV | Save two devices as a group, restart Way2Go, tap the group | It sends to both after picking the files | | |
+| SD7 NV | Close Way2Go on one device of the group, wait until it leaves the list, tap the group | Says who is not nearby, and sends only after **Send to 1 device** | | |
+| SD8 NV | One device has 0.4.1, another 0.3.3 | Files arrive on both. Text says that the older one cannot show it | | |
+| SD9 NV | Time a 1 GB file to one device, then to two at once on the same Wi-Fi | About twice as long in all, not much more | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

@@ -207,7 +207,7 @@ class ReceiveScreen extends ConsumerWidget {
                   child: Text(l10n.decline),
                 ),
                 if (t.status == IncomingStatus.asking && t.enoughSpace) ...[
-                  _AcceptButton(
+                  CarefulButton(
                     // A new offer gets a new button, which starts disabled again.
                     key: ValueKey(t.session),
                     // Not the obvious choice for a program that poses as something else.
@@ -215,6 +215,7 @@ class ReceiveScreen extends ConsumerWidget {
                         trusted == null &&
                         t.files.firstOrNull?.risk == FileRisk.disguised,
                     onPressed: () => notifier.accept(t.session),
+                    label: l10n.accept,
                   ),
                 ],
               ],
@@ -259,62 +260,5 @@ class ReceiveScreen extends ConsumerWidget {
       ),
       IncomingStatus.cancelled => l10n.transferCancelled,
     };
-  }
-}
-
-/// Accept, which does nothing for the first moment: a tap meant for what was on screen just
-/// before must not accept an offer the user has not seen. The moment starts again whenever the
-/// app comes back to the front, for example when a click on a notification or the tray icon
-/// opens the window with the button right under the pointer.
-class _AcceptButton extends StatefulWidget {
-  const _AcceptButton({
-    required this.onPressed,
-    required this.quiet,
-    super.key,
-  });
-
-  final VoidCallback onPressed;
-
-  /// Whether to look no more important than Decline.
-  final bool quiet;
-
-  @override
-  State<_AcceptButton> createState() => _AcceptButtonState();
-}
-
-class _AcceptButtonState extends State<_AcceptButton> {
-  static const _delay = Duration(milliseconds: 500);
-
-  late final AppLifecycleListener _lifecycle;
-  Timer? _timer;
-  bool _ready = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _wait();
-    _lifecycle = AppLifecycleListener(onShow: _wait, onResume: _wait);
-  }
-
-  void _wait() {
-    _timer?.cancel();
-    _timer = Timer(_delay, () => setState(() => _ready = true));
-    if (_ready) setState(() => _ready = false);
-  }
-
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final onPressed = _ready ? widget.onPressed : null;
-    final label = Text(context.l10n.accept);
-    return widget.quiet
-        ? OutlinedButton(onPressed: onPressed, child: label)
-        : FilledButton(onPressed: onPressed, child: label);
   }
 }

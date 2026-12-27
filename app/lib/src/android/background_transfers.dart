@@ -19,7 +19,7 @@ final backgroundHostProvider = Provider<AndroidPlatform?>(
 
 /// Keeps Android transfers running in the background.
 ///
-/// Watches the current send and receive and, on Android:
+/// Watches what is being sent and received and, on Android:
 /// - runs the foreground service (with its progress notification) only while a transfer is
 ///   active or browsers can download from this device, and stops it as soon as neither is;
 /// - shows a notification for an incoming offer while the app is not on screen, which only
@@ -53,8 +53,6 @@ class _BackgroundTransfersState extends ConsumerState<BackgroundTransfers> {
       final l10n = stringsNow(ref.read);
       final incoming = ref.read(incomingProvider);
       final queue = ref.read(sendQueueProvider);
-      final outgoing = queue.where((t) => t.isActive).firstOrNull;
-      final waiting = queue.where((t) => t.isQueued).length;
       // Before the service stops, which is what lets Android put the app to sleep.
       for (final notice in feed.next(l10n, incoming, queue)) {
         // The offer and the running transfer have notifications of their own.
@@ -63,7 +61,7 @@ class _BackgroundTransfersState extends ConsumerState<BackgroundTransfers> {
       controller
         ..onOffer(describeOffer(l10n, incoming))
         ..onTransfers(
-          describeTransfers(l10n, incoming, outgoing, waiting: waiting) ??
+          describeOngoing(l10n, incoming, queue) ??
               describeBrowserShare(l10n, ref.read(browserShareProvider)),
         );
       final receiving = incoming?.running ?? incoming;

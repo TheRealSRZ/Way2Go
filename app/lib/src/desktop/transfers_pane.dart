@@ -32,14 +32,21 @@ class TransfersPane extends ConsumerWidget {
     final theme = Theme.of(context);
     final incoming = ref.watch(incomingProvider);
     final history = ref.watch(historyProvider);
+    final queue = ref.watch(sendQueueProvider);
+    // Those that went to several devices stay together until all of them are done.
+    final unfinished = {
+      for (final t in queue)
+        if (t.needsFiles && t.batch != null) t.batch,
+    };
     final now = <Widget>[
       if (incoming != null &&
           (incoming.isPrompt || incoming.status == IncomingStatus.receiving))
         _IncomingTile(transfer: incoming),
       // What was sent or cancelled is in the list of past transfers.
-      for (final t in ref.watch(sendQueueProvider))
-        if (!t.isOver || t.status == SendStatus.failed)
-          TransferTile(key: ValueKey(t.id), transfer: t),
+      ...transferTiles([
+        for (final t in queue)
+          if (t.needsFiles || unfinished.contains(t.batch)) t,
+      ]),
     ];
     final running = ListView.separated(
       shrinkWrap: true,

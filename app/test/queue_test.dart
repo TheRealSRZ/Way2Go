@@ -53,7 +53,7 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('one transfer runs at a time, in order, past a failure', (
+  testWidgets('codes are compared for one device at a time, in order', (
     tester,
   ) async {
     await pump(tester);

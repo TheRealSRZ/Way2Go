@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -53,6 +54,7 @@ class OutgoingTransfer {
     this.pin,
     this.verified = false,
     this.shareId,
+    this.batch,
     this.status = SendStatus.queued,
     this.files = const [],
     this.totalSize = 0,
@@ -95,6 +97,10 @@ class OutgoingTransfer {
   /// The Android share [paths] are temporary copies of, deleted once they are not needed.
   final int? shareId;
 
+  /// What this has in common with the same files or text on their way to other devices: transfers
+  /// the user started together have the same number. Null for one device alone.
+  final int? batch;
+
   final SendStatus status;
   final List<TransferFile> files;
   final int totalSize;
@@ -128,13 +134,16 @@ class OutgoingTransfer {
 
   bool get isQueued => status == SendStatus.queued;
 
-  /// Whether this is the transfer being worked on. There is at most one.
+  /// Whether this is being worked on. Several can be, each to another device.
   bool get isActive => !isQueued && !isOver;
 
   bool get isOver =>
       status == SendStatus.done ||
       status == SendStatus.cancelled ||
       status == SendStatus.failed;
+
+  /// Whether its files or text are still to be sent, now or when the user tries again.
+  bool get needsFiles => !isOver || status == SendStatus.failed;
 
   /// Whether trying again as it is could help. A PIN has to be entered first, and an outdated
   /// device updated.
@@ -158,6 +167,7 @@ class OutgoingTransfer {
     pin: pin ?? this.pin,
     verified: verified,
     shareId: shareId,
+    batch: batch,
   );
 
   /// The first step of attempt number `run`. The device may have a new address by now; it still
@@ -178,6 +188,7 @@ class OutgoingTransfer {
         pin: pin,
         verified: verified,
         shareId: shareId,
+        batch: batch,
         // Text is ready as it is.
         status: isText ? SendStatus.connecting : SendStatus.preparing,
       );
@@ -209,6 +220,7 @@ class OutgoingTransfer {
     pin: pin ?? this.pin,
     verified: verified ?? this.verified,
     shareId: shareId,
+    batch: batch,
     status: status ?? this.status,
     files: files ?? this.files,
     totalSize: totalSize ?? this.totalSize,
@@ -223,33 +235,133 @@ class OutgoingTransfer {
   );
 }
 
+/// Transfers to several devices, taken together: those of one [OutgoingTransfer.batch], or all that
+/// run at the same time.
+class TransferGroup {
+  TransferGroup(Iterable<OutgoingTransfer> transfers)
+    : transfers = List.unmodifiable(transfers);
+
+  /// The transfers of `batch` in `queue`.
+  TransferGroup.ofBatch(Iterable<OutgoingTransfer> queue, int batch)
+    : this(queue.where((t) => t.batch == batch));
+
+  final List<OutgoingTransfer> transfers;
+
+  int _count(bool Function(OutgoingTransfer) test) =>
+      transfers.where(test).length;
+
+  late final int sent = _count((t) => t.status == SendStatus.done);
+  late final int failed = _count((t) => t.status == SendStatus.failed);
+
+  /// How many [SendQueueNotifier.retryBatch] would try again.
+  late final int retriable = _count((t) => t.canRetry);
+
+  bool get isOver => transfers.every((t) => t.isOver);
+
+  /// The one whose code the user has to compare now. There is at most one.
+  OutgoingTransfer? get confirming =>
+      transfers.where((t) => t.status == SendStatus.confirming).firstOrNull;
+
+  /// Everyone in a batch gets the same, so one that waits is as large as one that is known.
+  late final Map<int?, int> _sizes = {
+    for (final t in transfers)
+      if (t.batch != null && t.totalSize > 0) t.batch: t.totalSize,
+  };
+
+  /// Those with something to add up. What failed or was cancelled does not count, nor does text.
+  late final List<OutgoingTransfer> _counted = [
+    for (final t in transfers)
+      if (!t.isText &&
+          t.status != SendStatus.failed &&
+          t.status != SendStatus.cancelled)
+        t,
+  ];
+
+  /// Bytes sent to all devices together.
+  late final int sentBytes = _counted.fold(0, (sum, t) => sum + t.sentBytes);
+
+  /// Bytes to send to all devices together.
+  late final int totalBytes = _counted.fold(
+    0,
+    (sum, t) => sum + (t.totalSize > 0 ? t.totalSize : _sizes[t.batch] ?? 0),
+  );
+
+  /// How much has been sent of all there is to send, 0 to 100, or null while nothing moves yet.
+  late final int? percent =
+      totalBytes > 0 &&
+          _counted.any(
+            (t) =>
+                t.status == SendStatus.sending || t.status == SendStatus.done,
+          )
+      ? (sentBytes * 100 ~/ totalBytes).clamp(0, 100)
+      : null;
+
+  /// Bytes per second to all devices together, or null until there is something to go by.
+  double? get steadySpeed {
+    final speeds = [
+      for (final t in transfers)
+        if (t.status == SendStatus.sending && !t.isReconnecting)
+          ?t.meter.steadySpeed,
+    ];
+    return speeds.isEmpty ? null : speeds.reduce((a, b) => a + b);
+  }
+}
+
+/// What to say about everything being sent right now: the transfers that run, and those that went
+/// out together with one of them.
+TransferGroup runningGroup(List<OutgoingTransfer> queue) {
+  final batches = {
+    for (final t in queue)
+      if (t.isActive && t.batch != null) t.batch,
+  };
+  return TransferGroup(
+    queue.where((t) => t.isActive || batches.contains(t.batch)),
+  );
+}
+
 /// The outgoing transfers, in the order they were added, and what runs them.
 ///
-/// One transfer runs at a time. When it ends, however it ends, the next one in line starts, so
-/// one failure never holds up the rest. Finished ones stay in the list until they are dismissed.
-/// Nothing here is saved: closing Way2Go forgets the queue.
+/// Transfers to different devices run side by side, up to [maxActive]. Those to the same device go
+/// one after another, because a receiver takes one at a time. When one ends, however it ends, the
+/// next one that can start does, so one failure never holds up the rest. Finished ones stay in the
+/// list until they are dismissed. Nothing here is saved: closing Way2Go forgets the queue.
+///
+/// Codes are compared for one device at a time. The user can only look at one other screen at a
+/// time, a receiver waits for only two minutes, and two codes next to each other would invite
+/// confirming the wrong one.
 class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
   /// The most sent or cancelled transfers kept in the list; older ones drop off.
   static const _maxFinished = 20;
 
-  StreamSubscription<SendUpdate>? _sub;
+  /// The most transfers that run at once. They share one network, so more would only make each of
+  /// them slower.
+  static const maxActive = 4;
+
+  /// Who is listened to, by run.
+  final Map<int, StreamSubscription<SendUpdate>> _subs = {};
 
   /// Collects the updates that come in hundreds, with their run: bytes sent and files confirmed.
   late EventBatcher<(int, SendUpdate)> _batcher;
   int _nextId = 1;
   int _nextRun = 1;
+  int _nextBatch = 1;
 
   @override
   List<OutgoingTransfer> build() {
     final batcher = _batcher = EventBatcher(_applyProgress);
     ref
-      ..onDispose(() => _sub?.cancel())
+      ..onDispose(() {
+        for (final sub in _subs.values) {
+          sub.cancel();
+        }
+        _subs.clear();
+      })
       ..onDispose(batcher.dispose);
     return const [];
   }
 
-  /// Puts `paths`, or `text` instead, for `device` in line, and starts at once if nothing else is
-  /// running. Returns the transfer's id.
+  /// Puts `paths`, or `text` instead, for `device` in line, and starts at once if it can. Returns
+  /// the transfer's id.
   ///
   /// `verified` says that the user has just checked `device`'s fingerprint some other way, by
   /// scanning its QR code or link. Without that or a trusted entry, nothing about the files is
@@ -276,6 +388,33 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
       ),
     ]);
     return id;
+  }
+
+  /// Puts the same `paths` or `text` in line for each of `devices`. Each is a transfer of its own:
+  /// with its own code, answer and PIN, and one that fails does not touch the others. Returns the
+  /// number they share, see [OutgoingTransfer.batch].
+  int addAll(
+    Iterable<NearbyDevice> devices,
+    List<String> paths, {
+    String? text,
+    int? shareId,
+  }) {
+    final batch = _nextBatch++;
+    final seen = <String>{};
+    _update([
+      ...state,
+      for (final device in devices)
+        if (seen.add(device.fingerprint))
+          OutgoingTransfer(
+            id: _nextId++,
+            device: device,
+            paths: paths,
+            text: text,
+            shareId: shareId,
+            batch: batch,
+          ),
+    ]);
+    return batch;
   }
 
   /// Records that the user compared the codes and they match, which lets the files go out.
@@ -322,6 +461,11 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
   void retryAll() =>
       _update([for (final t in state) t.canRetry ? t.again() : t]);
 
+  /// Like [retryAll], for the transfers that were started together as `batch`.
+  void retryBatch(int batch) => _update([
+    for (final t in state) t.batch == batch && t.canRetry ? t.again() : t,
+  ]);
+
   /// Stops the transfer, or takes it out of the line if it has not started.
   void cancel(int id) {
     final t = _find(id);
@@ -333,6 +477,19 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
     }
   }
 
+  /// Stops what is left of `batch`, and takes what has not started out of the line.
+  void cancelBatch(int batch) {
+    _remove((t) => t.batch == batch && t.isQueued);
+    for (final t in state) {
+      if (t.batch == batch && t.isActive) {
+        ref.read(backendProvider).cancelSend(t.run);
+      }
+    }
+  }
+
+  /// Forgets the transfers of `batch` that are over.
+  void dismissBatch(int batch) => _remove((t) => t.batch == batch && t.isOver);
+
   /// Forgets a transfer that is over.
   void dismiss(int id) => _remove((t) => t.id == id && t.isOver);
 
@@ -343,46 +500,67 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
   OutgoingTransfer? _find(int id) => state.where((t) => t.id == id).firstOrNull;
 
   void _remove(bool Function(OutgoingTransfer) test) {
-    // A transfer that was sent or cancelled gave up its copies already.
-    state
-        .where((t) => test(t) && (t.isQueued || t.status == SendStatus.failed))
-        .forEach(_discardCopies);
-    _update([
+    final rest = [
       for (final t in state)
         if (!test(t)) t,
-    ]);
+    ];
+    // A transfer that was sent or cancelled gave up its copies already.
+    for (final t in state) {
+      if (test(t) && t.needsFiles) _discardCopies(t, rest);
+    }
+    _update(rest);
   }
 
-  /// Takes over `next`, starting the first transfer in line if none is running.
+  /// Takes over `next`, starting whatever can start.
   void _update(List<OutgoingTransfer> next) {
-    OutgoingTransfer? starting;
-    if (!next.any((t) => t.isActive)) {
-      final at = next.indexWhere((t) => t.isQueued);
-      if (at >= 0) {
-        final waiting = next[at];
-        final heard = ref
-            .read(nearbyProvider)
-            .discovered[waiting.device.fingerprint];
-        starting = waiting.started(
-          _nextRun++,
-          ip: heard?.ip,
-          port: heard?.port,
-        );
-        next = [...next]..[at] = starting;
-      }
+    final starting = <OutgoingTransfer>[];
+    // Devices that something runs to, or that something further ahead waits for.
+    final taken = {
+      for (final t in next)
+        if (t.isActive) t.device.fingerprint,
+    };
+    var active = taken.length;
+    var comparing = next.any((t) => t.isActive && _mayAskForCode(t));
+    for (var i = 0; i < next.length && active < maxActive; i++) {
+      final waiting = next[i];
+      if (!waiting.isQueued || !taken.add(waiting.device.fingerprint)) continue;
+      final asks = _mayAskForCode(waiting);
+      if (asks && comparing) continue;
+      final heard = ref
+          .read(nearbyProvider)
+          .discovered[waiting.device.fingerprint];
+      final started = waiting.started(
+        _nextRun++,
+        ip: heard?.ip,
+        port: heard?.port,
+      );
+      if (starting.isEmpty) next = [...next];
+      next[i] = started;
+      starting.add(started);
+      active++;
+      comparing = comparing || asks;
     }
     // One change of state, so that listeners never see a pause between two transfers: Android
     // would not let a service that stopped then start again in the background.
     state = next;
-    if (starting != null) _run(starting);
+    starting.forEach(_run);
   }
+
+  /// Whether the user has a code to compare for `t`, now or once it is connected.
+  bool _mayAskForCode(OutgoingTransfer t) => switch (t.status) {
+    SendStatus.confirming => true,
+    SendStatus.queued || SendStatus.preparing || SendStatus.connecting =>
+      !t.verified &&
+          ref.read(trustedProvider.notifier).lookup(t.device.fingerprint) ==
+              null,
+    _ => false,
+  };
 
   /// Hands `t` to the core.
   ///
   /// The core is always told which fingerprint must answer, so a different device at the
   /// same address is refused. For a trusted device that is the fingerprint the user verified.
   void _run(OutgoingTransfer t) {
-    _sub?.cancel();
     final trusted = ref
         .read(trustedProvider.notifier)
         .lookup(t.device.fingerprint);
@@ -401,7 +579,7 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
     final updates = text == null
         ? backend.send(t.run, target, t.paths, pin: t.pin)
         : backend.sendText(t.run, target, text, pin: t.pin);
-    _sub = updates.listen(
+    _subs[t.run] = updates.listen(
       (update) => _onUpdate(t.run, update),
       onError: (Object e) => fail('$e'),
       // The last update ends the transfer; without one, do not hold up the line.
@@ -411,15 +589,18 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
   }
 
   void _applyProgress(List<(int, SendUpdate)> updates) {
-    final current = state.where((t) => t.isActive).firstOrNull;
-    if (current == null) return;
-    final own = [
-      for (final (run, update) in updates)
-        if (run == current.run) update,
+    final byRun = <int, List<SendUpdate>>{};
+    for (final (run, update) in updates) {
+      (byRun[run] ??= []).add(update);
+    }
+    if (!state.any((t) => t.isActive && byRun.containsKey(t.run))) return;
+    state = [
+      for (final t in state)
+        if (t.isActive && byRun.containsKey(t.run))
+          _progressed(t, byRun[t.run]!)
+        else
+          t,
     ];
-    if (own.isEmpty) return;
-    final next = _progressed(current, own);
-    state = [for (final t in state) t.id == next.id ? next : t];
   }
 
   void _onUpdate(int run, SendUpdate update) {
@@ -431,18 +612,26 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
     final current = state.where((t) => t.run == run && t.isActive).firstOrNull;
     if (current == null) return;
     var next = _applied(current, update);
-    // Only a failed transfer can be tried again, so only that one needs its files or text.
-    if (next.isOver && next.status != SendStatus.failed) {
-      _discardCopies(next);
-      next = next.withoutText();
+    if (next.isOver) {
+      // Nothing that still comes in counts.
+      _subs.remove(run)?.cancel();
+      if (!next.needsFiles) next = next.withoutText();
     }
     final list = [for (final t in state) t.id == next.id ? next : t];
     if (next.isOver) {
+      if (!next.needsFiles) _discardCopies(next, list);
+      // The page of a batch that still runs shows all of its devices.
+      final running = {
+        for (final t in list)
+          if (!t.isOver && t.batch != null) t.batch,
+      };
       final finished = [
         for (final t in list)
-          if (t.isOver && t.status != SendStatus.failed) t,
+          if (!t.needsFiles && !running.contains(t.batch)) t,
       ];
-      if (finished.length > _maxFinished) list.remove(finished.first);
+      finished
+          .take(max(0, finished.length - _maxFinished))
+          .forEach(list.remove);
     }
     _update(list);
   }
@@ -521,11 +710,18 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
     return next;
   }
 
-  /// Deletes the temporary copies of a transfer's files, if there are any.
-  void _discardCopies(OutgoingTransfer t) {
-    ref.read(pickedCopiesProvider)(t.paths);
+  /// Deletes the temporary copies of the files of `t`, if there are any, except for those that one
+  /// of `others` still has to send.
+  void _discardCopies(OutgoingTransfer t, List<OutgoingTransfer> others) {
+    final needing = others.where((o) => o.id != t.id && o.needsFiles).toList();
+    final needed = {for (final o in needing) ...o.paths};
+    final paths = [
+      for (final path in t.paths)
+        if (!needed.contains(path)) path,
+    ];
+    if (paths.isNotEmpty) ref.read(pickedCopiesProvider)(paths);
     final shareId = t.shareId;
-    if (shareId != null) {
+    if (shareId != null && !needing.any((o) => o.shareId == shareId)) {
       ref.read(readyFilesProvider.notifier).discardShare(shareId);
     }
   }

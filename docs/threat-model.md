@@ -305,7 +305,9 @@ to the table in section 5.
   rules exclude every domain from cloud backup and device-to-device transfer. An identity that
   cannot be decrypted is reported, never silently replaced, and the plugin's wipe-on-error is off
   ([app-storage.md](app-storage.md)). Trusted devices live in a plain `trusted.json` in the app
-  folder, without a MAC: accepted under A4 for now.
+  folder, without a MAC: accepted under A4 for now. The user's groups of devices (v0.5) are in `groups.json`
+  next to it. Being in a group vouches for nobody: a device that is not trusted still has its code compared,
+  one code at a time, and one that uses a trusted device's name with another identity can't be ticked.
 
 ### 4.10 Files and text from other apps (`ShareReceiver.kt`, `drop_target.cpp`)
 

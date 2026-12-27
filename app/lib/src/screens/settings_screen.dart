@@ -13,6 +13,7 @@ import '../desktop/desktop_shell.dart';
 import '../desktop/wide.dart';
 import '../l10n.dart';
 import '../platform.dart';
+import '../state/device_groups.dart';
 import '../state/history.dart';
 import '../state/language.dart';
 import '../state/providers.dart';
@@ -22,6 +23,7 @@ import '../state/updates.dart';
 import '../widgets/common.dart';
 import '../widgets/trust.dart';
 import '../widgets/updates.dart';
+import 'groups_screen.dart';
 import 'guide_screen.dart';
 
 /// Asks the user for a folder to save into. Returns its path, or null if they cancelled.
@@ -149,6 +151,17 @@ class SettingsScreen extends ConsumerWidget {
           subtitle: Text(l10n.trustedCount(ref.watch(trustedProvider).length)),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => openTrustedDevices(context),
+        ),
+        ListTile(
+          leading: const Icon(Icons.group_work_outlined),
+          title: Text(l10n.groups),
+          subtitle: Text(
+            l10n.groupCount(ref.watch(deviceGroupsProvider).length),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => const GroupsScreen())),
         ),
       ],
     );
