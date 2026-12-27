@@ -1,0 +1,2 @@
+- The Windows app has a new layout for wide windows, with more about your network, privacy and transfers.
+- On Android, this version works the same as 0.4.0.

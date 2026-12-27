@@ -369,7 +369,7 @@ These are covered by automated tests; on devices, check the cases a user can act
 | --- | --- | --- | --- | --- |
 | QU1 NV | Android: scan a pairing code in good light, in the dark with the torch, and from an angle | It is read as quickly as with 0.3.3, and the picture is upright | | |
 
-## 30. Wide windows on Windows (after v0.4.0)
+## 30. Wide windows on Windows (v0.4.1)
 
 | Id | Test | Expected | Result | Notes |
 | --- | --- | --- | --- | --- |

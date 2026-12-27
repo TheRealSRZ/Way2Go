@@ -1,0 +1,2 @@
+- Apl Windows mempunyai susun atur baharu untuk tetingkap lebar, dengan lebih banyak maklumat tentang rangkaian, privasi dan pemindahan anda.
+- Pada Android, versi ini berfungsi sama seperti 0.4.0.
