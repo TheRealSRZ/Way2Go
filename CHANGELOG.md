@@ -2,7 +2,13 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
-## Unreleased
+## 0.4.1
+
+Version 0.4.1 gives the Windows app a layout that uses the whole window, and shows more about what
+Way2Go does. On Android nothing changes. It works with devices that have 0.4.0 down to 0.2.1.
+
+**Windows:** quit Way2Go, unzip this version into the folder of the old one, replacing its files, and
+open `way2go.exe`. In the same folder, Windows Firewall does not ask again.
 
 ### Changed
 

@@ -202,7 +202,8 @@ cd app && flutter_rust_bridge_codegen generate
 | 8. v0.3.2 | Notifications that pop up during and after transfers (done) |
 | 9. v0.3.3 | Security fixes from a review of the code and the downloads (done) |
 | 10. v0.4 | Send to a browser, text and links, faster small files, Android 17, warnings about programs (done) |
-| 11. Later | Sending to several devices at once |
+| 11. v0.4.1 | A Windows app that uses the whole window, with facts for power users (done) |
+| 12. Later | Sending to several devices at once |
 
 ## Contributing
 
