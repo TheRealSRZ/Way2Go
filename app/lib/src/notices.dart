@@ -187,6 +187,42 @@ TransferNotice? describeTransfers(
   return null;
 }
 
+/// [describeTransfers] for everything in the `queue` of outgoing transfers. Several at once share the
+/// notification, unless there is a code to compare: that comes first, because the other device waits
+/// for only two minutes.
+TransferNotice? describeOngoing(
+  AppLocalizations l10n,
+  IncomingTransfer? incoming,
+  List<OutgoingTransfer> queue,
+) {
+  final active = queue.where((t) => t.isActive).toList();
+  final waiting = queue.where((t) => t.isQueued).length;
+  final group = runningGroup(queue);
+  final confirming = group.confirming;
+  final receiving = describeTransfers(l10n, incoming, null);
+  if (active.length < 2 || confirming != null || receiving != null) {
+    // While something is received too, one transfer stands for them all.
+    return describeTransfers(
+      l10n,
+      incoming,
+      confirming ??
+          active.where((t) => t.status == SendStatus.sending).firstOrNull ??
+          active.firstOrNull,
+      waiting: waiting,
+    );
+  }
+  final percent = group.percent;
+  final more = waiting == 0 ? null : l10n.moreWaiting(waiting);
+  return TransferNotice(
+    title: l10n.sendingToDevices(active.length),
+    text: percent == null && more == null
+        ? 'Way2Go'
+        : [if (percent != null) '$percent%', ?more].join(' · '),
+    textBesidePercent: more ?? '',
+    percent: percent,
+  );
+}
+
 /// The notification for a page that browsers can download from, or null while there is none. It
 /// lasts as long as the page, also while nobody is downloading: the page is only there while
 /// Android keeps Way2Go awake.
@@ -318,6 +354,30 @@ Notice? describeSent(AppLocalizations l10n, OutgoingTransfer t) {
   return Notice(kind: NoticeKind.ended, title: message.$1, text: message.$2);
 }
 
+/// The one notification for transfers that were started together, once all of them ended, or null
+/// if this user cancelled them.
+Notice? describeSentToAll(AppLocalizations l10n, TransferGroup group) {
+  final total = group.sent + group.failed;
+  if (total < 2) {
+    return group.transfers
+        .map((t) => describeSent(l10n, t))
+        .nonNulls
+        .firstOrNull;
+  }
+  final first = group.transfers.first;
+  return Notice(
+    kind: NoticeKind.ended,
+    title: group.failed == 0
+        ? l10n.noticeSentToDevices(total)
+        : l10n.sentToSome(group.sent, total),
+    text: group.failed > 0
+        ? l10n.noticeSeeWhatWentWrong
+        : first.isText
+        ? l10n.kindText
+        : l10n.fileCount(first.files.length),
+  );
+}
+
 /// Finds what is new to tell the user each time transfers change, and never tells it twice.
 class NoticeFeed {
   /// The offer that was announced last. Offers come one at a time.
@@ -367,14 +427,30 @@ class NoticeFeed {
     for (final t in queue) {
       final code = describeCode(l10n, t);
       if (code != null && _codes.add(t.run)) notices.add(code);
-      if (t.isOver && _sent.add(t.run)) {
+      if (!t.isOver || t.batch != null && !_asksForPin(t)) continue;
+      if (_sent.add(t.run)) {
         final notice = describeSent(l10n, t);
         if (notice != null) notices.add(notice);
       }
     }
+    // One for all devices, rather than one for each. Only a PIN cannot wait for the last of them.
+    for (final batch in {for (final t in queue) ?t.batch}) {
+      final group = TransferGroup.ofBatch(queue, batch);
+      if (!group.isOver) continue;
+      final news = [
+        for (final t in group.transfers)
+          if (_sent.add(t.run)) t,
+      ];
+      if (news.isEmpty) continue;
+      final notice = describeSentToAll(l10n, group);
+      if (notice != null) notices.add(notice);
+    }
     return notices;
   }
 }
+
+bool _asksForPin(OutgoingTransfer t) =>
+    t.status == SendStatus.failed && t.failure == SendFailure.pinRequired;
 
 /// Invisible and control characters, which could hide or reorder text (for example a
 /// right-to-left override in a device name).

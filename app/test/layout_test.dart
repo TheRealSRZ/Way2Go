@@ -12,6 +12,7 @@ import 'package:way2go/src/l10n.dart';
 import 'package:way2go/src/network_help.dart';
 import 'package:way2go/src/rust/api/network.dart' show WindowsFirewall;
 import 'package:way2go/src/rust/api/types.dart';
+import 'package:way2go/src/screens/groups_screen.dart';
 import 'package:way2go/src/screens/guide_pages.dart';
 import 'package:way2go/src/screens/guide_screen.dart';
 import 'package:way2go/src/screens/history_screen.dart';
@@ -19,12 +20,14 @@ import 'package:way2go/src/screens/home_screen.dart';
 import 'package:way2go/src/screens/identity_problem_screen.dart';
 import 'package:way2go/src/screens/pairing_screen.dart';
 import 'package:way2go/src/screens/received_text_screen.dart';
+import 'package:way2go/src/screens/send_group_screen.dart';
 import 'package:way2go/src/screens/send_screen.dart';
 import 'package:way2go/src/screens/settings_screen.dart';
 import 'package:way2go/src/screens/transfers_screen.dart';
 import 'package:way2go/src/screens/trusted_devices_screen.dart';
 import 'package:way2go/src/screens/write_text_screen.dart';
 import 'package:way2go/src/send_flow.dart';
+import 'package:way2go/src/state/device_groups.dart';
 import 'package:way2go/src/state/history.dart';
 import 'package:way2go/src/state/incoming.dart';
 import 'package:way2go/src/state/outgoing.dart';
@@ -73,6 +76,38 @@ final _files = [
 ];
 final _total = BigInt.from((5 << 20) + (900 << 10) + (700 << 20));
 
+/// Two of its three devices are nearby after [_others].
+final _group = DeviceGroup(
+  id: 1,
+  name: 'Keluarga di Kuala Terengganu',
+  members: [
+    GroupMember(
+      fingerprint: phoneFingerprint,
+      name: _name,
+      kind: DeviceKind.phone,
+    ),
+    for (final c in ['b', 'c'])
+      GroupMember(
+        fingerprint: c * 64,
+        name: '$_name $c',
+        kind: DeviceKind.phone,
+      ),
+  ],
+);
+
+List<NodeEvent> _others() => [
+  NodeEvent.deviceFound(device: _device),
+  NodeEvent.deviceFound(
+    device: NearbyDevice(
+      fingerprint: 'b' * 64,
+      name: '$_name b',
+      kind: DeviceKind.phone,
+      ip: '192.168.100.131',
+      port: 52020,
+    ),
+  ),
+];
+
 class _World {
   _World(this.tester, this.backend, this.handoff, this.shell);
 
@@ -114,6 +149,40 @@ class _World {
     return id;
   }
 
+  /// Four devices: one done, one failed, one that asks for a PIN, one whose code is to be compared.
+  Future<int> sendToSeveral() async {
+    final batch = container
+        .read(sendQueueProvider.notifier)
+        .addAll(
+          [
+            for (final c in ['1', '2', '3', '4'])
+              NearbyDevice(
+                fingerprint: c * 64,
+                name: '$_name $c',
+                kind: DeviceKind.phone,
+                ip: '192.168.100.14$c',
+                port: 52020,
+              ),
+          ],
+          const ['/x/Percutian', '/x/laporan.pdf'],
+        );
+    await settle(tester);
+    for (final end in [
+      const SendUpdate.done(),
+      const SendUpdate.failed(reason: SendFailure.declined, message: ''),
+      const SendUpdate.failed(reason: SendFailure.pinRequired, message: ''),
+      null,
+    ]) {
+      final run = backend.sendCalls.last.id;
+      backend
+        ..update(run, _prepared)
+        ..update(run, _confirm);
+      if (end != null) backend.update(run, end);
+      await settle(tester);
+    }
+    return batch;
+  }
+
   Future<void> offer({bool enoughSpace = true, int? textChars}) async {
     backend.emit(
       NodeEvent.incomingOffer(
@@ -146,6 +215,7 @@ Future<_World> _open(
   WidgetTester tester, {
   AppSettings? settings,
   List<TrustedDevice> trusted = const [],
+  List<DeviceGroup> groups = const [],
   List<HistoryEntry> history = const [],
   StartupNotice? notice,
   bool desktop = true,
@@ -158,6 +228,7 @@ Future<_World> _open(
     tester,
     settings: settings ?? _settings,
     trusted: trusted,
+    groups: groups,
     history: history,
     notice: notice,
     handoff: handoff,
@@ -390,6 +461,46 @@ Map<String, Future<void> Function(WidgetTester)> scenes() => {
     await w.send([]);
     await w.show(const TransfersScreen());
   },
+  'home, ticking devices': (t) async {
+    final w = await _open(t, trusted: [_trusted], groups: [_group]);
+    _others().forEach(w.backend.emit);
+    await settle(t);
+    final container = w.container;
+    final presence = GroupPresence.of(_group, container.read(sendableProvider));
+    container.read(devicePickProvider.notifier).startWith(presence);
+    await settle(t);
+  },
+  'home, groups': (t) async {
+    final w = await _open(t, trusted: [_trusted], groups: [_group]);
+    _others().forEach(w.backend.emit);
+    await settle(t);
+  },
+  'groups': (t) async {
+    final w = await _open(t, trusted: [_trusted], groups: [_group]);
+    await w.show(const GroupsScreen());
+  },
+  'groups, none': (t) async {
+    final w = await _open(t);
+    await w.show(const GroupsScreen());
+  },
+  'groups, mistakes in a new one': (t) async {
+    final w = await _open(t, trusted: [_trusted]);
+    await w.show(const GroupEditScreen());
+    await w.tap(l10n.saveGroup);
+  },
+  'groups, delete one': (t) async {
+    final w = await _open(t, trusted: [_trusted], groups: [_group]);
+    await w.show(GroupEditScreen(group: _group));
+    await w.tap(l10n.deleteGroup);
+  },
+  for (final list in [false, true])
+    'send to several, ${list ? 'the queue' : 'their page'}': (t) async {
+      final w = await _open(t);
+      final batch = await w.sendToSeveral();
+      await w.show(
+        list ? const TransfersScreen() : SendGroupScreen(batch: batch),
+      );
+    },
   'send, empty queue': (t) async {
     final w = await _open(t);
     await w.show(const TransfersScreen());

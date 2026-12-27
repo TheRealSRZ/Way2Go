@@ -12,6 +12,7 @@ import '../network_help.dart';
 import '../notices.dart';
 import '../rust/api/types.dart';
 import '../send_flow.dart';
+import '../state/device_groups.dart';
 import '../state/incoming.dart';
 import '../state/nearby.dart';
 import '../state/outgoing.dart';
@@ -21,6 +22,7 @@ import '../state/settings.dart';
 import '../state/trusted.dart';
 import '../widgets/common.dart';
 import '../widgets/handoff.dart';
+import '../widgets/several_devices.dart';
 import '../widgets/text.dart';
 import '../widgets/trust.dart';
 import '../widgets/updates.dart';
@@ -29,7 +31,6 @@ import 'guide_screen.dart';
 import 'history_screen.dart';
 import 'pairing_screen.dart';
 import 'receive_screen.dart';
-import 'send_screen.dart';
 import 'settings_screen.dart';
 import 'transfers_screen.dart';
 import 'write_text_screen.dart';
@@ -71,7 +72,8 @@ class HomeScreen extends ConsumerWidget {
         onPressed: () => open(const SettingsScreen()),
       ),
     ];
-    return Scaffold(
+    final picking = ref.watch(devicePickProvider) != null;
+    final page = Scaffold(
       appBar: AppBar(
         // Shrinks rather than being cut off next to the buttons in large text.
         title: const FittedBox(fit: BoxFit.scaleDown, child: Way2GoTitle()),
@@ -133,6 +135,15 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
             ),
+      // Below the page, where it stays in sight however many devices there are.
+      bottomNavigationBar: picking && columns == 1 ? const PickBar() : null,
+    );
+    return PopScope(
+      canPop: !picking,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) ref.read(devicePickProvider.notifier).stop();
+      },
+      child: page,
     );
   }
 }
@@ -243,6 +254,7 @@ class _WideDevices extends ConsumerWidget {
                 child: _SendToHeading(inCard: true),
               ),
               for (final d in nearby.devices) _DeviceTile(device: d),
+              const SeveralDevicesTiles(),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16),
                 child: _Incompatible(),
@@ -250,7 +262,10 @@ class _WideDevices extends ConsumerWidget {
             ],
           ),
           if (nearby.devices.isEmpty) _NoDevices(scanning: nearby.scanning),
-          const Column(children: [Divider(height: 1), _DropHint()]),
+          if (ref.watch(devicePickProvider) != null)
+            const PickBar()
+          else
+            const Column(children: [Divider(height: 1), _DropHint()]),
         ],
       ),
     );
@@ -311,6 +326,7 @@ class _Devices extends ConsumerWidget {
           : Column(
               children: [
                 for (final device in devices) _DeviceTile(device: device),
+                const SeveralDevicesTiles(),
               ],
             ),
     );
@@ -404,6 +420,9 @@ class _DeviceTile extends ConsumerWidget {
     final impersonated = ref
         .read(trustedProvider.notifier)
         .impersonated(device.fingerprint, device.name);
+    final pick = ref.watch(devicePickProvider);
+    void toggle() =>
+        ref.read(devicePickProvider.notifier).toggle(device.fingerprint);
     final theme = Theme.of(context);
     final address = '${device.ip} · ${shortFingerprint(device.fingerprint)}';
     return ListTile(
@@ -431,8 +450,18 @@ class _DeviceTile extends ConsumerWidget {
               style: TextStyle(color: theme.colorScheme.error),
             )
           : Text(address),
-      trailing: const Icon(Icons.send_outlined),
-      onTap: () => sendTo(context, ref, device),
+      trailing: pick == null
+          ? const Icon(Icons.send_outlined)
+          : impersonated != null
+          ? null
+          : Checkbox(
+              value: pick.chosen.contains(device.fingerprint),
+              onChanged: (_) => toggle(),
+            ),
+      // One that may pose as another cannot be ticked. Tapping it explains why.
+      onTap: pick == null || impersonated != null
+          ? () => sendTo(context, ref, device)
+          : toggle,
     );
   }
 }
@@ -600,7 +629,10 @@ class _ActiveTransfers extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final incoming = ref.watch(incomingProvider);
     final queue = ref.watch(sendQueueProvider);
-    final outgoing = queue.where((t) => t.isActive).firstOrNull;
+    final running = runningGroup(queue);
+    final active = queue.where((t) => t.isActive).toList();
+    // A code to compare comes first: the other device waits for only two minutes.
+    final outgoing = running.confirming ?? active.firstOrNull;
     final waiting = queue.where((t) => t.isQueued).length;
     final failed = queue.where((t) => t.status == SendStatus.failed).toList();
     final l10n = context.l10n;
@@ -623,6 +655,14 @@ class _ActiveTransfers extends ConsumerWidget {
           icon: Icons.upload,
           text: outgoing.status == SendStatus.confirming
               ? l10n.compareCodeWith(outgoing.device.name)
+              : active.length > 1
+              ? switch (running.percent) {
+                  null => l10n.sendingToDevices(active.length),
+                  final percent => l10n.sendingToDevicesPercent(
+                    active.length,
+                    percent,
+                  ),
+                }
               : outgoing.isText
               ? l10n.sendingTextTo(outgoing.device.name)
               : l10n.sendingPercent(
@@ -630,12 +670,7 @@ class _ActiveTransfers extends ConsumerWidget {
                   (outgoing.fraction * 100).round(),
                 ),
           detail: waiting == 0 ? null : l10n.moreWaiting(waiting),
-          onTap: () => _open(
-            context,
-            queue.length == 1
-                ? SendScreen(id: outgoing.id)
-                : const TransfersScreen(),
-          ),
+          onTap: () => openTransfers(context, queue),
         ),
       if (failed.isNotEmpty)
         _Banner(
@@ -643,20 +678,11 @@ class _ActiveTransfers extends ConsumerWidget {
           text: failed.length == 1
               ? l10n.sendingFailed(failed.single.device.name)
               : l10n.transfersFailed(failed.length),
-          onTap: () => _open(
-            context,
-            queue.length == 1
-                ? SendScreen(id: failed.single.id)
-                : const TransfersScreen(),
-          ),
+          onTap: () => openTransfers(context, queue),
         ),
     ];
     return Column(children: banners);
   }
-
-  void _open(BuildContext context, Widget screen) =>
-      Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => screen));
 }
 
 class _Banner extends StatelessWidget {

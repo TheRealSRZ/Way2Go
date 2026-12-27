@@ -14,6 +14,7 @@ import 'package:way2go/src/screens/pairing_screen.dart';
 import 'package:way2go/src/screens/settings_screen.dart';
 import 'package:way2go/src/secure_store.dart';
 import 'package:way2go/src/send_flow.dart';
+import 'package:way2go/src/state/device_groups.dart';
 import 'package:way2go/src/state/history.dart';
 import 'package:way2go/src/state/providers.dart';
 import 'package:way2go/src/state/settings.dart';
@@ -85,6 +86,8 @@ Future<FakeBackend> pumpApp(
   FolderPicker? folderPicker,
   List<TrustedDevice> trusted = const [],
   JsonStore? trustedStore,
+  List<DeviceGroup> groups = const [],
+  JsonStore? groupStore,
   ReceivePinStore? pinStore,
   StartupNotice? notice,
   DateTime Function()? clock,
@@ -112,6 +115,8 @@ Future<FakeBackend> pumpApp(
         trustedStoreProvider.overrideWithValue(
           trustedStore ?? MemoryJsonStore(),
         ),
+        initialGroupsProvider.overrideWithValue(groups),
+        groupStoreProvider.overrideWithValue(groupStore ?? MemoryJsonStore()),
         pinStoreProvider.overrideWithValue(
           pinStore ?? ReceivePinStore(MemorySecretStore()),
         ),

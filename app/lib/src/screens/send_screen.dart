@@ -36,7 +36,8 @@ class SendScreen extends ConsumerWidget {
     final proven = t.peerFingerprint;
 
     void close() {
-      notifier.dismiss(id);
+      // One of several stays on the page about all of them.
+      if (t.batch == null) notifier.dismiss(id);
       Navigator.of(context).pop();
     }
 

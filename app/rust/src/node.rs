@@ -1172,6 +1172,54 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn sends_to_several_devices_do_not_wait_for_each_other() {
+        let out = tempfile::tempdir().unwrap();
+        let photo = vec![7u8; 3 << 20];
+        std::fs::write(out.path().join("photo.bin"), &photo).unwrap();
+        let paths = || vec![out.path().join("photo.bin").display().to_string()];
+        let inboxes: [_; 3] = std::array::from_fn(|_| tempfile::tempdir().unwrap());
+        let (sender, _) = node("Sender", out.path()).await;
+        let (quick, mut quick_events) = node("Quick", inboxes[0].path()).await;
+        let (strict, mut strict_events) = node("Strict", inboxes[1].path()).await;
+        let (slow, mut slow_events) = node("Slow", inboxes[2].path()).await;
+
+        // All three have been asked before anyone answers.
+        let trusted = |to: &Node| target(to, Some(to.fingerprint()));
+        let (_, mut to_slow) = send(&sender, trusted(&slow), paths());
+        let (_, mut to_strict) = send(&sender, trusted(&strict), paths());
+        let (_, mut to_quick) = send(&sender, trusted(&quick), paths());
+        let slow_offer = next_offer(&mut slow_events).await;
+        let strict_offer = next_offer(&mut strict_events).await;
+        let quick_offer = next_offer(&mut quick_events).await;
+
+        // One that declines, and one that lets the others wait, change nothing for the third.
+        assert!(strict.respond_to_offer(&session_of(&strict_offer), false));
+        assert!(quick.respond_to_offer(&session_of(&quick_offer), true));
+        assert_eq!(finish(&mut to_quick).await.last(), Some(&SendUpdate::Done));
+        assert!(matches!(
+            finish(&mut to_strict).await.last(),
+            Some(SendUpdate::Failed {
+                reason: SendFailure::Declined,
+                ..
+            })
+        ));
+        assert!(slow.respond_to_offer(&session_of(&slow_offer), true));
+        assert_eq!(finish(&mut to_slow).await.last(), Some(&SendUpdate::Done));
+
+        for (events, inbox) in [
+            (&mut quick_events, &inboxes[0]),
+            (&mut slow_events, &inboxes[2]),
+        ] {
+            wait_for(events, |e| matches!(e, NodeEvent::IncomingFinished { .. })).await;
+            assert_eq!(
+                std::fs::read(inbox.path().join("photo.bin")).unwrap(),
+                photo
+            );
+        }
+        assert!(!inboxes[1].path().join("photo.bin").exists());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn declined_send_says_so() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("a.txt"), b"a").unwrap();

@@ -57,6 +57,8 @@ the network. On Windows, allow Way2Go on **Private** networks when Windows Firew
   resume where they stopped, small files travel together, and Android keeps transfers running in the
   background. On Windows,
   Way2Go can stay in the notification area when you close its window, and tells you when files arrive.
+- **Several devices at once:** tick devices, or tap a group you saved, and send them the same files or
+  text. Each one accepts for itself, and one that is slow or declines does not hold up the others.
 - **Files, folders, text and links:** text is encrypted like files, shown only after **Accept**, and
   never saved.
 - **Works with devices without Way2Go:** an iPhone or a Mac can download your files in its browser,
@@ -203,7 +205,7 @@ cd app && flutter_rust_bridge_codegen generate
 | 9. v0.3.3 | Security fixes from a review of the code and the downloads (done) |
 | 10. v0.4 | Send to a browser, text and links, faster small files, Android 17, warnings about programs (done) |
 | 11. v0.4.1 | A Windows app that uses the whole window, with facts for power users (done) |
-| 12. Later | Sending to several devices at once |
+| 12. v0.5 | Sending to several devices at once, with saved groups (next) |
 
 ## Contributing
 

@@ -30,6 +30,7 @@ import 'src/rust/frb_generated.dart';
 import 'src/screens/guide_screen.dart';
 import 'src/screens/home_screen.dart';
 import 'src/screens/receive_screen.dart';
+import 'src/state/device_groups.dart';
 import 'src/state/history.dart';
 import 'src/state/incoming.dart';
 import 'src/state/language.dart';
@@ -104,9 +105,10 @@ Future<void> _start({bool resetIdentity = false}) async {
     }
     final historyStore = FileJsonStore(file('history.json'));
     final trustedStore = FileJsonStore(file('trusted.json'));
+    final groupStore = FileJsonStore(file('groups.json'));
     final pins = ReceivePinStore(secrets);
     // Together rather than one after another, so that the first screen is there sooner.
-    final ((settings, notice), history, trusted) = await (
+    final ((settings, notice), history, trusted, groups) = await (
       _loadSettings(
         settingsStore,
         pins,
@@ -115,6 +117,7 @@ Future<void> _start({bool resetIdentity = false}) async {
       ),
       loadHistory(historyStore),
       loadTrusted(trustedStore),
+      loadGroups(groupStore),
     ).wait;
     final node = await Way2GoNode.start(
       config: NodeConfig(
@@ -147,6 +150,8 @@ Future<void> _start({bool resetIdentity = false}) async {
           initialNoticeProvider.overrideWithValue(notice),
           trustedStoreProvider.overrideWithValue(trustedStore),
           initialTrustedProvider.overrideWithValue(trusted),
+          groupStoreProvider.overrideWithValue(groupStore),
+          initialGroupsProvider.overrideWithValue(groups),
           historyStoreProvider.overrideWithValue(historyStore),
           networkStatusReaderProvider.overrideWithValue(readRustNetworkStatus),
           windowsSettingsOpenerProvider.overrideWithValue(

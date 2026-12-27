@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -297,5 +298,66 @@ class OverallProgress extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// A button that does nothing for the first moment: a tap meant for what was on screen just before
+/// must not accept an offer, or confirm a code, that the user has not seen. The moment starts again
+/// whenever the app comes back to the front, for example when a click on a notification or the tray
+/// icon opens the window with the button right under the pointer.
+///
+/// Give it a key of whatever it is about, so that the next one starts disabled again.
+class CarefulButton extends StatefulWidget {
+  const CarefulButton({
+    required this.onPressed,
+    required this.label,
+    this.quiet = false,
+    super.key,
+  });
+
+  final VoidCallback onPressed;
+  final String label;
+
+  /// Whether to look no more important than the buttons beside it.
+  final bool quiet;
+
+  @override
+  State<CarefulButton> createState() => _CarefulButtonState();
+}
+
+class _CarefulButtonState extends State<CarefulButton> {
+  static const _delay = Duration(milliseconds: 500);
+
+  late final AppLifecycleListener _lifecycle;
+  Timer? _timer;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _wait();
+    _lifecycle = AppLifecycleListener(onShow: _wait, onResume: _wait);
+  }
+
+  void _wait() {
+    _timer?.cancel();
+    _timer = Timer(_delay, () => setState(() => _ready = true));
+    if (_ready) setState(() => _ready = false);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onPressed = _ready ? widget.onPressed : null;
+    final label = Text(widget.label);
+    return widget.quiet
+        ? OutlinedButton(onPressed: onPressed, child: label)
+        : FilledButton(onPressed: onPressed, child: label);
   }
 }

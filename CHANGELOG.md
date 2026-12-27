@@ -2,6 +2,28 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
+## Unreleased
+
+These changes will ship in 0.5.0. Only the sending device needs the new version: it works with devices
+that have 0.4.1 down to 0.2.1.
+
+### Added
+
+- Send to several devices at once: choose **Several devices** below the list, tick them, and pick files,
+  a folder or text once. Each device still gets its own encrypted transfer and accepts for itself, so one
+  that declines, is slow or asks for a PIN does not hold up the others. One page shows how each of them
+  is doing, with **Cancel all** and a button to try the failed ones again. Codes of devices you do not
+  trust yet come up on that page one after another.
+- Groups: save devices you often send to together under a name, such as Family. One tap on the group
+  sends to everyone in it. If someone is not nearby, Way2Go shows who before anything is sent. A group
+  does not make its devices trusted. Groups are in Settings too.
+
+### Changed
+
+- Transfers to different devices run side by side, up to four at once, instead of all waiting in one
+  line. Several transfers to the same device still go one after another.
+- Sending to several devices gives one notification at the end instead of one for each device.
+
 ## 0.4.1
 
 Version 0.4.1 gives the Windows app a layout that uses the whole window, and shows more about what

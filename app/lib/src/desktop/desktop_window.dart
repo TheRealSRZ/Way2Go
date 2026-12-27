@@ -101,12 +101,7 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
     // until its progress has left the screen.
     _tellProgress(
       wanted
-          ? describeTransfers(
-                  l10n,
-                  incoming,
-                  queue.where((t) => t.isActive).firstOrNull,
-                  waiting: queue.where((t) => t.isQueued).length,
-                ) ??
+          ? describeOngoing(l10n, incoming, queue) ??
                 describeBrowserShare(l10n, ref.read(browserShareProvider))
           : null,
     );

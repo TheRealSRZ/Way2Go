@@ -47,6 +47,7 @@ a small phone with large text.
 | device | 设备 |
 | fingerprint (of a device) | 设备指纹 |
 | history | 历史记录 |
+| group (of devices) | 设备组 |
 | hotspot | 热点 |
 | identity | 身份 |
 | nickname | 备注名 |
@@ -71,6 +72,7 @@ a small phone with large text.
 | device | peranti |
 | file / folder | fail / folder |
 | fingerprint (of a device) | cap jari peranti |
+| group (of devices) | kumpulan |
 | history | sejarah |
 | home screen (of Way2Go) | skrin utama Way2Go |
 | hotspot | hotspot |
