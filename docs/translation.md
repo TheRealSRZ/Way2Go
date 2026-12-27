@@ -121,7 +121,9 @@ a small phone with large text.
 
 way2go.fyi has a language switcher with more languages than the app: English, Bahasa Melayu, Mandarin,
 Cantonese, Hokkien, Tamil, French, German and Spanish. It changes the page in place and remembers the
-choice in the browser's local storage. Until someone chooses, the page follows the browser's languages
+choice in the browser's local storage. All languages load in the background once the page is done, so
+the switch needs no reload and no wait. With the browser's Save-Data on, a language loads when someone
+points at it. Until someone chooses, the page follows the browser's languages
 (`website/public/lang.js`): Chinese from Hong Kong and Macau gets Cantonese, all other Chinese gets
 Mandarin, and a language the website doesn't have gets English.
 

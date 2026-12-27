@@ -1,5 +1,6 @@
 // The language switcher. It replaces the texts of the page in place, without loading it again,
-// and remembers the choice in this browser.
+// and remembers the choice in this browser. All languages load in the background once the page is
+// done, so a choice shows at once.
 //
 // English is the text in the HTML. Elements with data-i18n="key" take their text from
 // src/i18n/<code>.json. In a translation, <0>text</0> stands for the element's first child
@@ -10,13 +11,39 @@ import { languages } from '../i18n/languages';
 type Texts = Record<string, string>;
 
 const STORAGE_KEY = 'way2go-language';
-const files = import.meta.glob<Texts>('../i18n/*.json', { import: 'default' });
+const files = import.meta.glob<string>('../i18n/*.json', { query: '?url', import: 'default', eager: true });
 const attributes = [
   ['data-i18n-label', 'aria-label'],
   ['data-i18n-content', 'content'],
 ] as const;
 
 const root = document.documentElement;
+
+const loaded = new Map<string, Promise<Texts>>();
+
+/** The texts of a language. Each file loads once per page. A load that failed can be tried again. */
+function load(code: string, priority: RequestPriority = 'auto'): Promise<Texts> {
+  let texts = loaded.get(code);
+  if (!texts) {
+    texts =
+      code === 'en'
+        ? Promise.resolve({})
+        : fetch(files[`../i18n/${code}.json`], { priority }).then((response) => {
+            if (!response.ok) throw new Error(`${response.status} for ${code}`);
+            return response.json() as Promise<Texts>;
+          });
+    loaded.set(code, texts);
+    texts.catch(() => loaded.delete(code));
+  }
+  return texts;
+}
+
+/** Loads every language ahead of the choice, so that picking one changes the page at once. */
+function loadAll() {
+  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+  if (connection?.saveData) return;
+  for (const { code } of languages) void load(code, 'low').catch(() => {});
+}
 
 // The English page, as it was before the first change.
 const elements = [...document.querySelectorAll<HTMLElement>('[data-i18n]')].map((el) => ({
@@ -82,7 +109,7 @@ let latest = 0;
 async function choose(code: string): Promise<boolean> {
   const request = ++latest;
   try {
-    const texts = code === 'en' ? {} : await files[`../i18n/${code}.json`]();
+    const texts = await load(code);
     // Another language was picked while this one was loading.
     if (request !== latest) return false;
     show(code, texts);
@@ -102,6 +129,17 @@ function saveChoice(code: string) {
   }
 }
 
+// The Back button can bring this page back as it was left, in the language of that moment.
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  try {
+    const code = localStorage.getItem(STORAGE_KEY);
+    if (code && code !== root.lang && languages.some((l) => l.code === code)) void choose(code);
+  } catch {
+    // Storage is blocked: there is no choice to follow.
+  }
+});
+
 // public/lang.js picked it: the earlier choice, or else the browser's language. The browser's
 // language is not saved, so the page keeps following it until someone uses the menu.
 const start = root.dataset.startLanguage;
@@ -116,6 +154,14 @@ if (start && start !== 'en') {
 }
 
 if (switcher && button && menu) {
+  // Once the page itself is done, or earlier when someone reaches for the menu.
+  const whenIdle = () =>
+    'requestIdleCallback' in window ? requestIdleCallback(loadAll, { timeout: 2000 }) : setTimeout(loadAll, 200);
+  if (document.readyState === 'complete') whenIdle();
+  else window.addEventListener('load', whenIdle, { once: true });
+  button.addEventListener('pointerenter', loadAll);
+  button.addEventListener('focus', loadAll);
+
   const open = (focus: number) => {
     menu.hidden = false;
     button.setAttribute('aria-expanded', 'true');
@@ -152,6 +198,10 @@ if (switcher && button && menu) {
     if (!menu.hidden && !switcher.contains(e.target as Node)) close(false);
   });
   for (const item of items) {
+    // With Save-Data on, only the language someone points at loads ahead.
+    const loadThis = () => void load(item.dataset.code!).catch(() => {});
+    item.addEventListener('pointerenter', loadThis);
+    item.addEventListener('focus', loadThis);
     item.addEventListener('click', async () => {
       const code = item.dataset.code!;
       close(true);
