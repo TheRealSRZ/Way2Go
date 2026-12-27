@@ -1,0 +1,3 @@
+- Hantar kepada beberapa peranti serentak: tandakan peranti, kemudian pilih fail atau teks sekali sahaja. Satu halaman memaparkan keadaan setiap peranti.
+- Simpan peranti sebagai kumpulan, dan hantar kepada semuanya dengan sekali ketik.
+- Pemindahan kepada peranti yang berlainan tidak lagi menunggu satu sama lain.

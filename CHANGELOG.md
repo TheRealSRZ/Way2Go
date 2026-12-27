@@ -2,10 +2,13 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
-## Unreleased
+## 0.5.0
 
-These changes will ship in 0.5.0. Only the sending device needs the new version: it works with devices
-that have 0.4.1 down to 0.2.1.
+Version 0.5.0 sends the same files or text to several devices at once, and remembers groups of devices you
+often send to. Only the sending device needs it: it works with devices that have 0.4.1 down to 0.2.1.
+
+**Windows:** quit Way2Go, unzip this version into the folder of the old one, replacing its files, and
+open `way2go.exe`. In the same folder, Windows Firewall does not ask again.
 
 ### Added
 
