@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 use tokio::runtime::Handle;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use way2go_core::discovery::DEFAULT_PORT;
@@ -51,8 +51,12 @@ pub struct Node {
     receiver_config: Mutex<ReceiverConfig>,
     /// The TCP port receiving tries first.
     preferred_port: u16,
-    /// Discovery settings, for restarts.
+    /// Discovery settings, for restarts. Whether this device is hidden is in `hidden`.
     discovery_config: DiscoveryConfig,
+    /// Whether this device is hidden (see [`Node::set_hidden`]). Changed and read for a restart
+    /// only while `receiver_config` is locked, which also holds the devices that see it anyway.
+    /// Scans watch it, to stop as soon as it is hidden.
+    hidden: watch::Sender<bool>,
     /// Where every discovery and receiver instance sends its events, so [`Node::listen`] sees
     /// one stream across restarts.
     pipes: EventPipes,
@@ -118,7 +122,7 @@ impl Node {
     /// [`Node::start`] with explicit discovery settings, so tests can keep to loopback.
     pub(crate) async fn start_with(
         mut config: NodeConfig,
-        discovery: DiscoveryConfig,
+        mut discovery: DiscoveryConfig,
     ) -> Result<Self> {
         let identity = Arc::new(load_identity(&mut config.secret)?);
         let device = DeviceInfo::new(&config.device_name, config.device_kind.into());
@@ -126,6 +130,10 @@ impl Node {
         receiver_config.protected_dirs = program_dir().into_iter().collect();
         receiver_config.pin = config.pin.filter(|p| !p.is_empty());
         receiver_config.only_from = parse_allowed(config.allowed_senders)?;
+        discovery.hidden = config.hidden;
+        if config.hidden {
+            receiver_config.visible_to = parse_allowed(config.visible_to)?;
+        }
         if !config.receiving {
             // The receiver normally creates the folder; check it can be used all the same.
             std::fs::create_dir_all(&receiver_config.save_dir)
@@ -158,6 +166,7 @@ impl Node {
             receiver_config: Mutex::new(receiver_config),
             preferred_port: config.port,
             discovery_config: discovery,
+            hidden: watch::Sender::new(config.hidden),
             pipes,
             switching: tokio::sync::Mutex::new(()),
             pending_events: Mutex::new(Some((discovery_events, receiver_events))),
@@ -212,10 +221,40 @@ impl Node {
     }
 
     /// Hides this device or shows it again; see [`crate::api::node::Way2GoNode::set_hidden`].
-    pub fn set_hidden(&self, _hidden: bool, visible_to: Option<Vec<String>>) -> Result<()> {
-        let _visible_to = parse_allowed(visible_to)?;
-        // SCAFFOLD: the hidden-mode work fills this in.
-        Ok(())
+    ///
+    /// If `visible_to` is not valid while hiding, this fails, but the device is hidden all the
+    /// same, from everyone: an error must not leave it in view.
+    ///
+    /// A running scan stops. Sends go on, and so do transfers and questions already on this
+    /// device's screen (see [`Receiver::set_visible_to`]).
+    pub fn set_hidden(&self, hidden: bool, visible_to: Option<Vec<String>>) -> Result<()> {
+        let (visible_to, outcome) = if !hidden {
+            (None, Ok(()))
+        } else {
+            match parse_allowed(visible_to) {
+                Ok(list) => (list, Ok(())),
+                Err(e) => (Some(HashSet::new()), Err(e)),
+            }
+        };
+        // Held throughout, so that a receiver or discovery starting meanwhile cannot miss the
+        // change.
+        let mut config = lock(&self.receiver_config);
+        config.visible_to.clone_from(&visible_to);
+        self.hidden.send_replace(hidden);
+        let set_visible_to = || {
+            if let Some(receiver) = lock(&self.receiver).as_ref() {
+                receiver.set_visible_to(visible_to);
+            }
+        };
+        // In this order, whoever hears the first hello after this also gets an answer.
+        if hidden {
+            lock(&self.discovery).set_hidden(true);
+            set_visible_to();
+        } else {
+            set_visible_to();
+            lock(&self.discovery).set_hidden(false);
+        }
+        outcome
     }
 
     /// Sends every event to `emit`. Only the first call has an effect.
@@ -253,7 +292,7 @@ impl Node {
             .collect()
     }
 
-    /// Announces this device now instead of waiting for the next interval.
+    /// Announces this device now instead of waiting for the next interval. Not while it is hidden.
     pub fn refresh(&self) {
         lock(&self.discovery).announce_now();
     }
@@ -283,16 +322,21 @@ impl Node {
     /// Probes every address on this device's local networks (see
     /// [`way2go_core::scan::lan_scan_targets`]): the fallback when the network drops multicast.
     /// Every device returned has proven its fingerprint.
+    ///
+    /// Finds nothing while this device is hidden: a probe proves this device's own identity to
+    /// whoever is at that address.
     pub async fn scan(&self, port: u16) -> Vec<NearbyDevice> {
         let targets = way2go_core::scan::lan_scan_targets(port);
         self.probe_all(targets, way2go_core::scan::MAX_CONCURRENCY)
             .await
     }
 
-    /// Looks up one address the user typed, such as `192.168.1.20` or `192.168.1.20:52020`.
+    /// Looks up one address the user typed, such as `192.168.1.20` or `192.168.1.20:52020`. Also
+    /// works while this device is hidden, and then tells only the device at that address who it is.
     pub async fn lookup(&self, address: &str) -> Result<NearbyDevice> {
         let addr = parse_address(address)?;
-        // A UDP hello too, so the device also appears in the discovered list.
+        // A UDP hello too, so the device also appears in the discovered list. Discovery leaves it
+        // out while this device is hidden.
         lock(&self.discovery).probe(SocketAddr::new(addr.ip(), DEFAULT_PORT));
         let identity = self.identity.clone();
         let hits =
@@ -313,10 +357,21 @@ impl Node {
 
     async fn probe_all(&self, targets: Vec<SocketAddr>, concurrency: usize) -> Vec<NearbyDevice> {
         let identity = self.identity.clone();
+        let mut hidden = self.hidden.subscribe();
         let hits = self
             .runtime
             .spawn(async move {
-                way2go_core::scan::scan(&identity, targets, PROBE_TIMEOUT, concurrency).await
+                tokio::select! {
+                    // First, so that nothing is sent if this device is hidden already.
+                    biased;
+                    _ = hidden.wait_for(|hidden| *hidden) => Vec::new(),
+                    hits = way2go_core::scan::scan(
+                        &identity,
+                        targets,
+                        PROBE_TIMEOUT,
+                        concurrency,
+                    ) => hits,
+                }
             })
             .await
             .unwrap_or_default();
@@ -493,7 +548,10 @@ impl Node {
             return Ok(());
         }
         let bound = if on {
-            let config = lock(&self.receiver_config).clone();
+            let mut config = lock(&self.receiver_config).clone();
+            // Nobody gets an answer until the settings below are in force: this device may be
+            // hidden while the server starts.
+            config.visible_to = Some(HashSet::new());
             Some(bind_receiver(self.identity.clone(), config, self.preferred_port).await?)
         } else {
             // Nobody can accept these any more; tell their senders now instead of letting
@@ -507,11 +565,16 @@ impl Node {
         };
         let service_port = bound.as_ref().map_or(0, |(r, _)| r.local_addr().port());
         let device = lock(&self.device).clone();
+        // Held until both are swapped, so that neither misses a change of these settings.
+        let config = lock(&self.receiver_config);
         let (discovery, discovery_events) = Discovery::start(
             &self.identity,
             &device,
             service_port,
-            self.discovery_config.clone(),
+            DiscoveryConfig {
+                hidden: *self.hidden.borrow(),
+                ..self.discovery_config.clone()
+            },
         )
         .context("could not start looking for devices")?;
 
@@ -544,14 +607,13 @@ impl Node {
             receiver
         });
         // Dropping the old receiver stops its server and every connection it was serving.
-        let old = {
-            let config = lock(&self.receiver_config);
-            if let Some(receiver) = &receiver {
-                // The list may have changed since the settings were copied.
-                receiver.set_only_from(config.only_from.clone());
-            }
-            std::mem::replace(&mut *lock(&self.receiver), receiver)
-        };
+        if let Some(receiver) = &receiver {
+            // The lists may have changed since the settings were copied.
+            receiver.set_only_from(config.only_from.clone());
+            receiver.set_visible_to(config.visible_to.clone());
+        }
+        let old = std::mem::replace(&mut *lock(&self.receiver), receiver);
+        drop(config);
         drop(old);
         Ok(())
     }

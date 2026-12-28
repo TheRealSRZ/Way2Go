@@ -140,20 +140,26 @@ pub async fn authenticate_server<IO>(
 where
     IO: AsyncRead + AsyncWrite + Unpin,
 {
-    authenticate_server_within(stream, me, expected, AUTH_TIMEOUT).await
+    let admit = |peer: &Fingerprint| check_expected(expected, *peer);
+    authenticate_server_within(stream, me, admit, AUTH_TIMEOUT).await
 }
 
-/// [`authenticate_server`] with a custom time limit, so tests need not wait for the real one.
+/// [`authenticate_server`] with a rule of its own for who gets an answer, and a time limit.
+///
+/// `admit` is asked once the client has proven its fingerprint, before anything about this device is
+/// sent. If it refuses, the client gets no answer at all, exactly like one that proved nothing: it
+/// has seen a TLS handshake with a throwaway certificate, and the connection closes. So only a
+/// device that holds an admitted identity's keys can tell that it is admitted, or who this is.
 pub(crate) async fn authenticate_server_within<IO>(
     stream: &mut server::TlsStream<IO>,
     me: &Identity,
-    expected: Option<Fingerprint>,
+    admit: impl FnOnce(&Fingerprint) -> Result<()>,
     limit: Duration,
 ) -> Result<Authenticated>
 where
     IO: AsyncRead + AsyncWrite + Unpin,
 {
-    tokio::time::timeout(limit, server_exchange(stream, me, expected)).await?
+    tokio::time::timeout(limit, server_exchange(stream, me, admit)).await?
 }
 
 async fn client_exchange<IO>(
@@ -206,7 +212,7 @@ where
 async fn server_exchange<IO>(
     stream: &mut server::TlsStream<IO>,
     me: &Identity,
-    expected: Option<Fingerprint>,
+    admit: impl FnOnce(&Fingerprint) -> Result<()>,
 ) -> Result<Authenticated>
 where
     IO: AsyncRead + AsyncWrite + Unpin,
@@ -236,7 +242,7 @@ where
         &hello.signature,
     )?;
     let peer_fp = hello.identity.fingerprint();
-    check_expected(expected, peer_fp)?;
+    admit(&peer_fp)?;
 
     // 2. Our identity and nonce, chosen only now; the client is already bound to its nonce.
     let nonce = random_nonce()?;
@@ -528,7 +534,8 @@ mod tests {
         let server_id = Identity::generate().unwrap();
         let (_c, mut s) = tls_pair().await;
         let result =
-            authenticate_server_within(&mut s, &server_id, None, Duration::from_millis(200)).await;
+            authenticate_server_within(&mut s, &server_id, |_| Ok(()), Duration::from_millis(200))
+                .await;
         assert!(matches!(result, Err(Error::Timeout)), "{result:?}");
     }
 
