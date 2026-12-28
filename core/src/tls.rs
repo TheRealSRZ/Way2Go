@@ -3,7 +3,8 @@
 //! * Key exchange: X25519MLKEM768 only (RFC 10024). A peer that offers only classical groups
 //!   fails the handshake; there is no fallback.
 //! * Ciphers: `TLS_AES_256_GCM_SHA384` and `TLS_CHACHA20_POLY1305_SHA256` only (256-bit keys).
-//! * Certificates: each receiver uses a throwaway self-signed Ed25519 certificate. The TLS
+//! * Certificates: the receiver makes a throwaway self-signed Ed25519 certificate for each
+//!   connection, so nobody can recognise a hidden device by one it showed before. The TLS
 //!   certificate is *not* the device identity; the identity is proven afterwards by the hybrid
 //!   channel-binding signatures in [`crate::channel`]. Only Ed25519 `CertificateVerify`
 //!   signatures are accepted, so no RSA or ECDSA code is reachable from the network.
@@ -22,7 +23,8 @@ use rustls::crypto::aws_lc_rs::cipher_suite::{
 use rustls::crypto::aws_lc_rs::kx_group::X25519MLKEM768;
 use rustls::crypto::{CryptoProvider, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
-use rustls::server::NoServerSessionStorage;
+use rustls::server::{ClientHello, NoServerSessionStorage, ResolvesServerCert};
+use rustls::sign::{CertifiedKey, SingleCertAndKey};
 use rustls::{
     ClientConfig, CommonState, DigitallySignedStruct, NamedGroup, ProtocolVersion, ServerConfig,
     SignatureScheme,
@@ -79,6 +81,15 @@ impl SessionCertificate {
             key: PrivatePkcs8KeyDer::from(key.serialize_der()),
         })
     }
+
+    /// The certificate and key as rustls uses them.
+    fn certified(&self, provider: &CryptoProvider) -> Result<CertifiedKey> {
+        Ok(CertifiedKey::from_der(
+            vec![self.cert.clone()],
+            PrivateKeyDer::Pkcs8(self.key.clone_key()),
+            provider,
+        )?)
+    }
 }
 
 /// ALPN ids in order of preference. The server picks the first of its own list that the client
@@ -87,16 +98,44 @@ fn alpn_protocols() -> Vec<Vec<u8>> {
     vec![ALPN.to_vec(), LEGACY_ALPN.to_vec()]
 }
 
+/// Makes a new [`SessionCertificate`] for every handshake.
+#[derive(Debug)]
+struct FreshCertificates {
+    provider: Arc<CryptoProvider>,
+}
+
+impl ResolvesServerCert for FreshCertificates {
+    fn resolve(&self, _: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
+        // Without one the handshake fails.
+        let cert = SessionCertificate::generate().ok()?;
+        cert.certified(&self.provider).ok().map(Arc::new)
+    }
+}
+
+/// Server side with a new throwaway certificate for every connection, which is what receivers use:
+/// nothing a stranger sees in one handshake turns up in the next one. Otherwise like
+/// [`server_config`].
+pub fn receiver_config() -> Result<Arc<ServerConfig>> {
+    let provider = provider();
+    server_config_with(provider.clone(), Arc::new(FreshCertificates { provider }))
+}
+
 /// Server side: TLS 1.3, X25519MLKEM768, no client certificate (the client proves its
-/// identity through channel binding instead), no resumption.
+/// identity through channel binding instead), no resumption. Always shows `cert`.
 pub fn server_config(cert: &SessionCertificate) -> Result<Arc<ServerConfig>> {
-    let mut config = ServerConfig::builder_with_provider(provider())
+    let provider = provider();
+    let cert = cert.certified(&provider)?;
+    server_config_with(provider, Arc::new(SingleCertAndKey::from(cert)))
+}
+
+fn server_config_with(
+    provider: Arc<CryptoProvider>,
+    certificates: Arc<dyn ResolvesServerCert>,
+) -> Result<Arc<ServerConfig>> {
+    let mut config = ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_no_client_auth()
-        .with_single_cert(
-            vec![cert.cert.clone()],
-            PrivateKeyDer::Pkcs8(cert.key.clone_key()),
-        )?;
+        .with_cert_resolver(certificates);
     config.alpn_protocols = alpn_protocols();
     // No stateful resumption cache and no tickets: nothing per client is kept in memory, and
     // every connection gets a fresh post-quantum key exchange.

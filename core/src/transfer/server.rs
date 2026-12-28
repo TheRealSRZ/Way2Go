@@ -1,7 +1,6 @@
 //! The receiving side: an HTTPS server that asks its user before accepting any file.
 
 use std::collections::{HashMap, HashSet};
-use std::convert::Infallible;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -37,7 +36,7 @@ use crate::channel::{AUTH_TIMEOUT, Authenticated, SUITE, authenticate_server_wit
 use crate::device::{DeviceInfo, clean_name};
 use crate::error::{Error, Result};
 use crate::identity::{Fingerprint, Identity};
-use crate::tls::{SessionCertificate, server_config};
+use crate::tls::receiver_config;
 
 mod batch;
 mod same;
@@ -129,7 +128,8 @@ pub struct ReceiverConfig {
     /// its offer is read or anything about this device is checked, and without a prompt.
     pub only_from: Option<HashSet<Fingerprint>>,
     /// If set, this device is hidden: only these devices get an answer at all. Every other
-    /// connection is closed before this device has said who it is.
+    /// connection is closed before this device has said who it is. See
+    /// [`Receiver::set_visible_to`] for transfers under way.
     pub visible_to: Option<HashSet<Fingerprint>>,
     /// How long the user has to accept an offer before it counts as declined. Also how long
     /// the sender's user has to compare codes before that.
@@ -383,7 +383,7 @@ impl Receiver {
         sweep_stale_parts(&runtime, config.save_dir.clone());
         let listener = TcpListener::bind(addr).await?;
         let local_addr = listener.local_addr()?;
-        let acceptor = TlsAcceptor::from(server_config(&SessionCertificate::generate()?)?);
+        let acceptor = TlsAcceptor::from(receiver_config()?);
         let (events, event_rx) = mpsc::unbounded_channel();
         let limits = Limits {
             total: Arc::new(Semaphore::new(config.max_connections.max(1))),
@@ -452,8 +452,12 @@ impl Receiver {
             .only_from = only_from;
     }
 
-    /// Changes who this device answers; see [`ReceiverConfig::visible_to`]. Connections that are
-    /// open already go on.
+    /// Changes who this device answers; see [`ReceiverConfig::visible_to`]. This holds for every
+    /// connection from now on, and for the next request on those already open, which is cut off
+    /// without an answer.
+    ///
+    /// A device that has a transfer running, or a question on this device's screen, is not cut off
+    /// until that has ended: it knows this device already, and its user is waiting.
     pub fn set_visible_to(&self, visible_to: Option<HashSet<Fingerprint>>) {
         self.state
             .config
@@ -527,6 +531,8 @@ impl Default for Inner {
 struct Prompt {
     /// Becomes the session id if the user accepts.
     id: String,
+    /// Whose question it is.
+    peer: Fingerprint,
     /// When this step started.
     since: Instant,
     /// The sender's user is still comparing codes; no offer has arrived.
@@ -701,6 +707,28 @@ impl State {
             .only_from
             .as_ref()
             .is_none_or(|allowed| allowed.contains(peer))
+    }
+
+    /// Refuses `peer` if this device is hidden from it; see [`Receiver::set_visible_to`]. `peer`
+    /// must be proven. It must not get any answer, not even an error.
+    fn check_visible(&self, peer: &Fingerprint) -> Result<()> {
+        let visible = self
+            .config
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .visible_to
+            .as_ref()
+            .is_none_or(|visible_to| visible_to.contains(peer));
+        let involved = || {
+            let inner = self.lock();
+            inner.session.as_ref().is_some_and(|s| s.peer == *peer)
+                || inner.prompt.as_ref().is_some_and(|p| p.peer == *peer)
+        };
+        if visible || involved() {
+            Ok(())
+        } else {
+            Err(Error::Protocol("hidden from this device".into()))
+        }
     }
 
     /// Takes down a code comparison that nobody finished in time.
@@ -989,9 +1017,13 @@ async fn serve_connection(
 ) -> Result<()> {
     tcp.set_nodelay(true)?;
     let mut tls = tokio::time::timeout(handshake, acceptor.accept(tcp)).await??;
-    let peer =
-        authenticate_server_within(&mut tls, &state.identity, None, handshake.min(AUTH_TIMEOUT))
-            .await?;
+    let peer = authenticate_server_within(
+        &mut tls,
+        &state.identity,
+        |peer| state.check_visible(peer),
+        handshake.min(AUTH_TIMEOUT),
+    )
+    .await?;
     let client = Arc::new(Client {
         peer,
         ip: remote.ip(),
@@ -1004,7 +1036,12 @@ async fn serve_connection(
     let service = service_fn(move |req| {
         let state = state.clone();
         let client = client.clone();
-        async move { Ok::<_, Infallible>(route(&state, &client, req).await) }
+        async move {
+            // Again for every request: this device may have been hidden since. An error closes the
+            // connection without an answer.
+            state.check_visible(&client.peer.peer_fingerprint)?;
+            Ok::<_, Error>(route(&state, &client, req).await)
+        }
     });
     // hyper starts this timer whenever it waits for a request head, so it bounds both a slow
     // request head and the idle time between requests on a kept-alive connection.
@@ -1418,6 +1455,7 @@ fn open_prompt(
     inner.prompts.count(client.ip, now);
     inner.prompt = Some(Prompt {
         id: id.to_owned(),
+        peer: client.peer.peer_fingerprint,
         since: now,
         verifying,
     });
