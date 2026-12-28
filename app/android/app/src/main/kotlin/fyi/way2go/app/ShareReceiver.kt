@@ -149,10 +149,11 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
         try {
             if (!dir.isDirectory && !dir.mkdirs()) throw IOException("no staging folder")
             val taken = HashSet<String>()
+            val questions = ProviderQuestions()
             for (item in items) {
                 if (currentId != id) throw Superseded()
                 val file = try {
-                    copy(id, item, dir, taken)
+                    copy(id, item, dir, taken, questions)
                 } catch (_: IOException) {
                     null
                 } catch (_: RuntimeException) {
@@ -179,10 +180,16 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
     }
 
     /** Copies one item, or returns null if it may not be read. */
-    private fun copy(id: Int, item: Uri, dir: File, taken: MutableSet<String>): File? {
+    private fun copy(
+        id: Int,
+        item: Uri,
+        dir: File,
+        taken: MutableSet<String>,
+        questions: ProviderQuestions,
+    ): File? {
         if (!isForeignContent(item)) return null
         val resolver = context.contentResolver
-        val (name, size) = describe(resolver, item)
+        val (name, size) = describe(resolver, item, questions)
         if (size > dir.usableSpace - SPACE_MARGIN) throw NoSpace()
         val target = File(dir, unique(name, taken))
         if (target.canonicalFile.parentFile != dir.canonicalFile) return null
@@ -208,7 +215,7 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
             target.delete()
             throw e
         }
-        FileDates.keep(resolver, item, target)
+        FileDates.keep(resolver, item, target, questions)
         return target
     }
 
@@ -223,29 +230,27 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
     }
 
     /** The item's file name, made safe, and its size in bytes (0 when unknown). */
-    private fun describe(resolver: ContentResolver, item: Uri): Pair<String, Long> {
-        var name: String? = null
-        var size = 0L
-        try {
+    private fun describe(
+        resolver: ContentResolver,
+        item: Uri,
+        questions: ProviderQuestions,
+    ): Pair<String, Long> {
+        // Not every provider answers queries; the content itself may still be readable.
+        val (name, size) = questions.ask(MAX_ANSWER_MS) { signal ->
             val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
-            resolver.query(item, columns, null, null, null)?.use { row ->
-                if (row.moveToFirst()) {
-                    val nameAt = row.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val sizeAt = row.getColumnIndex(OpenableColumns.SIZE)
-                    if (nameAt >= 0) name = row.getString(nameAt)
-                    if (sizeAt >= 0 && !row.isNull(sizeAt)) size = row.getLong(sizeAt)
-                }
+            resolver.query(item, columns, null, null, null, signal)?.use { row ->
+                if (!row.moveToFirst()) return@use null
+                val nameAt = row.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeAt = row.getColumnIndex(OpenableColumns.SIZE)
+                Pair(
+                    if (nameAt >= 0) row.getString(nameAt) else null,
+                    if (sizeAt >= 0 && !row.isNull(sizeAt)) row.getLong(sizeAt) else 0L,
+                )
             }
-        } catch (_: RuntimeException) {
-            // Not every provider answers queries; the content itself may still be readable.
-        }
+        } ?: Pair(null, 0L)
         val clean = cleanName(name ?: item.lastPathSegment)
         if (clean.contains('.')) return clean to size
-        val type = try {
-            resolver.getType(item)
-        } catch (_: RuntimeException) {
-            null
-        }
+        val type = questions.ask(MAX_ANSWER_MS) { resolver.getType(item) }
         val extension = type?.let(MimeTypeMap.getSingleton()::getExtensionFromMimeType)
         return (if (extension == null) clean else "$clean.$extension") to size
     }
@@ -276,6 +281,9 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
 
         /** As many files as one transfer may hold. */
         private const val MAX_ITEMS = 10_000
+
+        /** The longest to wait for a file's name and size: the file may be in a cloud. */
+        private const val MAX_ANSWER_MS = 10_000L
         private const val BUFFER_BYTES = 256 * 1024
 
         /** Android's limit is 255 bytes; this leaves room for a number. */

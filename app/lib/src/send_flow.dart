@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
 import 'picked_copies.dart';
-import 'platform.dart';
 import 'rust/api/types.dart';
 import 'screens/write_text_screen.dart';
 import 'screens/send_group_screen.dart';
@@ -126,7 +125,7 @@ Future<List<PlatformFile>> _pickFiles(
         });
       },
     );
-    await const AndroidPlatform().keepFileDates(pickedOriginals(files));
+    await keepPickedDates(files);
     return files;
   } finally {
     wait?.cancel();

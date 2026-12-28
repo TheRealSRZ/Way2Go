@@ -94,7 +94,7 @@ class AndroidPlatform {
 
   /// Gives the file picker's copies the dates of the files they were made from: [originals] has the
   /// `content://` address of each by the path of its copy. A copy whose original has no known date
-  /// keeps its own.
+  /// keeps its own. Ends within 8 seconds, see `FileDates.kt`.
   Future<void> keepFileDates(Map<String, String> originals) async {
     if (originals.isNotEmpty) {
       await _call<void>('keepFileDates', {'originals': originals});

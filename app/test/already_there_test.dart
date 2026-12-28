@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Size;
 
 import 'package:android_file_picker/android_file_picker.dart';
@@ -266,6 +267,37 @@ void main() {
         ]),
         {'/data/user/0/fyi.way2go.app/cache/file_picker/1/a.jpg': '$saf'},
       );
+    });
+
+    testWidgets('a date that never comes does not hold up the user', (
+      tester,
+    ) async {
+      final files = [
+        AndroidPlatformFile(
+          name: 'a.jpg',
+          uri: Uri.file('/cache/file_picker/1/a.jpg'),
+          safHandle: AndroidSAFHandle(
+            accessMode: AndroidSAFAccessMode.readOnly,
+            uri: Uri.parse('content://x/1'),
+          ),
+        ),
+      ];
+      var asked = 0;
+      Future<void> never(Map<String, String> _) {
+        asked++;
+        return Completer<void>().future;
+      }
+
+      var done = false;
+      unawaited(keepPickedDates(files, keep: never).then((_) => done = true));
+      await tester.pump(const Duration(seconds: 9));
+      expect(done, isFalse);
+      await tester.pump(const Duration(seconds: 2));
+      expect(done, isTrue);
+      expect(asked, 1);
+      // Nothing to ask about.
+      await keepPickedDates(const [], keep: never);
+      expect(asked, 1);
     });
 
     test('an app without the Android side does not mind', () async {
