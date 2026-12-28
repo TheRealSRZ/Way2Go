@@ -82,7 +82,8 @@ exchange alone within 10 seconds.
 If the peer negotiates `way2go/1` (Way2Go 0.1), a 0.2 client stops before sending anything and
 reports that the other device must be updated; a 0.2 server answers the 0.1 hello with a suite of
 `way2go/2 required: update Way2Go to 0.2 or later` and closes, so 0.1 shows its "incompatible
-device" error instead of hanging. There is no fallback to the 0.1 exchange
+device" error instead of hanging (a [hidden](#5-hidden-devices) server closes without an answer).
+There is no fallback to the 0.1 exchange
 ([why](crypto.md#compatibility-with-01)).
 
 ## 3. HTTP API
@@ -292,10 +293,20 @@ since reading one would download it. The receiver reads at most 1 GiB for one fi
 answer stays well inside the 60 seconds the sender waits. `204` does not say that a file was there
 already.
 
-How long the answer takes could tell a sender whether a file of that name and size exists. To a
-sender the receiver's user has not verified, it therefore always comes after the same time for the
-same size: 2 ms and a second for each 100 MiB, during which the search has to be done, and only for
-files of up to 256 MiB. This applies to files in [batches](#batches-of-small-files) as well.
+Two files of one offer never become one, even if they are the same: a file that has the name of
+another file of the offer, or that was saved in this session, does not count.
+
+How long the answer takes could tell a sender whether a file of that name and size exists. For a
+sender the receiver's user has not verified, the receiver therefore looks only for files of up to
+256 MiB, on a separate thread, and for a time that depends on nothing but the size: 20 ms and a
+second for each 100 MiB. What is not found by then is not used, and what is found sooner is not used
+sooner. The file gets its name, or not, in the 5 ms after that, and only then does the answer go out;
+a part that is not needed is deleted after the answer. In a [batch](#batches-of-small-files) this
+time runs while the file is being written, and a longer write makes the answer later whether the
+file is there or not. This hides how long the search takes, not everything: reading a file keeps the
+disk and the processor busy, and giving a file its name can take longer than 5 ms on a slow disk, so
+small differences that can be measured with many tries are not ruled out. Every try is a file in a
+transfer that the receiver's user accepted.
 
 ### Dates and where a file comes from
 
@@ -332,10 +343,15 @@ came from the proven sender, in order. The file waits in that state until:
 
 - the sender resumes it;
 - the receiver's user cancels, the sender sends `DELETE`, or the same sender makes a new offer of
-  files (it has given up on the old session); the part files are deleted;
+  files (it has given up on the old session) that is accepted; the part files are deleted. The same
+  sender may also do this when no file was interrupted but its last connection has closed, or one
+  broke off during a request, and it has not asked about the session since. Until then it gets
+  `409`, like others;
 - the session has had no activity for **10 minutes** (the resume window): the session is
   cancelled and the part files are deleted. Ten minutes covers roaming, a hotspot restart or a
-  briefly paused app, while bounding how long an abandoned session holds disk space;
+  briefly paused app, while bounding how long an abandoned session holds disk space. Activity is a
+  request about the session itself. `GET /api/v1/info` is not, so a sender that reads its own files
+  for longer, to hash them, sends a resume check for the file it is reading every 5 seconds;
 - the receiver's user accepts an offer from another device after the session has been idle for 120
   seconds: as before, the receiver is busy (`409`) for others only that long. An offer that is
   not accepted leaves the interrupted session as it is.
@@ -427,7 +443,8 @@ never makes it lose its place. The token is in the body, not in the address.
 `PUT`. A batch has at most 128 files and 8 MiB of file bytes, which keeps cancelling and retrying
 quick: `Content-Length` is required (`411`) and may not be over 8 MiB plus 162 bytes for each of
 128 files (`413`). Lengths are checked before memory is set aside, and a receiver holds at most
-five files of a batch in memory. Uploads, single or in batches, still share 3 connections.
+five files of a batch in memory, or 17 if its user has not verified the sender (see below). Uploads,
+single or in batches, still share 3 connections.
 
 **Receiver.** The request must come from the device that made the offer (`403`). For each file the
 receiver checks the token and that the file is still wanted, reads it and its hash, and answers
@@ -435,7 +452,9 @@ for it separately. The rules for names, folders, links, protected folders, the e
 file, the flush to disk and the free name are those of a single upload, and so is the code. One
 thing is different: since the file is small, the receiver checks its hash before it writes
 anything, so a damaged file never reaches the disk, and a batch that breaks off leaves no partial
-file. Up to four files of a batch are written and flushed at the same time. Every file is still
+file. Up to four files of a batch are written and flushed at the same time, and up to 16 if the
+receiver's user has not verified the sender, since each of those also waits for
+[a fixed time](#complete). Every file is still
 flushed to disk before it is moved into place, and the answer waits for all of them: `204` for a
 file means what it means after `complete`.
 
@@ -570,6 +589,13 @@ wire, and other devices need no support for it:
   closes the connection without a response if the client is not one it answers any more. The client whose
   code comparison, offer or transfer is under way still gets answers, also on new connections, until
   that has ended.
+- For 3 minutes after that end, the same client can still learn what came of it, because the last
+  answer may have been lost: requests under `/api/v1/transfers/{id}` are answered as usual, and a
+  `verify` or offer on the connection whose code comparison was declined gets `403`. Any other
+  request, such as `info` or a new offer, closes the connection without a response. At most the
+  last 8 such clients are remembered.
+- A client that negotiates `way2go/1` gets no message that tells it to update, since it has proven
+  nothing. The connection closes like that of any stranger.
 
 ## Versioning
 

@@ -170,7 +170,8 @@ directions and never falls back:
   devices"). The 0.1 receiver sees the connection close.
 - **0.1 sender, 0.2 receiver:** the 0.2 receiver reads the 0.1 hello, answers with a message whose
   suite is `way2go/2 required: update Way2Go to 0.2 or later`, and closes. 0.1 checks the suite
-  first, so it shows its "incompatible device" error instead of hanging.
+  first, so it shows its "incompatible device" error instead of hanging. A
+  [hidden](#hidden-devices) receiver closes without that answer.
 
 Discovery is unchanged, so 0.1 and 0.2 devices still see each other.
 
@@ -194,7 +195,12 @@ connection if not.
 What a stranger gets is the server's half of a TLS handshake: random numbers, a certificate whose key
 was made for this connection, a signature by that key, and the choice of `way2go/2`. The other fields
 of the certificate are the same on every device. After that comes not one byte, no TLS alert either,
-and the connection closes.
+and the connection closes. A client that asks for `way2go/1` proves nothing that counts, so it is always
+a stranger.
+
+A client that had a transfer or a question here when the device was hidden is let in until 3 minutes after
+that has ended, and gets answers about that only. It knows who this is already, but after the end it
+does learn that this device is still at this address, as long as it proves its identity again.
 
 - **Knowing a trusted device's fingerprint or public keys does not help.** The check comes after the
   signature. Without the private keys, a client that claims a trusted identity fails like one that

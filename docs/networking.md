@@ -82,12 +82,15 @@ running stops.
 | Can receive | from everyone nearby | from trusted devices that know its address, and from anyone while its QR code is on the screen |
 
 Anyone else who connects is cut off before the device says who it is
-([how](crypto.md#hidden-devices)); to them it looks as if the connection failed.
+([how](crypto.md#hidden-devices)); to them it looks as if the connection failed. That includes devices
+with Way2Go 0.1, which are otherwise told to update.
 
 **When it is switched on.** It counts at once for everything new. A device with a transfer running, or
 with a question on this device's screen, can finish: it knows who this is, and may open more
-connections until then. Every other connection of a stranger that is still open is cut off at its next
-request, or after 20 idle seconds. Whoever scanned the QR code but has not started to send is a
+connections until then. For 3 minutes after that it can still ask how that transfer ended, in case the
+last answer got lost, and is told if its question was declined; for anything else, such as a scan or a
+new offer, it is a stranger at once. Every other connection of a stranger that is still open is cut off at its
+next request, or after 20 idle seconds. Whoever scanned the QR code but has not started to send is a
 stranger again when the code leaves the screen. **When it is switched off**, the device announces itself
 straight away. Turning receiving off and on, or restarting the app, changes nothing.
 
