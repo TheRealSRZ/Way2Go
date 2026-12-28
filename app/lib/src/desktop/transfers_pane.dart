@@ -38,9 +38,15 @@ class TransfersPane extends ConsumerWidget {
       for (final t in queue)
         if (t.needsFiles && t.batch != null) t.batch,
     };
+    final keepsHistory = ref.watch(
+      settingsProvider.select((s) => s.keepHistory),
+    );
     final now = <Widget>[
       if (incoming != null &&
-          (incoming.isPrompt || incoming.status == IncomingStatus.receiving))
+          (incoming.isPrompt ||
+              incoming.status == IncomingStatus.receiving ||
+              // Nothing else says that it came, if past transfers are not kept.
+              !keepsHistory && incoming.isNews))
         _IncomingTile(transfer: incoming),
       // What was sent or cancelled is in the list of past transfers.
       ...transferTiles([
@@ -201,6 +207,8 @@ class _RecentRow extends StatelessWidget {
     final details = [
       sent ? l10n.toDevice(entry.peerName) : l10n.fromDevice(entry.peerName),
       if (entry.totalBytes > 0) formatBytes(l10n, entry.totalBytes),
+      if (entry.alreadyThere > 0 && !entry.nothingNew)
+        l10n.countAlreadyThere(entry.alreadyThere),
       formatWhen(context, entry.time),
     ].join(' · ');
     return SizedBox(
@@ -267,7 +275,9 @@ class _IncomingTile extends ConsumerWidget {
         t.status == IncomingStatus.receiving &&
         !t.isText &&
         !t.waitingForSender;
-    final status = t.waitingForSender
+    final status = t.isNews
+        ? incomingHeadline(l10n, t)
+        : t.waitingForSender
         ? l10n.waitingForSender
         : [
             l10n.sizeProgress(
@@ -284,7 +294,7 @@ class _IncomingTile extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ListTile(
-              leading: const Icon(Icons.download),
+              leading: Icon(incomingIcon(t)),
               title: Text(
                 t.isPrompt
                     ? wantsToSend(l10n, t, name)

@@ -437,6 +437,7 @@ void main() {
             session: 's1',
             fileId: '1',
             path: '/storage/emulated/0/Download/Way2Go/a.jpg',
+            alreadyThere: false,
           ),
         )
         ..emit(
@@ -444,6 +445,7 @@ void main() {
             session: 's1',
             fileId: '2',
             path: '/storage/emulated/0/Download/Way2Go/b.jpg',
+            alreadyThere: false,
           ),
         )
         ..emit(const NodeEvent.incomingFinished(session: 's1'));

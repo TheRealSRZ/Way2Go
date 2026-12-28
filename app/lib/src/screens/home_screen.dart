@@ -13,6 +13,7 @@ import '../notices.dart';
 import '../rust/api/types.dart';
 import '../send_flow.dart';
 import '../state/device_groups.dart';
+import '../state/hiding.dart';
 import '../state/incoming.dart';
 import '../state/nearby.dart';
 import '../state/outgoing.dart';
@@ -22,6 +23,7 @@ import '../state/settings.dart';
 import '../state/trusted.dart';
 import '../widgets/common.dart';
 import '../widgets/handoff.dart';
+import '../widgets/hiding.dart';
 import '../widgets/several_devices.dart';
 import '../widgets/text.dart';
 import '../widgets/trust.dart';
@@ -57,9 +59,7 @@ class HomeScreen extends ConsumerWidget {
       (
         text: l10n.scanNetwork,
         icon: Icons.refresh,
-        onPressed: scanning
-            ? null
-            : () => ref.read(nearbyProvider.notifier).scan(),
+        onPressed: scanning ? null : () => _scan(context, ref),
       ),
       (
         text: l10n.history,
@@ -110,13 +110,14 @@ class HomeScreen extends ConsumerWidget {
       body: columns > 1
           ? _WideHome(columns: columns)
           : RefreshIndicator(
-              onRefresh: () => ref.read(nearbyProvider.notifier).scan(),
+              onRefresh: () => _scan(context, ref),
               child: Readable(
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: const [
                     _StartupNoticeBanner(),
                     _ReceivingOffBanner(),
+                    _HiddenBanner(),
                     _ActiveTransfers(),
                     LocalNetworkCard(),
                     ReceivedTextsCard(),
@@ -216,6 +217,7 @@ class _SendColumn extends StatelessWidget {
                 children: const [
                   _StartupNoticeBanner(),
                   _ReceivingOffBanner(),
+                  _HiddenBanner(),
                   ReceivedTextsCard(),
                   NetworkHints(),
                   ReadyFilesCard(),
@@ -387,6 +389,17 @@ class _Incompatible extends ConsumerWidget {
   }
 }
 
+/// Scans the network, or says why not while this device is hidden.
+Future<void> _scan(BuildContext context, WidgetRef ref) async {
+  if (ref.read(settingsProvider).hidden) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(context.l10n.hiddenNoScan)));
+    return;
+  }
+  await ref.read(nearbyProvider.notifier).scan();
+}
+
 Future<void> _enterAddress(BuildContext context, WidgetRef ref) async {
   final device = await showDialog<NearbyDevice>(
     context: context,
@@ -497,6 +510,39 @@ class _ReceivingOffBanner extends ConsumerWidget {
   }
 }
 
+/// Shown while this device is hidden, so the user knows why others do not find it.
+class _HiddenBanner extends ConsumerWidget {
+  const _HiddenBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (hidden, receiving) = ref.watch(
+      settingsProvider.select((s) => (s.hidden, s.receiving)),
+    );
+    if (!hidden) return const SizedBox.shrink();
+    final l10n = context.l10n;
+    if (ref.watch(hidingProvider) == HidingStatus.unsure) {
+      return _Notice(
+        key: const Key('hiding-unsure'),
+        icon: Icons.error_outline,
+        problem: true,
+        title: l10n.hidingUnsureTitle,
+        body: l10n.hidingUnsureBody,
+        action: l10n.tryAgain,
+        onAction: ref.read(hidingProvider.notifier).retry,
+      );
+    }
+    return _Notice(
+      key: const Key('hidden'),
+      icon: Icons.visibility_off_outlined,
+      title: l10n.hiddenTitle,
+      body: receiving ? l10n.hiddenBody : l10n.hiddenBodyNotReceiving,
+      action: l10n.showThisDevice,
+      onAction: () => changeHidden(context, ref, on: false),
+    );
+  }
+}
+
 /// Something from startup the user should act on.
 class _StartupNoticeBanner extends ConsumerWidget {
   const _StartupNoticeBanner();
@@ -505,20 +551,31 @@ class _StartupNoticeBanner extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notice = ref.watch(startupNoticeProvider);
     if (notice == null) return const SizedBox.shrink();
-    return switch (notice) {
-      StartupNotice.pinLost => _Notice(
-        icon: Icons.pin_outlined,
-        title: context.l10n.pinLostTitle,
-        body: context.l10n.pinLostBody,
-        action: context.l10n.openSettings,
-        onAction: () {
-          ref.read(startupNoticeProvider.notifier).dismiss();
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-          );
-        },
+    final l10n = context.l10n;
+    final (icon, title, body) = switch (notice) {
+      StartupNotice.pinLost => (
+        Icons.pin_outlined,
+        l10n.pinLostTitle,
+        l10n.pinLostBody,
+      ),
+      StartupNotice.settingsLost => (
+        Icons.settings_outlined,
+        l10n.settingsLostTitle,
+        l10n.settingsLostBody,
       ),
     };
+    return _Notice(
+      icon: icon,
+      title: title,
+      body: body,
+      action: l10n.openSettings,
+      onAction: () {
+        ref.read(startupNoticeProvider.notifier).dismiss();
+        Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+      },
+    );
   }
 }
 
@@ -529,6 +586,7 @@ class _Notice extends StatelessWidget {
     required this.body,
     required this.action,
     required this.onAction,
+    this.problem = false,
     super.key,
   });
 
@@ -537,6 +595,9 @@ class _Notice extends StatelessWidget {
   final String body;
   final String action;
   final VoidCallback onAction;
+
+  /// Whether something is wrong, rather than only good to know.
+  final bool problem;
 
   @override
   Widget build(BuildContext context) {
@@ -551,7 +612,12 @@ class _Notice extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(icon, color: theme.colorScheme.primary),
+                  Icon(
+                    icon,
+                    color: problem
+                        ? theme.colorScheme.error
+                        : theme.colorScheme.primary,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(title, style: theme.textTheme.titleSmall),
@@ -638,15 +704,22 @@ class _ActiveTransfers extends ConsumerWidget {
     final l10n = context.l10n;
     final banners = <Widget>[
       if (incoming != null &&
-          (incoming.isPrompt || incoming.status == IncomingStatus.receiving))
+          (incoming.isPrompt ||
+              incoming.status == IncomingStatus.receiving ||
+              incoming.isNews))
         _Banner(
-          icon: Icons.download,
-          text: incoming.isPrompt
+          icon: incomingIcon(incoming),
+          text: incoming.isNews
+              ? incomingHeadline(l10n, incoming)
+              : incoming.isPrompt
               ? wantsToSend(l10n, incoming, incoming.senderName)
               : l10n.receivingPercent(
                   incoming.senderName,
                   (incoming.fraction * 100).round(),
                 ),
+          detail: incoming.isNews && !incoming.cancelledByPeer
+              ? l10n.fromDevice(incoming.senderName)
+              : null,
           onTap: () =>
               ref.read(receiveRouteProvider).show(Navigator.of(context)),
         ),

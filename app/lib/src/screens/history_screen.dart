@@ -111,6 +111,8 @@ class _EntryTile extends StatelessWidget {
     final details = [
       sent ? l10n.toDevice(entry.peerName) : l10n.fromDevice(entry.peerName),
       if (entry.fileCount > 0) l10n.fileCount(entry.fileCount),
+      if (entry.alreadyThere > 0 && !entry.nothingNew)
+        l10n.countAlreadyThere(entry.alreadyThere),
       if (entry.totalBytes > 0) formatBytes(l10n, entry.totalBytes),
       formatWhen(context, entry.time),
     ].join(' · ');
@@ -164,6 +166,11 @@ class OutcomeLook {
     final colors = Theme.of(context).colorScheme;
     final l10n = context.l10n;
     return switch (entry.outcome) {
+      TransferOutcome.completed when entry.nothingNew => OutcomeLook(
+        l10n.outcomeAlreadyThere,
+        Icons.check_circle,
+        colors.primary,
+      ),
       TransferOutcome.completed => OutcomeLook(
         entry.direction == TransferDirection.sent
             ? l10n.outcomeSent

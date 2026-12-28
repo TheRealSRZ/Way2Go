@@ -542,7 +542,12 @@ Map<String, Future<void> Function(WidgetTester)> scenes() => {
     w.container.read(incomingProvider.notifier).accept('s1');
     w.backend
       ..emit(
-        const NodeEvent.fileReceived(session: 's1', fileId: '1', path: '/x'),
+        const NodeEvent.fileReceived(
+          session: 's1',
+          fileId: '1',
+          path: '/x',
+          alreadyThere: false,
+        ),
       )
       ..emit(
         const NodeEvent.fileFailed(

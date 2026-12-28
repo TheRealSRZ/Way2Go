@@ -207,7 +207,12 @@ void main() {
     await settle(tester);
     for (final f in risky) {
       backend.emit(
-        NodeEvent.fileReceived(session: 's1', fileId: f.id, path: '/x/${f.id}'),
+        NodeEvent.fileReceived(
+          session: 's1',
+          fileId: f.id,
+          path: '/x/${f.id}',
+          alreadyThere: false,
+        ),
       );
     }
     backend.emit(const NodeEvent.incomingFinished(session: 's1'));

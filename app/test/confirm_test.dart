@@ -327,6 +327,7 @@ void main() {
             session: 'old',
             fileId: '1',
             path: '/in/a.jpg',
+            alreadyThere: false,
           ),
         )
         ..emit(const NodeEvent.incomingFinished(session: 'old'));
@@ -352,6 +353,7 @@ void main() {
             session: 'new',
             fileId: '1',
             path: '/in/b.jpg',
+            alreadyThere: false,
           ),
         )
         ..emit(const NodeEvent.incomingFinished(session: 'new'));

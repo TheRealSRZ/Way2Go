@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import '../desktop/wide.dart';
 import '../l10n.dart';
 import '../rust/api/types.dart';
 import '../send_flow.dart';
+import '../state/hiding.dart';
 import '../state/nearby.dart';
 import '../state/providers.dart';
 import '../state/settings.dart';
@@ -105,10 +107,38 @@ class _ShowCodeState extends ConsumerState<_ShowCode> {
   late List<PairingLink> _links;
   int _selected = 0;
 
+  /// While the code is on screen, whoever scans it may connect, also to a hidden device. Not while
+  /// Way2Go is in the background or its window is minimised.
+  late final HidingNotifier _hiding;
+  late final AppLifecycleListener _lifecycle;
+  bool _shown = false;
+
   @override
   void initState() {
     super.initState();
     _links = ref.read(backendProvider).pairingLinks();
+    _hiding = ref.read(hidingProvider.notifier);
+    _lifecycle = AppLifecycleListener(
+      onHide: () => _setShown(false),
+      onShow: () => _setShown(true),
+    );
+    // Not while the page is being built, as Riverpod wants.
+    scheduleMicrotask(() {
+      if (mounted) _setShown(true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    scheduleMicrotask(() => _setShown(false));
+    super.dispose();
+  }
+
+  void _setShown(bool shown) {
+    if (shown == _shown) return;
+    _shown = shown;
+    shown ? _hiding.codeShown() : _hiding.codeGone();
   }
 
   @override
@@ -137,6 +167,7 @@ class _ShowCodeState extends ConsumerState<_ShowCode> {
         padding: const EdgeInsets.all(24),
         children: [
           const LocalNetworkCard(),
+          const _HiddenNote(),
           Text(
             l10n.showCodeHelp,
             textAlign: TextAlign.center,
@@ -185,6 +216,61 @@ class _ShowCodeState extends ConsumerState<_ShowCode> {
           Text(l10n.link, style: theme.textTheme.labelMedium),
           SelectableText(link.link, style: theme.textTheme.bodySmall),
         ],
+      ),
+    );
+  }
+}
+
+/// Says what this page means for a hidden device.
+class _HiddenNote extends ConsumerWidget {
+  const _HiddenNote();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(hidingProvider);
+    if (status == HidingStatus.off) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final unsure = status == HidingStatus.unsure;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Card.outlined(
+        key: const Key('hidden-note'),
+        margin: EdgeInsets.zero,
+        child: Padding(
+          // A button brings room of its own.
+          padding: EdgeInsets.fromLTRB(16, 16, 16, unsure ? 4 : 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Icon(
+                unsure ? Icons.error_outline : Icons.visibility_off_outlined,
+                color: unsure
+                    ? theme.colorScheme.error
+                    : theme.colorScheme.primary,
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      unsure ? l10n.hidingUnsureTitle : l10n.hiddenKeepPageOpen,
+                    ),
+                    if (unsure)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: ref.read(hidingProvider.notifier).retry,
+                          child: Text(l10n.tryAgain),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
