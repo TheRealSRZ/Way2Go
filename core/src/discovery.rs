@@ -230,6 +230,8 @@ pub struct DiscoveryConfig {
     pub interface_poll: Duration,
     /// How long a silent device stays in the list.
     pub peer_timeout: Duration,
+    /// Listen only: see [`Discovery::set_hidden`].
+    pub hidden: bool,
 }
 
 impl Default for DiscoveryConfig {
@@ -241,6 +243,7 @@ impl Default for DiscoveryConfig {
             announce_interval: Duration::from_secs(5),
             interface_poll: Duration::from_secs(3),
             peer_timeout: Duration::from_secs(16),
+            hidden: false,
         }
     }
 }
@@ -255,6 +258,7 @@ enum Command {
     },
     /// Pin the interfaces, or follow the operating system again with `None`.
     SetInterfaces(Option<Vec<Ipv4Addr>>),
+    SetHidden(bool),
 }
 
 /// A running discovery service. Dropping it stops announcing and listening.
@@ -359,6 +363,13 @@ impl Discovery {
         Ok(())
     }
 
+    /// Hides this device, or shows it again. While hidden nothing at all is sent: no
+    /// announcements, no answers, no probes and no secure checks. Devices that announce
+    /// themselves are still found.
+    pub fn set_hidden(&self, hidden: bool) {
+        let _ = self.commands.send(Command::SetHidden(hidden));
+    }
+
     /// Pins the interfaces discovery multicasts on (`Some`), or goes back to following the
     /// operating system's list (`None`). Takes effect straight away: new interfaces are joined
     /// and announced on.
@@ -431,6 +442,7 @@ impl Worker {
                             self.announce().await;
                         }
                     }
+                    Some(Command::SetHidden(hidden)) => self.config.hidden = hidden,
                     None => return,
                 },
                 Some(proof) = self.verifier.checks.join_next(), if !self.verifier.checks.is_empty() => {

@@ -128,6 +128,9 @@ pub struct ReceiverConfig {
     /// If set, only these devices may ask to send files. Every other device is refused before
     /// its offer is read or anything about this device is checked, and without a prompt.
     pub only_from: Option<HashSet<Fingerprint>>,
+    /// If set, this device is hidden: only these devices get an answer at all. Every other
+    /// connection is closed before this device has said who it is.
+    pub visible_to: Option<HashSet<Fingerprint>>,
     /// How long the user has to accept an offer before it counts as declined. Also how long
     /// the sender's user has to compare codes before that.
     pub decision_timeout: Duration,
@@ -163,6 +166,7 @@ impl ReceiverConfig {
             protected_dirs: Vec::new(),
             pin: None,
             only_from: None,
+            visible_to: None,
             decision_timeout: Duration::from_secs(120),
             max_connections: 32,
             max_connections_per_ip: MAX_CONNECTIONS_PER_IP,
@@ -223,6 +227,8 @@ pub enum ReceiverEvent {
         file_id: String,
         /// Where it was saved.
         path: PathBuf,
+        /// This device had the very same file under that name already, so there is no second copy.
+        already_there: bool,
     },
     /// The sender's connection dropped during a file. Its data so far is kept for the resume
     /// window; progress continues if the sender comes back, otherwise the session ends with
@@ -284,7 +290,14 @@ pub struct IncomingOffer {
     /// answer tells the sender that there is not enough space. The sender learns that only from
     /// the user's answer, so it cannot measure free space on its own.
     pub enough_space: bool,
-    reply: oneshot::Sender<bool>,
+    reply: oneshot::Sender<Answer>,
+}
+
+/// The user's answer to an offer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Answer {
+    Accept { trusted: bool },
+    Decline,
 }
 
 impl IncomingOffer {
@@ -297,13 +310,22 @@ impl IncomingOffer {
     }
 
     /// Accepts the offer; the sender starts uploading.
+    ///
+    /// The sender counts as a stranger: on Windows its files get the Mark of the Web, and it does
+    /// not learn which of them this device has already. See [`IncomingOffer::accept_trusted`].
     pub fn accept(self) {
-        let _ = self.reply.send(true);
+        let _ = self.reply.send(Answer::Accept { trusted: false });
+    }
+
+    /// Accepts the offer of a device the user has verified, whose fingerprint is
+    /// [`IncomingOffer::peer`].
+    pub fn accept_trusted(self) {
+        let _ = self.reply.send(Answer::Accept { trusted: true });
     }
 
     /// Declines the offer; the sender gets `403`.
     pub fn decline(self) {
-        let _ = self.reply.send(false);
+        let _ = self.reply.send(Answer::Decline);
     }
 }
 
@@ -424,6 +446,16 @@ impl Receiver {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .only_from = only_from;
+    }
+
+    /// Changes who this device answers; see [`ReceiverConfig::visible_to`]. Connections that are
+    /// open already go on.
+    pub fn set_visible_to(&self, visible_to: Option<HashSet<Fingerprint>>) {
+        self.state
+            .config
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .visible_to = visible_to;
     }
 
     /// Changes the name, save folder and PIN while running, for the app's settings. A transfer
@@ -775,6 +807,7 @@ impl State {
             session: session_id.to_owned(),
             file_id: file_id.to_owned(),
             path,
+            already_there: false,
         });
         self.settle(session_id, file_id, FileState::Done { sha256 });
     }
@@ -1536,19 +1569,19 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
         // A decline can race with the receiver stopping (the app declines waiting offers, then
         // drops the receiver). The user's explicit answer wins, so the sender is told "declined"
         // rather than "cancelled".
-        if matches!(outcome, Ok(Ok(false))) {
+        if matches!(outcome, Ok(Ok(Answer::Decline))) {
             return declined();
         }
         return error(StatusCode::GONE, "cancelled");
     }
-    match outcome {
+    let _trusted = match outcome {
         Ok(Ok(_)) if !enough_space => {
             return error(
                 StatusCode::INSUFFICIENT_STORAGE,
                 Error::InsufficientStorage.to_string(),
             );
         }
-        Ok(Ok(true)) => {}
+        Ok(Ok(Answer::Accept { trusted })) => trusted,
         Ok(_) => return declined(),
         Err(_) => {
             // Nobody answered; tell the app to take the prompt down.
@@ -1558,7 +1591,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
             });
             return declined();
         }
-    }
+    };
     if let Some(text) = text {
         return deliver_text(state, client, id.clone(), text);
     }

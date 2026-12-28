@@ -30,7 +30,15 @@ abstract interface class Way2GoBackend {
   Future<NearbyDevice> lookup(String address);
 
   /// Accepts or declines an incoming offer, or declines a sender still comparing codes.
-  bool respondToOffer(String session, {required bool accept});
+  ///
+  /// `trusted` says whether the user has verified the sender. On Windows, files from anyone else are
+  /// marked as downloaded, so that Windows checks them; only a trusted sender is told which of its
+  /// files this device has already.
+  bool respondToOffer(
+    String session, {
+    required bool accept,
+    bool trusted = false,
+  });
 
   /// Cancels an incoming transfer.
   bool cancelIncoming(String session);
@@ -66,6 +74,10 @@ abstract interface class Way2GoBackend {
   /// Turns receiving on or off. Off stops accepting connections and announcing this device;
   /// finding other devices and sending keep working.
   Future<void> setReceiving({required bool on});
+
+  /// Hides this device from others on the network, or shows it again. While hidden, only the devices
+  /// in `visibleTo` get an answer when they connect; null for everyone who knows the address.
+  void setHidden({required bool on, List<String>? visibleTo});
 
   /// Limits who may ask to send files to these fingerprints; null for everyone.
   void setAllowedSenders(List<String>? fingerprints);
@@ -110,8 +122,12 @@ class RustBackend implements Way2GoBackend {
   Future<NearbyDevice> lookup(String address) => _node.lookup(address: address);
 
   @override
-  bool respondToOffer(String session, {required bool accept}) =>
-      _node.respondToOffer(session: session, accept: accept);
+  bool respondToOffer(
+    String session, {
+    required bool accept,
+    bool trusted = false,
+  }) =>
+      _node.respondToOffer(session: session, accept: accept, trusted: trusted);
 
   @override
   bool cancelIncoming(String session) => _node.cancelIncoming(session: session);
@@ -147,6 +163,10 @@ class RustBackend implements Way2GoBackend {
   @override
   Future<void> setReceiving({required bool on}) =>
       _node.setReceiving(enabled: on);
+
+  @override
+  void setHidden({required bool on, List<String>? visibleTo}) =>
+      _node.setHidden(hidden: on, visibleTo: visibleTo);
 
   @override
   void setAllowedSenders(List<String>? fingerprints) =>

@@ -131,6 +131,7 @@ Future<void> _start({bool resetIdentity = false}) async {
             ? [for (final d in trusted) d.fingerprint]
             : null,
         receiving: settings.receiving,
+        hidden: false, // SCAFFOLD
       ),
     );
     unawaited(const AndroidPlatform().acquireMulticastLock());

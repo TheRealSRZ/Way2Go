@@ -56,6 +56,18 @@ impl Way2GoNode {
         self.inner.set_allowed_senders(fingerprints)
     }
 
+    /// Hides this device from others on the network, or shows it again.
+    ///
+    /// While hidden it announces nothing and answers nobody who looks for devices; it still
+    /// finds those that announce themselves, and can send to them. Whoever connects to it is cut
+    /// off before learning its name or fingerprint, except for the devices in `visible_to`. With
+    /// `null` there, everyone who knows the address gets an answer: for while the user shows the
+    /// QR code. `visible_to` has no effect while not hidden.
+    #[frb(sync)]
+    pub fn set_hidden(&self, hidden: bool, visible_to: Option<Vec<String>>) -> anyhow::Result<()> {
+        self.inner.set_hidden(hidden, visible_to)
+    }
+
     /// Whether this device is receiving: accepting connections and announcing itself.
     #[frb(sync, getter)]
     pub fn receiving(&self) -> bool {
@@ -109,9 +121,13 @@ impl Way2GoNode {
 
     /// Accepts or declines an incoming offer, or declines a sender whose user is still comparing
     /// codes. Returns `false` if it is no longer waiting.
+    ///
+    /// `trusted` says whether the user has verified the sender's fingerprint. On Windows, files
+    /// from anyone else get the Mark of the Web, so that Windows checks them before they open.
+    /// Only a trusted sender is told which of its files this device has already.
     #[frb(sync)]
-    pub fn respond_to_offer(&self, session: String, accept: bool) -> bool {
-        self.inner.respond_to_offer(&session, accept)
+    pub fn respond_to_offer(&self, session: String, accept: bool, trusted: bool) -> bool {
+        self.inner.respond_to_offer(&session, accept, trusted)
     }
 
     /// Cancels an incoming transfer and deletes its partial files.

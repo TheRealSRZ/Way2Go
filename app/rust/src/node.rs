@@ -211,6 +211,13 @@ impl Node {
         Ok(())
     }
 
+    /// Hides this device or shows it again; see [`crate::api::node::Way2GoNode::set_hidden`].
+    pub fn set_hidden(&self, _hidden: bool, visible_to: Option<Vec<String>>) -> Result<()> {
+        let _visible_to = parse_allowed(visible_to)?;
+        // SCAFFOLD: the hidden-mode work fills this in.
+        Ok(())
+    }
+
     /// Sends every event to `emit`. Only the first call has an effect.
     pub fn listen(&self, emit: Emit<NodeEvent>) {
         let Some((mut found, mut incoming)) = lock(&self.pending_events).take() else {
@@ -326,14 +333,16 @@ impl Node {
 
     /// Accepts or declines a waiting offer, or declines a sender whose user is still comparing
     /// codes. Returns `false` if it is no longer waiting.
-    pub fn respond_to_offer(&self, session: &str, accept: bool) -> bool {
+    pub fn respond_to_offer(&self, session: &str, accept: bool, trusted: bool) -> bool {
         let Some(offer) = lock(&self.offers).remove(session) else {
             return !accept
                 && lock(&self.receiver)
                     .as_ref()
                     .is_some_and(|r| r.decline(session));
         };
-        if accept {
+        if accept && trusted {
+            offer.accept_trusted();
+        } else if accept {
             offer.accept();
         } else {
             offer.decline();
@@ -343,7 +352,7 @@ impl Node {
 
     /// Cancels an incoming transfer and deletes its partial files.
     pub fn cancel_incoming(&self, session: &str) -> bool {
-        if self.respond_to_offer(session, false) {
+        if self.respond_to_offer(session, false, false) {
             return true;
         }
         lock(&self.receiver)
@@ -750,7 +759,13 @@ fn send_update(event: SendEvent) -> SendUpdate {
             sent,
             size,
         },
-        SendEvent::FileSent { file_id } => SendUpdate::FileSent { file_id },
+        SendEvent::FileSent {
+            file_id,
+            already_there,
+        } => SendUpdate::FileSent {
+            file_id,
+            already_there,
+        },
     }
 }
 
@@ -885,10 +900,12 @@ fn receiver_event(
             session,
             file_id,
             path,
+            already_there,
         } => NodeEvent::FileReceived {
             session,
             file_id,
             path: path.display().to_string(),
+            already_there,
         },
         ReceiverEvent::FileFailed {
             session,
@@ -1001,6 +1018,8 @@ mod tests {
             pin: None,
             allowed_senders: None,
             receiving: true,
+            hidden: false,
+            visible_to: None,
         };
         // Loopback only: no multicast, so parallel tests cannot see each other.
         let discovery = DiscoveryConfig {
@@ -1138,7 +1157,7 @@ mod tests {
         assert_eq!(total_size, 5 + (3 << 20));
         assert_eq!(files.len(), 2);
         assert_eq!(files[1].folder.as_deref(), Some("Trip/"));
-        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(receiver.respond_to_offer(&session_of(&offer), true, false));
 
         let all = finish(&mut updates).await;
         assert!(
@@ -1193,8 +1212,8 @@ mod tests {
         let quick_offer = next_offer(&mut quick_events).await;
 
         // One that declines, and one that lets the others wait, change nothing for the third.
-        assert!(strict.respond_to_offer(&session_of(&strict_offer), false));
-        assert!(quick.respond_to_offer(&session_of(&quick_offer), true));
+        assert!(strict.respond_to_offer(&session_of(&strict_offer), false, false));
+        assert!(quick.respond_to_offer(&session_of(&quick_offer), true, false));
         assert_eq!(finish(&mut to_quick).await.last(), Some(&SendUpdate::Done));
         assert!(matches!(
             finish(&mut to_strict).await.last(),
@@ -1203,7 +1222,7 @@ mod tests {
                 ..
             })
         ));
-        assert!(slow.respond_to_offer(&session_of(&slow_offer), true));
+        assert!(slow.respond_to_offer(&session_of(&slow_offer), true, false));
         assert_eq!(finish(&mut to_slow).await.last(), Some(&SendUpdate::Done));
 
         for (events, inbox) in [
@@ -1231,9 +1250,9 @@ mod tests {
             vec![dir.path().join("a.txt").display().to_string()],
         );
         let offer = next_offer(&mut events).await;
-        assert!(receiver.respond_to_offer(&session_of(&offer), false));
+        assert!(receiver.respond_to_offer(&session_of(&offer), false, false));
         // A second answer finds nothing waiting.
-        assert!(!receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(!receiver.respond_to_offer(&session_of(&offer), true, false));
         let all = finish(&mut updates).await;
         assert!(matches!(
             all.last(),
@@ -1281,12 +1300,12 @@ mod tests {
         assert_eq!(code, shown);
         assert!(events.try_recv().is_err(), "the offer did not wait");
         // Too early to accept.
-        assert!(!receiver.respond_to_offer(&session, true));
+        assert!(!receiver.respond_to_offer(&session, true, false));
 
         assert!(sender.confirm_send(id));
         let offer = next_offer(&mut events).await;
         assert_eq!(session_of(&offer), session);
-        assert!(receiver.respond_to_offer(&session, true));
+        assert!(receiver.respond_to_offer(&session, true, false));
         assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
         assert!(!sender.confirm_send(id), "confirmed a send that ended");
         wait_for(&mut events, |e| {
@@ -1299,7 +1318,7 @@ mod tests {
         let NodeEvent::IncomingVerifying { session, .. } = events.recv().await.unwrap() else {
             panic!("expected the code comparison first")
         };
-        assert!(receiver.respond_to_offer(&session, false));
+        assert!(receiver.respond_to_offer(&session, false, false));
         sender.confirm_send(id);
         assert!(matches!(
             finish(&mut updates).await.last(),
@@ -1346,7 +1365,7 @@ mod tests {
             .unwrap();
         let mut updates = start();
         let offer = next_offer(&mut events).await;
-        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(receiver.respond_to_offer(&session_of(&offer), true, false));
         assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
     }
 
@@ -1395,7 +1414,7 @@ mod tests {
             matches!(e, NodeEvent::IncomingCancelled { session: s, by_peer: true } if *s == session)
         })
         .await;
-        assert!(!receiver.respond_to_offer(&session, true));
+        assert!(!receiver.respond_to_offer(&session, true, false));
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1506,7 +1525,7 @@ mod tests {
             unreachable!()
         };
         assert_eq!(sender_name, "Sender 2");
-        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(receiver.respond_to_offer(&session_of(&offer), true, false));
         assert!(matches!(
             finish(&mut updates).await.last(),
             Some(SendUpdate::Done)
@@ -1570,7 +1589,7 @@ mod tests {
         );
         // Events from the new server reach the same listener.
         let offer = next_offer(&mut events).await;
-        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(receiver.respond_to_offer(&session_of(&offer), true, false));
         assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
         assert_eq!(std::fs::read(chosen.join("a.txt")).unwrap(), b"again");
     }
@@ -1588,7 +1607,7 @@ mod tests {
         );
         let offer = next_offer(&mut events).await;
         receiver.set_receiving(false).await.unwrap();
-        assert!(!receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(!receiver.respond_to_offer(&session_of(&offer), true, false));
         let last = finish(&mut updates).await.pop();
         assert!(
             matches!(last, Some(SendUpdate::Failed { .. })),
@@ -1610,7 +1629,7 @@ mod tests {
         );
         let offer = next_offer(&mut events).await;
         let session = session_of(&offer);
-        assert!(receiver.respond_to_offer(&session, true));
+        assert!(receiver.respond_to_offer(&session, true, false));
         wait_for(&mut events, |e| {
             matches!(e, NodeEvent::IncomingProgress { .. })
         })
@@ -1645,6 +1664,8 @@ mod tests {
             pin: None,
             allowed_senders: None,
             receiving: false,
+            hidden: false,
+            visible_to: None,
         };
         let discovery = DiscoveryConfig {
             port: 0,
@@ -1665,7 +1686,7 @@ mod tests {
             vec![dir.path().join("a.txt").display().to_string()],
         );
         let offer = next_offer(&mut events).await;
-        assert!(other.respond_to_offer(&session_of(&offer), true));
+        assert!(other.respond_to_offer(&session_of(&offer), true, false));
         assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
     }
 
@@ -1748,6 +1769,8 @@ mod tests {
             pin: Some("4321".into()),
             allowed_senders: None,
             receiving: true,
+            hidden: false,
+            visible_to: None,
         };
         let shown = format!("{config:?}");
         assert!(!shown.contains("4321"), "{shown}");
@@ -1829,7 +1852,7 @@ mod tests {
         assert!(files.is_empty() && *enough_space);
         assert_eq!(*text_chars, Some(12));
         assert!(events.try_recv().is_err(), "the text did not wait");
-        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(receiver.respond_to_offer(&session_of(&offer), true, false));
         let NodeEvent::IncomingText { session, text } = events.recv().await.unwrap() else {
             panic!("expected the text")
         };
@@ -1849,7 +1872,7 @@ mod tests {
 
         let (_, mut updates) = say(&sender, &to, "not wanted");
         let offer = next_offer(&mut events).await;
-        receiver.respond_to_offer(&session_of(&offer), false);
+        receiver.respond_to_offer(&session_of(&offer), false, false);
         assert!(matches!(
             finish(&mut updates).await.last(),
             Some(SendUpdate::Failed {
@@ -1902,7 +1925,7 @@ mod tests {
         assert!(events.try_recv().is_err(), "the offer did not wait");
         assert!(sender.confirm_send(id));
         let offer = next_offer(&mut events).await;
-        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(receiver.respond_to_offer(&session_of(&offer), true, false));
         assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
     }
 

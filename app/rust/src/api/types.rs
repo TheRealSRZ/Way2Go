@@ -59,6 +59,10 @@ pub struct NodeConfig {
     /// Whether to start receiving: accept connections and announce this device. When `false`
     /// the device can still find others and send; see `Way2GoNode::set_receiving`.
     pub receiving: bool,
+    /// Whether to start hidden; see `Way2GoNode::set_hidden`.
+    pub hidden: bool,
+    /// While hidden, the only devices that get an answer; see `Way2GoNode::set_hidden`.
+    pub visible_to: Option<Vec<String>>,
 }
 
 /// Leaves out the identity secret and the PIN, so a logged config reveals neither.
@@ -70,6 +74,7 @@ impl std::fmt::Debug for NodeConfig {
             .field("port", &self.port)
             .field("pin", &self.pin.as_ref().map(|_| "<set>"))
             .field("receiving", &self.receiving)
+            .field("hidden", &self.hidden)
             .finish_non_exhaustive()
     }
 }
@@ -242,6 +247,9 @@ pub enum NodeEvent {
         file_id: String,
         /// Where it was saved.
         path: String,
+        /// This device had the very same file under that name already, so there is no second
+        /// copy, and its bytes may not have been sent at all.
+        already_there: bool,
     },
     /// The sender's connection dropped during a file. Its data so far is kept while the
     /// sender reconnects; the transfer is still running.
@@ -419,6 +427,8 @@ pub enum SendUpdate {
     FileSent {
         /// File id.
         file_id: String,
+        /// The receiver had the very same file already, so it was not sent.
+        already_there: bool,
     },
     /// Every file arrived intact.
     Done,

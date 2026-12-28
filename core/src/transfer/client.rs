@@ -779,6 +779,8 @@ pub enum SendEvent {
     FileSent {
         /// File id.
         file_id: String,
+        /// The receiver had the very same file already, so it was not sent.
+        already_there: bool,
     },
     /// The connection dropped during a file; reconnecting to resume it where it stopped.
     Reconnecting {
@@ -1027,7 +1029,10 @@ impl Upload {
     }
 
     fn file_sent(&self, file_id: String) {
-        let _ = self.events.send(SendEvent::FileSent { file_id });
+        let _ = self.events.send(SendEvent::FileSent {
+            file_id,
+            already_there: false,
+        });
     }
 
     /// The lane's connection, or a new one. Extra lanes and reconnections must reach the very
