@@ -4,7 +4,7 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart'
     show LicenseEntryWithLineBreaks, LicenseRegistry;
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show Uint8List, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -31,6 +31,7 @@ import 'src/screens/guide_screen.dart';
 import 'src/screens/home_screen.dart';
 import 'src/screens/receive_screen.dart';
 import 'src/state/device_groups.dart';
+import 'src/state/hiding.dart';
 import 'src/state/history.dart';
 import 'src/state/incoming.dart';
 import 'src/state/language.dart';
@@ -120,17 +121,11 @@ Future<void> _start({bool resetIdentity = false}) async {
       loadGroups(groupStore),
     ).wait;
     final node = await Way2GoNode.start(
-      config: NodeConfig(
+      config: nodeConfig(
         secret: identity.secret,
-        deviceName: settings.deviceName,
         deviceKind: _deviceKind(),
-        saveDir: settings.saveDir,
-        port: way2goPort,
-        pin: settings.pin.isEmpty ? null : settings.pin,
-        allowedSenders: settings.onlyTrusted
-            ? [for (final d in trusted) d.fingerprint]
-            : null,
-        receiving: settings.receiving,
+        settings: settings,
+        trusted: trusted,
       ),
     );
     unawaited(const AndroidPlatform().acquireMulticastLock());
@@ -175,6 +170,28 @@ Future<void> _start({bool resetIdentity = false}) async {
   } on Object catch (e) {
     runApp(StartupErrorApp(error: '$e', language: language));
   }
+}
+
+/// How the core starts. A hidden device is hidden from its first moment on the network.
+NodeConfig nodeConfig({
+  required Uint8List secret,
+  required DeviceKind deviceKind,
+  required AppSettings settings,
+  required List<TrustedDevice> trusted,
+}) {
+  final known = [for (final d in trusted) d.fingerprint];
+  return NodeConfig(
+    secret: secret,
+    deviceName: settings.deviceName,
+    deviceKind: deviceKind,
+    saveDir: settings.saveDir,
+    port: way2goPort,
+    pin: settings.pin.isEmpty ? null : settings.pin,
+    allowedSenders: settings.onlyTrusted ? known : null,
+    receiving: settings.receiving,
+    hidden: settings.hidden,
+    visibleTo: settings.hidden ? known : null,
+  );
 }
 
 /// The language setting. Where Android has one for each app, that one counts.
@@ -271,7 +288,10 @@ class _LifecycleState extends ConsumerState<_Lifecycle> {
     _listener = AppLifecycleListener(
       onResume: () {
         unawaited(const AndroidPlatform().acquireMulticastLock());
-        ref.read(backendProvider).refresh();
+        // A hidden device announces nothing.
+        if (!ref.read(settingsProvider).hidden) {
+          ref.read(backendProvider).refresh();
+        }
       },
       onPause: () => unawaited(const AndroidPlatform().releaseMulticastLock()),
     );
@@ -288,7 +308,7 @@ class _LifecycleState extends ConsumerState<_Lifecycle> {
 }
 
 /// Opens the accept prompt whenever an offer arrives, whatever screen is showing, shows text once it
-/// was accepted, and keeps the core informed about who may make an offer.
+/// was accepted, and keeps the core informed about who may make an offer and who sees this device.
 class IncomingWatcher extends ConsumerWidget {
   const IncomingWatcher({required this.child, super.key});
 
@@ -298,6 +318,8 @@ class IncomingWatcher extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Starts the history, which records every transfer as it ends.
     ref.listen(historyProvider, (_, _) {});
+    // Keeps a hidden device hidden from everyone it should be hidden from.
+    ref.listen(hidingProvider, (_, _) {});
     ref.listen(
       allowedSendersProvider,
       (_, next) => ref.read(backendProvider).setAllowedSenders(next),

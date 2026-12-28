@@ -82,7 +82,8 @@ exchange alone within 10 seconds.
 If the peer negotiates `way2go/1` (Way2Go 0.1), a 0.2 client stops before sending anything and
 reports that the other device must be updated; a 0.2 server answers the 0.1 hello with a suite of
 `way2go/2 required: update Way2Go to 0.2 or later` and closes, so 0.1 shows its "incompatible
-device" error instead of hanging. There is no fallback to the 0.1 exchange
+device" error instead of hanging (a [hidden](#5-hidden-devices) server closes without an answer).
+There is no fallback to the 0.1 exchange
 ([why](crypto.md#compatibility-with-01)).
 
 ## 3. HTTP API
@@ -95,6 +96,7 @@ device" error instead of hanging. There is no fallback to the 0.1 exchange
 | `PUT /api/v1/transfers/{id}/files/{fileId}?token=...` | Upload one file's bytes |
 | `POST /api/v1/transfers/{id}/files/{fileId}/complete` | Send the file's SHA-256 |
 | `POST /api/v1/transfers/{id}/batch` | Upload many small files at once ([batches](#batches-of-small-files), v0.4.0) |
+| `POST /api/v1/transfers/{id}/same` | Find out which files need not be sent ([files that are already there](#files-that-are-already-there), v0.6.0) |
 | `HEAD /api/v1/transfers/{id}/files/{fileId}?token=...` | Bytes received so far ([resume](#resume), v0.2) |
 | `DELETE /api/v1/transfers/{id}` | Cancel from either side |
 
@@ -102,14 +104,14 @@ Error responses carry `{ "error": "<short English text>" }`. The sender reads at
 and removes control characters before showing it.
 
 A JSON request body must arrive completely within 15 seconds (`408` otherwise). Bodies are limited
-to 4 MiB for an offer and 4 KiB for everything else (`413`).
+to 4 MiB for an offer, 32 KiB for `same` and 4 KiB for everything else (`413`).
 
 ### Info and features
 
 `GET /api/v1/info` answers with the device's name and type, `v`, `suite`, `fingerprint`,
 `version` (app version) and, from v0.2, `features`: a list of optional protocol features the
-device supports: `"resume"` (v0.2), `"verify"` (v0.2.1), `"batch"` and `"text"` (both v0.4.0). A missing
-list means none (v0.1).
+device supports: `"resume"` (v0.2), `"verify"` (v0.2.1), `"batch"` and `"text"` (both v0.4.0),
+`"skip"` (v0.6.0). A missing list means none (v0.1).
 Unknown features and unknown JSON fields are ignored, which is what lets v0.1 and v0.2 devices
 talk to each other.
 
@@ -143,10 +145,11 @@ with newer receivers.
 {
   "sender": { "name": "Sarvez's PC", "type": "desktop" },
   "files": [
-    { "id": "1", "name": "holiday.mp4", "size": 734003200, "type": "video/mp4", "path": "Trip/" }
+    { "id": "1", "name": "holiday.mp4", "size": 734003200, "type": "video/mp4", "path": "Trip/",
+      "modified": 1782907200000 }
   ],
   "pin": "123456",
-  "features": ["resume", "batch"]
+  "features": ["resume", "batch", "skip"]
 }
 ```
 
@@ -179,6 +182,8 @@ with newer receivers.
   `A.TXT`, or `é` as one or as two code points, clash), if a file has the same name as a folder of
   another entry, or if the sizes add up to more than 2^64 - 1. Such offers are refused rather
   than renamed, since no real folder contains them.
+- `modified` (v0.6.0, optional) is when the file was last changed on the sending device, a whole
+  number of milliseconds since 1970-01-01 UTC. See [dates](#dates-and-where-a-file-comes-from).
 - Before asking its user, the receiver checks the free space on the save folder's volume (and
   recreates the folder if it went missing). It needs the total size plus 64 KiB per file plus
   32 MiB to spare. If that is missing it shows its user the offer with a note that it does not fit,
@@ -187,13 +192,16 @@ with newer receivers.
   told any device how much space is free.)
 - `pin` is present only if the receiver requires one.
 - `features` (v0.2, optional) lists what the sender supports; `"resume"` asks the receiver to keep
-  interrupted uploads, and `"batch"` whether it takes [batches of small files](#batches-of-small-files).
+  interrupted uploads, and `"batch"` whether it takes [batches of small files](#batches-of-small-files),
+  and `"skip"` (v0.6.0) says that the sender can leave out
+  [files that are already there](#files-that-are-already-there).
 
 The receiver asks its user, who has 120 seconds to answer. Responses:
 
-- `200` with `{ "session": "<id>", "tokens": { "1": "<token>" }, "features": ["resume", "batch"] }` once
+- `200` with `{ "session": "<id>", "tokens": { "1": "<token>" }, "features": ["resume", "batch", "skip"] }` once
   the user taps Accept. `features` (v0.2, optional) lists the features the receiver will use for
-  this session: those the sender offered that it also supports.
+  this session: those the sender offered that it also supports. `have` (v0.6.0, optional) lists the
+  ids of [files that may be there already](#files-that-are-already-there).
 - `403` if declined or unanswered, or at once, before the offer is read, if the receiver only
   accepts trusted devices and the sender is not one of them; `401` for a missing or wrong PIN, `429` after 5 wrong PINs
   from one address (for 60 seconds) or after 20 wrong PINs from all addresses within a minute
@@ -274,6 +282,46 @@ without hard links (FAT32, exFAT, Android shared storage) the receiver reserves 
 exclusive create and renames over that empty placeholder. `422` if not, and the partial file
 is deleted. When every file has been saved or has failed, the session ends.
 
+**The same file again** (v0.6.0). Before the receiver moves a file into place, it looks for the
+very same one: a regular file in the same folder, under the same name or one of its numbered
+variants (up to 32 names, ending at the first that is not taken), with the same size and SHA-256.
+If there is one, the part file is deleted and that file counts as the saved one, so that sending a
+folder twice does not leave two copies of everything. It is not touched and keeps its own date.
+Links are not followed and do not count, nor do files that OneDrive and the like keep only online,
+since reading one would download it. The receiver reads at most 1 GiB for one file and for at most
+30 seconds; what it cannot find out in that time is saved under a free name as before. So the
+answer stays well inside the 60 seconds the sender waits. `204` does not say that a file was there
+already.
+
+Two files of one offer never become one, even if they are the same: a file that has the name of
+another file of the offer, or that was saved in this session, does not count.
+
+How long the answer takes could tell a sender whether a file of that name and size exists. For a
+sender the receiver's user has not verified, the receiver therefore looks only for files of up to
+256 MiB, on a separate thread, and for a time that depends on nothing but the size: 20 ms and a
+second for each 100 MiB. What is not found by then is not used, and what is found sooner is not used
+sooner. The file gets its name, or not, in the 5 ms after that, and only then does the answer go out;
+a part that is not needed is deleted after the answer. In a [batch](#batches-of-small-files) this
+time runs while the file is being written, and a longer write makes the answer later whether the
+file is there or not. This hides how long the search takes, not everything: reading a file keeps the
+disk and the processor busy, and giving a file its name can take longer than 5 ms on a slow disk, so
+small differences that can be measured with many tries are not ruled out. Every try is a file in a
+transfer that the receiver's user accepted.
+
+### Dates and where a file comes from
+
+From v0.6.0 a file keeps the date it was last changed. The receiver takes `modified` from the offer
+unless it is before 1980 (which not every file system can store) or more than 24 hours ahead of its
+own clock. A date it does not take, or cannot set, is no reason to refuse the file, which then has
+the time it arrived. The date is set right before the file gets its final name: a part file always
+has the time of its last write, because [leftover part files](#leftover-partial-files) are found by
+that. Dates before v0.6.0, in either direction, are simply not kept.
+
+On Windows, a file from a sender that the receiver's user has not verified gets the Mark of the Web
+(a `Zone.Identifier` stream with `ZoneId=3`) before its final name, so that Windows checks a program
+before it runs and Office opens a document in Protected View. File systems without streams (FAT32,
+exFAT) cannot keep it. The sender is not told.
+
 ### Cancel
 
 `DELETE /api/v1/transfers/{id}` from the device that made the offer stops running uploads and
@@ -295,10 +343,15 @@ came from the proven sender, in order. The file waits in that state until:
 
 - the sender resumes it;
 - the receiver's user cancels, the sender sends `DELETE`, or the same sender makes a new offer of
-  files (it has given up on the old session); the part files are deleted;
+  files (it has given up on the old session) that is accepted; the part files are deleted. The same
+  sender may also do this when no file was interrupted but its last connection has closed, or one
+  broke off during a request, and it has not asked about the session since. Until then it gets
+  `409`, like others;
 - the session has had no activity for **10 minutes** (the resume window): the session is
   cancelled and the part files are deleted. Ten minutes covers roaming, a hotspot restart or a
-  briefly paused app, while bounding how long an abandoned session holds disk space;
+  briefly paused app, while bounding how long an abandoned session holds disk space. Activity is a
+  request about the session itself. `GET /api/v1/info` is not, so a sender that reads its own files
+  for longer, to hash them, sends a resume check for the file it is reading every 5 seconds;
 - the receiver's user accepts an offer from another device after the session has been idle for 120
   seconds: as before, the receiver is busy (`409`) for others only that long. An offer that is
   not accepted leaves the interrupted session as it is.
@@ -390,7 +443,8 @@ never makes it lose its place. The token is in the body, not in the address.
 `PUT`. A batch has at most 128 files and 8 MiB of file bytes, which keeps cancelling and retrying
 quick: `Content-Length` is required (`411`) and may not be over 8 MiB plus 162 bytes for each of
 128 files (`413`). Lengths are checked before memory is set aside, and a receiver holds at most
-five files of a batch in memory. Uploads, single or in batches, still share 3 connections.
+five files of a batch in memory, or 17 if its user has not verified the sender (see below). Uploads,
+single or in batches, still share 3 connections.
 
 **Receiver.** The request must come from the device that made the offer (`403`). For each file the
 receiver checks the token and that the file is still wanted, reads it and its hash, and answers
@@ -398,7 +452,9 @@ for it separately. The rules for names, folders, links, protected folders, the e
 file, the flush to disk and the free name are those of a single upload, and so is the code. One
 thing is different: since the file is small, the receiver checks its hash before it writes
 anything, so a damaged file never reaches the disk, and a batch that breaks off leaves no partial
-file. Up to four files of a batch are written and flushed at the same time. Every file is still
+file. Up to four files of a batch are written and flushed at the same time, and up to 16 if the
+receiver's user has not verified the sender, since each of those also waits for
+[a fixed time](#complete). Every file is still
 flushed to disk before it is moved into place, and the answer waits for all of them: `204` for a
 file means what it means after `complete`.
 
@@ -438,6 +494,59 @@ batches and the others with the large files, each going over to the other kind w
 out. That way the small files, which wait mostly for answers and disks, go along while the large
 ones fill the network. A sender may give up on a batch that makes no progress for 60 seconds.
 
+### Files that are already there
+
+From v0.6.0, a sender does not have to send what the receiver already has, for example when a folder
+is sent again after a few files were added. It is negotiated like resume and independent of it and
+of batches: `"skip"` in the offer's `features` and in the answer's. Without it on either side
+everything is sent, and the receiver still leaves out [second copies](#complete).
+
+1. When its user has accepted, the receiver looks which of the offered files it may have: a regular
+   file in the right folder under the same name (or one of the numbered variants, as in
+   [complete](#complete)) with the same size. It goes by names and sizes alone, follows no links,
+   and looks for at most 2 seconds. It lists the ids in the answer as `have`.
+2. The sender reads those files and sends their hashes, while its other connections send the
+   rest:
+
+   ```
+   POST /api/v1/transfers/{id}/same
+   { "files": [ { "id": "1", "sha256": "<64 hex chars>" } ] }
+   ```
+
+3. The receiver reads its own files and answers `200` with the ids of those that are the same:
+
+   ```json
+   { "same": ["1"] }
+   ```
+
+   These files are done, as if they had been sent and completed. Every other file is still wanted,
+   and the sender sends it as usual.
+
+**Only for verified senders.** `have` tells what is in the receiver's save folder. It is only there if
+the receiver's user has verified the sender (a trusted device). For anyone else the receiver does not
+even look: the answer has the same `features`, no `have`, and comes as soon as it would otherwise.
+`same` then answers `{ "same": [] }`. So a sender cannot tell whether it is not trusted or the files
+are not there.
+
+**Limits.** A request has 1 to 128 different files of the offer (`400` otherwise), and the sender puts
+in no more than 1 GiB of files unless it is a single one. The receiver looks at the content only of
+files it listed in `have`, and once each: after that, whatever came of it, the file counts as not
+there. A sender can thus make it read no more than it offered and its user accepted, plus up to 1
+GiB per request for numbered variants. The sender reads each file once as well, whatever the receiver
+claims and however often the connection drops, ignores ids it did not ask about, and gives up on an
+answer after 30 seconds and one second per 50 MiB. If the answer makes no sense, it sends the files.
+
+Other answers: `403` if the session belongs to another device, `404` for a file that was not offered
+or if `"skip"` was not agreed on, `410` once the session is cancelled (which also stops the reading),
+and `409` if another request is still at one of the files after the time that the sender would wait.
+
+**Interruptions.** The request can be repeated, with the pauses and the limit of [Resume](#resume). The
+receiver goes on reading when a connection drops. A repeated request waits for that and gets the
+answer that was lost; this also works for the resume window after the session has finished. If the
+sender makes a new offer instead, it is not told that the receiver is busy.
+
+The free space that an offer needs is worked out as if everything had to be sent.
+
 ### Leftover partial files
 
 When the receiver starts, and when its save folder changes, it deletes `*.way2go-part` files in
@@ -464,6 +573,29 @@ files with a browser ([why it is weaker](crypto.md#sharing-with-a-browser)). TLS
 `Accept-Ranges: bytes`, and honour one `Range` with `If-Range`, so browsers can resume them; the ZIP
 too, since it is built the same way each time. The code has 12 characters of the alphabet of the
 verification code, and capitals, spaces and dashes do not matter.
+
+## 5. Hidden devices
+
+From v0.6 a device can be hidden ([what that means](networking.md#hidden-mode)). Nothing changes on the
+wire, and other devices need no support for it:
+
+- It sends no hellos of any kind, and does not answer any. It handles those it hears as in section 1,
+  except that it makes no secure connection to settle a conflict; the device listed first stays.
+- As a server it reads message 1 of the secure channel and verifies it. If the client's fingerprint is
+  not one it answers, it closes the TCP connection without message 2, a TLS alert or any other byte. It
+  does the same if message 1 is not valid. A client should report this like a device that cannot be
+  reached.
+- It checks the fingerprint again for each HTTP request, since it may have been hidden meanwhile, and
+  closes the connection without a response if the client is not one it answers any more. The client whose
+  code comparison, offer or transfer is under way still gets answers, also on new connections, until
+  that has ended.
+- For 3 minutes after that end, the same client can still learn what came of it, because the last
+  answer may have been lost: requests under `/api/v1/transfers/{id}` are answered as usual, and a
+  `verify` or offer on the connection whose code comparison was declined gets `403`. Any other
+  request, such as `info` or a new offer, closes the connection without a response. At most the
+  last 8 such clients are remembered.
+- A client that negotiates `way2go/1` gets no message that tells it to update, since it has proven
+  nothing. The connection closes like that of any stranger.
 
 ## Versioning
 

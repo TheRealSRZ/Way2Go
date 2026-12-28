@@ -24,6 +24,8 @@ final backgroundHostProvider = Provider<AndroidPlatform?>(
 ///   active or browsers can download from this device, and stops it as soon as neither is;
 /// - shows a notification for an incoming offer while the app is not on screen, which only
 ///   opens the app: accepting needs the verification code, which only the app shows;
+/// - shows a notification for files accepted without asking, if Android does not let that service
+///   start because the app is not on screen;
 /// - shows a notification when a transfer ends, also while the app is on screen;
 /// - asks Android to index each received file, so galleries and file managers list it.
 ///
@@ -60,6 +62,7 @@ class _BackgroundTransfersState extends ConsumerState<BackgroundTransfers> {
       }
       controller
         ..onOffer(describeOffer(l10n, incoming))
+        ..onUnprotected(describeUnprotected(l10n, incoming))
         ..onTransfers(
           describeOngoing(l10n, incoming, queue) ??
               describeBrowserShare(l10n, ref.read(browserShareProvider)),
@@ -122,6 +125,10 @@ class BackgroundTransferController {
 
   String? _offerSession;
 
+  /// What to say if Android refuses the service, and for which session it was said.
+  OfferNotice? _unprotected;
+  String? _toldUnprotected;
+
   String? _scanSession;
   final Set<String> _scanned = {};
 
@@ -166,6 +173,23 @@ class BackgroundTransferController {
     }
   }
 
+  /// Called with what to say if Android does not let the service start, or null if there is nothing
+  /// that needs saying. Call it before [onTransfers].
+  void onUnprotected(OfferNotice? notice) {
+    _unprotected = notice;
+    if (_toldUnprotected == null || _toldUnprotected == notice?.session) return;
+    _toldUnprotected = null;
+    // The place of an offer, which may have one of its own by now.
+    if (_offerSession == null) unawaited(_host.cancelIncomingOffer());
+  }
+
+  void _tellUnprotected() {
+    final notice = _unprotected;
+    if (notice == null || notice.session == _toldUnprotected) return;
+    _toldUnprotected = notice.session;
+    unawaited(_host.showIncomingOffer(title: notice.title, text: notice.text));
+  }
+
   /// Called once for each transfer that ended with something to tell.
   void onEnded(Notice notice) => unawaited(
     _host.showFinishedTransfer(title: notice.title, text: notice.text),
@@ -185,8 +209,8 @@ class BackgroundTransferController {
   /// Stops everything, for example when the app's UI goes away.
   void dispose() {
     _stop();
-    if (_offerSession != null) {
-      _offerSession = null;
+    if (_offerSession != null || _toldUnprotected != null) {
+      _offerSession = _toldUnprotected = null;
       unawaited(_host.cancelIncomingOffer());
     }
   }
@@ -221,7 +245,12 @@ class BackgroundTransferController {
             percent: notice.percent,
           )
           .then((started) {
-            if (started && _active && run == _run) _serviceUp = true;
+            if (!_active || run != _run) return;
+            if (started) {
+              _serviceUp = true;
+            } else {
+              _tellUnprotected();
+            }
           }),
     );
   }

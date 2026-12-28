@@ -58,12 +58,35 @@ class ReceiveRoute {
 final receiveRouteProvider = Provider<ReceiveRoute>((ref) => ReceiveRoute());
 
 /// The incoming offer prompt, then the transfer's progress.
-class ReceiveScreen extends ConsumerWidget {
+class ReceiveScreen extends ConsumerStatefulWidget {
   const ReceiveScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(incomingProvider);
+  ConsumerState<ReceiveScreen> createState() => _ReceiveScreenState();
+}
+
+class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
+  /// The transfer that ended on this page, while another one that nobody was asked about runs. That
+  /// one shows on the home screen: if it took over this page, "Done" would turn into "Cancel
+  /// transfer" just as the user taps it.
+  IncomingTransfer? _ended;
+
+  void _changed(IncomingTransfer? previous, IncomingTransfer? next) {
+    if (next == null || next.isPrompt) {
+      if (_ended != null) setState(() => _ended = null);
+    } else if (_ended == null &&
+        previous != null &&
+        previous.session != next.session &&
+        previous.isOver &&
+        next.autoAccepted) {
+      setState(() => _ended = previous);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<IncomingTransfer?>(incomingProvider, _changed);
+    final t = _ended ?? ref.watch(incomingProvider);
     if (t == null) {
       return Scaffold(appBar: AppBar(), body: const SizedBox.shrink());
     }
@@ -74,6 +97,11 @@ class ReceiveScreen extends ConsumerWidget {
     final trusted = ref.watch(trustedProvider)[t.fingerprint];
 
     void close() {
+      if (_ended != null) {
+        // The other one goes on, or waits on the home screen until it was seen.
+        Navigator.of(context).pop();
+        return;
+      }
       notifier.dismiss();
       // Stays open for a transfer that was waiting for its sender behind this one.
       if (ref.read(incomingProvider) == null) Navigator.of(context).pop();
@@ -102,6 +130,9 @@ class ReceiveScreen extends ConsumerWidget {
             file: f,
             bytes: t.received[f.id] ?? 0,
             done: t.saved.containsKey(f.id),
+            note: t.alreadyHere.contains(f.id)
+                ? l10n.alreadyOnThisDevice
+                : null,
             error: t.failed[f.id],
             markRisk: true,
           );
@@ -118,7 +149,7 @@ class ReceiveScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _headline(l10n, t),
+                        incomingHeadline(l10n, t),
                         key: const Key('receive-status'),
                         style: theme.textTheme.titleMedium,
                       ),
@@ -127,6 +158,11 @@ class ReceiveScreen extends ConsumerWidget {
                       else
                         Text(
                           l10n.notVerified(shortFingerprint(t.fingerprint)),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      if (t.autoAccepted)
+                        Text(
+                          l10n.acceptedAutomatically,
                           style: theme.textTheme.bodySmall,
                         ),
                     ],
@@ -148,8 +184,13 @@ class ReceiveScreen extends ConsumerWidget {
                     : null,
                 timeLeft:
                     t.status == IncomingStatus.receiving && !t.waitingForSender
-                    ? t.meter.timeLeft(t.totalSize)
+                    ? t.timeLeft
                     : null,
+              ),
+            if (t.status == IncomingStatus.finished && t.alreadyHere.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(l10n.someAlreadyHere(t.alreadyHere.length)),
               ),
             if (t.status == IncomingStatus.finished &&
                 !t.isText &&
@@ -234,31 +275,39 @@ class ReceiveScreen extends ConsumerWidget {
       ),
     );
   }
+}
 
-  String _headline(AppLocalizations l10n, IncomingTransfer t) {
-    final files = t.files.length;
-    final size = formatBytes(l10n, t.totalSize);
-    return switch (t.status) {
-      IncomingStatus.verifying => l10n.wantsToSendSomething(t.senderName),
-      IncomingStatus.asking when t.isText => l10n.wantsToSendText(t.senderName),
-      IncomingStatus.receiving ||
-      IncomingStatus.finished when t.isText => l10n.textArrived,
-      IncomingStatus.asking => l10n.wantsToSend(t.senderName, files, size),
-      IncomingStatus.receiving when t.waitingForSender => l10n.waitingForSender,
-      IncomingStatus.receiving => l10n.receiving(files, size),
-      IncomingStatus.finished when t.failed.isEmpty => l10n.received(
-        files,
-        size,
-      ),
-      IncomingStatus.finished => l10n.receivedSomeFailed(
-        t.saved.length,
-        files,
-        t.failed.length,
-      ),
-      IncomingStatus.cancelled when t.cancelledByPeer => l10n.cancelledBySender(
-        t.senderName,
-      ),
-      IncomingStatus.cancelled => l10n.transferCancelled,
-    };
-  }
+/// The icon of an incoming transfer in a list.
+IconData incomingIcon(IncomingTransfer t) => !t.isNews
+    ? Icons.download
+    : t.status == IncomingStatus.finished && t.failed.isEmpty
+    ? Icons.check_circle_outline
+    : Icons.error_outline;
+
+/// Where an incoming transfer stands, in one line.
+String incomingHeadline(AppLocalizations l10n, IncomingTransfer t) {
+  final files = t.files.length;
+  final size = formatBytes(l10n, t.totalSize);
+  return switch (t.status) {
+    IncomingStatus.verifying => l10n.wantsToSendSomething(t.senderName),
+    IncomingStatus.asking when t.isText => l10n.wantsToSendText(t.senderName),
+    IncomingStatus.receiving ||
+    IncomingStatus.finished when t.isText => l10n.textArrived,
+    IncomingStatus.asking => l10n.wantsToSend(t.senderName, files, size),
+    IncomingStatus.receiving when t.waitingForSender => l10n.waitingForSender,
+    IncomingStatus.receiving => l10n.receiving(files, size),
+    IncomingStatus.finished when t.failed.isEmpty => l10n.received(files, size),
+    IncomingStatus.finished => l10n.receivedSomeFailed(
+      t.saved.length,
+      files,
+      t.failed.length,
+    ),
+    IncomingStatus.cancelled when t.cancelledByPeer => l10n.cancelledBySender(
+      t.senderName,
+    ),
+    IncomingStatus.cancelled when t.isNews => l10n.noticeStoppedEarly(
+      t.senderName,
+    ),
+    IncomingStatus.cancelled => l10n.transferCancelled,
+  };
 }

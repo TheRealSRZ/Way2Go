@@ -2,6 +2,49 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
+## 0.6.0
+
+Version 0.6.0 keeps the dates of your files, skips files that are already there, can accept files from
+devices you choose without asking, and can hide a device on public Wi-Fi. It works with devices that have
+0.5.0 down to 0.2.1. Keeping dates and skipping files before they are sent need the new version on both
+sides.
+
+**Windows:** quit Way2Go, unzip this version into the folder of the old one, replacing its files, and
+open `way2go.exe`. In the same folder, Windows Firewall does not ask again.
+
+### Added
+
+- Files keep the date they were last changed, so received photos sort by when they were taken or edited
+  and not by when they arrived. On Android this includes files you pick or share from other apps, if that
+  app tells the date.
+- **Accept files automatically** for a trusted device you choose, under **Settings > Trusted devices**. It is
+  off for every device until you turn it on. Way2Go still asks about text, about programs, scripts and similar
+  files, and when storage space is getting low, and a PIN still counts.
+- **Hide this device**, in Settings, for public Wi-Fi: nearby devices no longer see its name or fingerprint.
+  You can still send. Devices you trust can send to you if they know the address, and others while your QR code
+  is on screen. Hidden is not undetectable: that some device uses this address can still be seen.
+- Command line: `receive --visible-to <fingerprint>` hides from everyone but that device.
+
+### Changed
+
+- A file that is already in the save folder with the same name and content is not saved a second time as
+  `photo (1).jpg`, up to 1 GB per file (256 MB from a device you do not trust). Between devices that trust
+  each other, such files are not even sent. Both sides show them as already there.
+- A sender that stopped in the middle can start again at once, without hearing that the other device is busy.
+
+### Security
+
+- Windows: files from devices you do not trust are marked as downloaded, so that SmartScreen and Office's
+  Protected View check them when you open them (W2G-28). Drives formatted as FAT or exFAT cannot store the mark.
+- Every connection now uses a new throwaway certificate, so a device can no longer be recognised by it.
+- If the settings cannot be read, Way2Go starts hidden and accepts nothing automatically until you have
+  checked them.
+
+### Fixed
+
+- A device you removed from the trusted ones could come back if its name changed at the same moment.
+- Two changes saved at the same moment could get in each other's way.
+
 ## 0.5.0
 
 Version 0.5.0 sends the same files or text to several devices at once, and remembers groups of devices you

@@ -82,7 +82,10 @@ void main() {
     expect(find.text('Sending…'), findsOneWidget);
     expect(find.textContaining('1 KB of 2 KB'), findsOneWidget);
 
-    backend.update(call.id, const SendUpdate.fileSent(fileId: '1'));
+    backend.update(
+      call.id,
+      const SendUpdate.fileSent(fileId: '1', alreadyThere: false),
+    );
     backend.update(call.id, const SendUpdate.done());
     await settle(tester);
     expect(find.text('Sent 1 file (2 KB)'), findsOneWidget);
@@ -91,6 +94,56 @@ void main() {
     await settle(tester);
     expect(find.text('Send to'), findsOneWidget);
   });
+
+  for (final (what, update) in [
+    (
+      'bytes',
+      SendUpdate.progress(
+        fileId: '2',
+        sent: BigInt.from(10),
+        size: BigInt.from(2048),
+      ),
+    ),
+    (
+      'a file that is there already',
+      const SendUpdate.fileSent(fileId: '2', alreadyThere: true),
+    ),
+  ]) {
+    testWidgets('$what of one file end the reconnecting of all', (
+      tester,
+    ) async {
+      final backend = await pumpApp(tester);
+      backend.emit(NodeEvent.deviceFound(device: phone()));
+      await settle(tester);
+      await tester.tap(find.text('Pixel'));
+      await settle(tester);
+      final id = backend.sendCalls.last.id;
+      backend
+        ..update(
+          id,
+          SendUpdate.prepared(
+            files: [for (final f in '123'.split('')) file(f, '$f.jpg', 2048)],
+            totalSize: BigInt.from(3 * 2048),
+          ),
+        )
+        ..update(id, const SendUpdate.accepted());
+      for (final f in '123'.split('')) {
+        backend.update(id, SendUpdate.reconnecting(fileId: f, attempt: 1));
+      }
+      await settle(tester);
+      expect(find.text('Reconnecting…'), findsOneWidget);
+      // The others wait for their turn, which may take as long as this file.
+      backend.update(id, update);
+      await settle(tester);
+      expect(find.text('Reconnecting…'), findsNothing);
+      backend.update(
+        id,
+        const SendUpdate.reconnecting(fileId: '3', attempt: 1),
+      );
+      await settle(tester);
+      expect(find.text('Reconnecting…'), findsOneWidget);
+    });
+  }
 
   testWidgets('a dropped connection shows reconnecting until bytes move', (
     tester,
@@ -217,6 +270,7 @@ void main() {
       files: [file('1', 'a.jpg', 1024), file('2', 'b.jpg', 1024)],
       totalSize: BigInt.from(2048),
       enoughSpace: true,
+      ampleSpace: true,
     );
 
     testWidgets('an offer opens the prompt; accepting shows progress', (
@@ -252,6 +306,7 @@ void main() {
             session: 's1',
             fileId: '1',
             path: '/in/a.jpg',
+            alreadyThere: false,
           ),
         )
         ..emit(
@@ -259,6 +314,7 @@ void main() {
             session: 's1',
             fileId: '2',
             path: '/in/b.jpg',
+            alreadyThere: false,
           ),
         )
         ..emit(const NodeEvent.incomingFinished(session: 's1'));

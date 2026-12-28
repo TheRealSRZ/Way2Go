@@ -193,7 +193,7 @@ impl Sending {
         let mut reconnects = 0;
         while let Ok(event) = self.events.try_recv() {
             match event {
-                SendEvent::FileSent { file_id } => sent.push(file_id),
+                SendEvent::FileSent { file_id, .. } => sent.push(file_id),
                 SendEvent::Reconnecting { .. } => reconnects += 1,
                 _ => {}
             }
@@ -552,6 +552,7 @@ impl Raw {
             size: size as u64,
             mime: None,
             path: path.map(str::to_owned),
+            modified: None,
         });
         let request = OfferRequest {
             text: None,

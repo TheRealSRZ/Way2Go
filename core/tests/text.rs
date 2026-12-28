@@ -421,6 +421,7 @@ fn one_file() -> OfferRequest {
             size: 1,
             mime: None,
             path: None,
+            modified: None,
         }],
         text: None,
         pin: None,
@@ -617,6 +618,7 @@ async fn an_unverified_device_cannot_tell_text_from_files() {
                 source,
                 name: "secret.pdf".into(),
                 folder: None,
+                modified: None,
             };
             let mut options = SendOptions::new(DeviceInfo::new("Sender", DeviceType::Phone));
             options.pin = Some("4821".into());

@@ -55,6 +55,7 @@ NodeEvent offer() => NodeEvent.incomingOffer(
   ],
   totalSize: BigInt.from(2048),
   enoughSpace: true,
+  ampleSpace: true,
 );
 
 void main() {
@@ -260,6 +261,7 @@ void main() {
             session: 's1',
             fileId: '1',
             path: '/in/Trip/Day 1/a.jpg',
+            alreadyThere: false,
           ),
         )
         ..emit(

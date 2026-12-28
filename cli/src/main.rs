@@ -10,6 +10,7 @@
 
 mod share;
 
+use std::collections::HashSet;
 use std::io::Write as _;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::{Path, PathBuf};
@@ -22,7 +23,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use way2go_core::discovery::DEFAULT_PORT;
 use way2go_core::plain_text::readable;
-use way2go_core::transfer::{IncomingOffer, collect_files};
+use way2go_core::transfer::{IncomingOffer, OutgoingFile, collect_files};
 use way2go_core::uri::PairingUri;
 use way2go_core::{
     CodeConfirmation, DeviceInfo, DeviceType, Discovery, DiscoveryConfig, DiscoveryEvent,
@@ -64,6 +65,11 @@ enum Command {
         /// Accept every transfer without asking (for scripted tests only).
         #[arg(long)]
         yes: bool,
+        /// Stay hidden: announce nothing, and answer only the device with this fingerprint (64 hex
+        /// characters, as its own `way2go-cli id` shows). Can be given more than once. That
+        /// device needs this one's address or link, because it will not find it by itself.
+        #[arg(long, value_name = "FINGERPRINT")]
+        visible_to: Vec<String>,
     },
     /// Lists Way2Go devices on the network.
     Discover {
@@ -143,7 +149,18 @@ async fn main() -> Result<()> {
             port,
             pin,
             yes,
-        } => receive(identity, device, dir, port, pin, yes).await,
+            visible_to,
+        } => {
+            let visible_to = visible_to
+                .iter()
+                .map(|hex| Fingerprint::from_hex(hex))
+                .collect::<Result<HashSet<_>, _>>()
+                .context("--visible-to needs a fingerprint of 64 hex characters")?;
+            let mut config = ReceiverConfig::new(device, dir);
+            config.pin = pin;
+            config.visible_to = (!visible_to.is_empty()).then_some(visible_to);
+            receive(identity, config, port, yes).await
+        }
         Command::Discover { seconds, port } => {
             let peers = discover(&identity, &device, port, Duration::from_secs(seconds)).await?;
             if peers.is_empty() {
@@ -204,14 +221,12 @@ async fn main() -> Result<()> {
 
 async fn receive(
     identity: Arc<Identity>,
-    device: DeviceInfo,
-    dir: PathBuf,
+    config: ReceiverConfig,
     port: u16,
-    pin: Option<String>,
     yes: bool,
 ) -> Result<()> {
-    let mut config = ReceiverConfig::new(device.clone(), &dir);
-    config.pin = pin;
+    let (device, dir) = (config.device.clone(), config.save_dir.clone());
+    let hidden = config.visible_to.is_some();
     let (receiver, mut events) = Receiver::bind(
         identity.clone(),
         config,
@@ -225,22 +240,13 @@ async fn receive(
         receiver.local_addr().port(),
         DiscoveryConfig {
             port,
+            hidden,
             ..DiscoveryConfig::default()
         },
     )
     .with_context(|| format!("could not listen on UDP port {port}"))?;
 
-    let fingerprint = identity.fingerprint();
-    println!("Receiving as \"{}\" into {}", device.name, dir.display());
-    println!("Fingerprint: {}", fingerprint.to_hex());
-    for iface in net::lan_ipv4_interfaces() {
-        let link = PairingUri {
-            addr: SocketAddrV4::new(iface.ip, port),
-            fingerprint,
-        };
-        println!("  {:<12} {link}", iface.name);
-    }
-    println!("Press Ctrl+C to stop.\n");
+    print_receiving(identity.fingerprint(), &device, &dir, port, hidden);
 
     let mut progress = Progress::default();
     loop {
@@ -268,6 +274,8 @@ async fn receive(
             ReceiverEvent::Offer(offer) => {
                 print_offer(&offer);
                 progress = Progress::new(offer.total_size());
+                // Nobody is ever verified here, so every sender counts as a stranger: `accept`, not
+                // `accept_trusted`.
                 if !offer.enough_space {
                     offer.decline();
                     println!("Declined: there is not enough free space for these files.");
@@ -282,9 +290,13 @@ async fn receive(
             ReceiverEvent::Progress {
                 file_id, received, ..
             } => progress.update(&file_id, received),
-            ReceiverEvent::FileReceived { path, .. } => {
+            ReceiverEvent::FileReceived {
+                path,
+                already_there,
+                ..
+            } => {
                 progress.clear_line();
-                println!("Saved {}", path.display());
+                print_saved(&path, already_there);
             }
             ReceiverEvent::Interrupted { file_id, .. } => {
                 progress.clear_line();
@@ -309,6 +321,38 @@ async fn receive(
             }
         }
     }
+}
+
+fn print_saved(path: &Path, already_there: bool) {
+    let what = if already_there {
+        "Already there:"
+    } else {
+        "Saved"
+    };
+    println!("{what} {}", path.display());
+}
+
+/// Says who is receiving, where to, and how to reach this device.
+fn print_receiving(
+    fingerprint: Fingerprint,
+    device: &DeviceInfo,
+    dir: &Path,
+    port: u16,
+    hidden: bool,
+) {
+    println!("Receiving as \"{}\" into {}", device.name, dir.display());
+    println!("Fingerprint: {}", fingerprint.to_hex());
+    for iface in net::lan_ipv4_interfaces() {
+        let link = PairingUri {
+            addr: SocketAddrV4::new(iface.ip, port),
+            fingerprint,
+        };
+        println!("  {:<12} {link}", iface.name);
+    }
+    if hidden {
+        println!("Hidden from every device but those given with --visible-to.");
+    }
+    println!("Press Ctrl+C to stop.\n");
 }
 
 /// Prints received text without what could disguise it or steer the terminal.
@@ -386,14 +430,21 @@ async fn discover(
     Ok(discovery.peers())
 }
 
-async fn send(
-    identity: Arc<Identity>,
-    device: DeviceInfo,
+/// Who to send to.
+struct Target {
+    addr: SocketAddr,
+    /// What a link or the user says the receiver must prove.
+    verified: Option<Fingerprint>,
+    /// What discovery says, which proves nothing.
+    listed: Option<Fingerprint>,
+}
+
+async fn find(
+    identity: &Arc<Identity>,
+    device: &DeviceInfo,
     target: &str,
-    paths: &[PathBuf],
-    pin: Option<String>,
     expect: Option<&str>,
-) -> Result<()> {
+) -> Result<Target> {
     let mut verified = expect.map(Fingerprint::from_hex).transpose()?;
     let mut listed = None;
     let addr = if let Ok(link) = target.parse::<PairingUri>() {
@@ -405,7 +456,7 @@ async fn send(
         SocketAddr::new(ip, DEFAULT_PORT)
     } else {
         println!("Looking for \"{target}\"...");
-        let peers = discover(&identity, &device, DEFAULT_PORT, Duration::from_secs(4)).await?;
+        let peers = discover(identity, device, DEFAULT_PORT, Duration::from_secs(4)).await?;
         let wanted = target.to_lowercase();
         let peer = peers
             .into_iter()
@@ -416,6 +467,26 @@ async fn send(
         listed = Some(peer.fingerprint);
         peer.addr
     };
+    Ok(Target {
+        addr,
+        verified,
+        listed,
+    })
+}
+
+async fn send(
+    identity: Arc<Identity>,
+    device: DeviceInfo,
+    target: &str,
+    paths: &[PathBuf],
+    pin: Option<String>,
+    expect: Option<&str>,
+) -> Result<()> {
+    let Target {
+        addr,
+        verified,
+        listed,
+    } = find(&identity, &device, target, expect).await?;
     let confirmation = CodeConfirmation::new();
     let compares_code = verified.is_none();
     let recipient = match verified {
@@ -431,7 +502,7 @@ async fn send(
         bail!("nothing to send");
     }
     let total: u64 = files.iter().map(|f| f.size).sum();
-    let sizes: Vec<u64> = files.iter().map(|f| f.size).collect();
+    let listed = files.clone();
     let mut options = SendOptions::new(device);
     options.pin = pin;
 
@@ -449,6 +520,7 @@ async fn send(
     println!("Connecting to {addr}...");
     let mut progress = Progress::new(total);
     let mut sent_files = 0;
+    let mut there_files = 0;
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => cancel.cancel(),
@@ -472,8 +544,12 @@ async fn send(
                     }
                     println!("Waiting for the receiver to accept...");
                 }
-                Some(SendEvent::Accepted { .. }) => println!("Accepted, sending {} in {} file(s).", bytes(total), sizes.len()),
+                Some(SendEvent::Accepted { .. }) => println!("Accepted, sending {} in {} file(s).", bytes(total), listed.len()),
                 Some(SendEvent::Progress { file_id, sent, .. }) => progress.update(&file_id, sent),
+                Some(SendEvent::FileSent { file_id, already_there: true }) => {
+                    there_files += 1;
+                    progress.leave_out(&listed, &file_id);
+                }
                 Some(SendEvent::FileSent { .. }) => sent_files += 1,
                 Some(SendEvent::Reconnecting { file_id, attempt }) => {
                     progress.clear_line();
@@ -486,7 +562,10 @@ async fn send(
     progress.clear_line();
     match task.await? {
         Ok(_) => {
-            println!("Sent {sent_files} file(s): {}", progress.summary());
+            println!(
+                "Sent {sent_files} file(s), {there_files} already there: {}",
+                progress.summary()
+            );
             Ok(())
         }
         Err(e) => Err(e.into()),
@@ -539,6 +618,18 @@ impl Progress {
             bytes(per_second(done, secs))
         );
         let _ = std::io::stdout().flush();
+    }
+
+    /// Names a file that the receiver has already, and takes it off the total, so that it counts
+    /// neither as progress nor as speed. File ids are the places in `files`, from 1.
+    fn leave_out(&mut self, files: &[OutgoingFile], file_id: &str) {
+        let place = file_id.parse().ok().and_then(|id: usize| id.checked_sub(1));
+        if let Some(file) = place.and_then(|place| files.get(place)) {
+            self.total = self.total.saturating_sub(file.size);
+            self.clear_line();
+            let folder = file.folder.as_deref().unwrap_or("");
+            println!("Already there: {folder}{}", file.name);
+        }
     }
 
     fn clear_line(&mut self) {

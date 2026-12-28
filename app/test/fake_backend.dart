@@ -13,6 +13,20 @@ class FakeBackend implements Way2GoBackend {
       <({int id, SendTarget target, List<String> paths, String? pin})>[];
   final textCalls = <({int id, SendTarget target, String text, String? pin})>[];
   final responses = <(String, bool)>[];
+
+  /// The sessions that were answered with `trusted`.
+  final trustedResponses = <String>[];
+  Object? respondError;
+
+  /// Every call of [setHidden], in order.
+  final hiddenCalls = <({bool on, List<String>? visibleTo})>[];
+
+  /// Whom this device answers now: everyone if null, as the real core has it.
+  List<String>? answers;
+
+  /// What [setHidden] throws, for each call that must fail. As the real core does, it hides from
+  /// everyone all the same if it was to hide.
+  Object? Function(bool on, List<String>? visibleTo)? hiddenError;
   final cancelledSends = <int>[];
   final confirmedSends = <int>[];
   final allowedSenders = <List<String>?>[];
@@ -66,8 +80,14 @@ class FakeBackend implements Way2GoBackend {
   }
 
   @override
-  bool respondToOffer(String session, {required bool accept}) {
+  bool respondToOffer(
+    String session, {
+    required bool accept,
+    bool trusted = false,
+  }) {
+    if (respondError != null) throw respondError!;
     responses.add((session, accept));
+    if (trusted) trustedResponses.add(session);
     return offerStillWaiting;
   }
 
@@ -107,6 +127,17 @@ class FakeBackend implements Way2GoBackend {
   bool confirmSend(int id) {
     confirmedSends.add(id);
     return true;
+  }
+
+  @override
+  void setHidden({required bool on, List<String>? visibleTo}) {
+    final error = hiddenError?.call(on, visibleTo);
+    if (error != null) {
+      if (on) answers = const [];
+      throw error;
+    }
+    answers = on ? visibleTo : null;
+    hiddenCalls.add((on: on, visibleTo: visibleTo));
   }
 
   @override

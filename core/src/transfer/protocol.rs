@@ -39,6 +39,11 @@ pub const MAX_BATCH_BODY: u64 =
 pub const FEATURE_TEXT: &str = "text";
 /// Longest text one offer may carry, in bytes of UTF-8.
 pub const MAX_TEXT_BYTES: usize = 64 << 10;
+/// Feature name for not sending files that the receiver has already (`docs/protocol.md`, "Files
+/// that are already there"). Not in v0.5.0 and older.
+pub const FEATURE_SKIP: &str = "skip";
+/// Most files in one [`SameRequest`].
+pub const MAX_SAME_FILES: usize = 128;
 /// Header that carries the bytes a receiver holds (`HEAD`) and where an upload starts (`PUT`).
 /// The name follows the IETF resumable uploads draft.
 pub const UPLOAD_OFFSET: &str = "upload-offset";
@@ -87,6 +92,10 @@ pub struct FileOffer {
     /// Relative folder for folder transfers, such as `Trip/Day 1/`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// When the file was last changed on the sending device, in Unix milliseconds, if known. The
+    /// sender can put anything here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<i64>,
 }
 
 /// `POST /api/v1/verify` body: who is asking, and nothing about the files.
@@ -170,6 +179,35 @@ pub struct OfferResponse {
     /// sender offered and the receiver supports. Empty before v0.2.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<String>,
+    /// Ids of files the receiver may have already, going by names and sizes alone. Only for a
+    /// sender its user has verified, in a session with the `"skip"` feature.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub have: Vec<String>,
+}
+
+/// `POST .../same` body: what the sender's files are, for those the receiver may have already.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SameRequest {
+    /// 1 to [`MAX_SAME_FILES`] different files of the offer.
+    pub files: Vec<SameFile>,
+}
+
+/// One file of a [`SameRequest`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SameFile {
+    /// File id from the offer.
+    pub id: String,
+    /// SHA-256 of the file's bytes, as the sender read them.
+    #[serde(with = "crate::hexser::array")]
+    pub sha256: [u8; 32],
+}
+
+/// `200` answer to a [`SameRequest`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SameResponse {
+    /// Ids of the files that the receiver has. They are done; every other file is still wanted.
+    #[serde(default)]
+    pub same: Vec<String>,
 }
 
 /// `POST .../complete` body.

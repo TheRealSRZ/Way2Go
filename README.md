@@ -74,9 +74,16 @@ the network. On Windows, allow Way2Go on **Private** networks when Windows Firew
   connection. Details in [docs/crypto.md](docs/crypto.md); risks and their status in
   [docs/threat-model.md](docs/threat-model.md).
 - **Warns about programs:** before you accept, Way2Go says which files can run code, and points out
-  names such as `invoice.pdf.exe`.
+  names such as `invoice.pdf.exe`. On Windows, files from devices you do not trust are marked as downloaded,
+  so that Windows checks them too.
 - **Trusted devices:** verify a device once and Way2Go recognises it from then on, warns if its
-  identity changes, and can accept files only from trusted devices.
+  identity changes, and can accept files only from trusted devices. For those you choose, it can accept
+  files without asking; this is off until you turn it on.
+- **Hidden on public Wi-Fi:** one switch, and nearby devices no longer see this device's name or fingerprint.
+  It can still send, and receive from devices you trust or that scan your QR code. Hidden is not undetectable:
+  see [docs/networking.md](docs/networking.md#hidden-mode).
+- **Keeps dates, skips copies:** files keep the date they were last changed, and a file that is already there
+  is not saved again as `photo (1).jpg`.
 - **Finds devices on its own:** signed discovery over multicast, with QR pairing codes, typed IP
   addresses and a network scan for networks that block multicast. It follows network changes,
   such as turning on a hotspot, without a restart. A device never lists itself, and virtual
@@ -206,6 +213,7 @@ cd app && flutter_rust_bridge_codegen generate
 | 10. v0.4 | Send to a browser, text and links, faster small files, Android 17, warnings about programs (done) |
 | 11. v0.4.1 | A Windows app that uses the whole window, with facts for power users (done) |
 | 12. v0.5 | Sending to several devices at once, with saved groups (done) |
+| 13. v0.6 | File dates, no second copies, automatic accepting from chosen devices, hidden mode, Windows checks for files from others (done) |
 
 ## Contributing
 

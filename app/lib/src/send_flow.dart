@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n.dart';
+import 'picked_copies.dart';
 import 'rust/api/types.dart';
 import 'screens/write_text_screen.dart';
 import 'screens/send_group_screen.dart';
@@ -105,8 +107,10 @@ Future<List<PlatformFile>> _pickFiles(
   Timer? wait;
   Route<void>? busy;
   try {
-    return await FilePicker.pickFiles(
+    final files = await FilePicker.pickFiles(
       dialogTitle: title,
+      // With these the picker says which file each copy was made from. It copies as before.
+      androidOptions: const FilePickerAndroidOptions(),
       onFileLoading: (status) {
         if (status != FilePickerStatus.picking || wait != null) return;
         // Small files are ready before anyone could read it.
@@ -121,6 +125,8 @@ Future<List<PlatformFile>> _pickFiles(
         });
       },
     );
+    await keepPickedDates(files);
+    return files;
   } finally {
     wait?.cancel();
     final route = busy;

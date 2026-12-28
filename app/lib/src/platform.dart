@@ -92,6 +92,15 @@ class AndroidPlatform {
   Future<void> scanMediaFile(String path) =>
       _call('scanMediaFile', {'path': path});
 
+  /// Gives the file picker's copies the dates of the files they were made from: [originals] has the
+  /// `content://` address of each by the path of its copy. A copy whose original has no known date
+  /// keeps its own. Ends within 8 seconds, see `FileDates.kt`.
+  Future<void> keepFileDates(Map<String, String> originals) async {
+    if (originals.isNotEmpty) {
+      await _call<void>('keepFileDates', {'originals': originals});
+    }
+  }
+
   /// The language chosen for Way2Go in the Android settings, on Android 13 and newer: a language
   /// code, or "system" if there is no choice. Null where Android has no such setting.
   Future<String?> language() => _call<String>('language');

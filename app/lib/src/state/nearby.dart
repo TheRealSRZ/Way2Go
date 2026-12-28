@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../android/local_network.dart';
 import '../rust/api/types.dart';
 import 'providers.dart';
+import 'settings.dart';
 
 /// The list of devices this one can send to.
 class NearbyState {
@@ -88,6 +89,13 @@ class NearbyNotifier extends Notifier<NearbyState> {
           ref.read(backendProvider).refresh();
           _scanLater(ref.read(autoScanDelayProvider));
         }
+      })
+      ..listen(settingsProvider.select((s) => s.hidden), (_, hidden) {
+        // What was left undone while this device was hidden.
+        if (!hidden) {
+          ref.read(backendProvider).refresh();
+          _scanLater(ref.read(autoScanDelayProvider));
+        }
       });
     return NearbyState(
       discovered: {
@@ -129,10 +137,14 @@ class NearbyNotifier extends Notifier<NearbyState> {
 
   /// Announces this device and scans the local /24 networks. Returns how many devices the
   /// scan found.
+  ///
+  /// Does nothing while this device is hidden: whoever is asked learns that it is there.
   Future<int> scan() async {
     // Hundreds of connections that Android would drop are only a waste of battery; the home screen
     // says what to do.
-    if (state.scanning || ref.read(localNetworkProvider).isBlocked) {
+    if (state.scanning ||
+        ref.read(localNetworkProvider).isBlocked ||
+        ref.read(settingsProvider).hidden) {
       return 0;
     }
     final backend = ref.read(backendProvider);

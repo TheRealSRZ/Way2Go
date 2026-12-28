@@ -397,6 +397,29 @@ Needs three devices, such as a PC, a laptop and a phone.
 | SD8 NV | One device has 0.4.1, another 0.3.3 | Files arrive on both. Text says that the older one cannot show it | | |
 | SD9 NV | Time a 1 GB file to one device, then to two at once on the same Wi-Fi | About twice as long in all, not much more | | |
 
+## 32. Dates, copies, automatic accepting and hiding (v0.6.0)
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| DT1 NV | Phone→PC and PC→phone: send old photos and a folder | The date changed is that of the original, and the phone's gallery sorts them by it | | |
+| DT2 NV | Phone: share a photo from the gallery, pick one with the file picker, and pick one from a cloud app while offline | The first two keep their date. For the last one, "preparing" closes within about 10 seconds after the picker is done | | |
+| MW1 NV | Windows, NTFS: receive a `.docx` and a small `.exe` from a device that is not trusted, then open them | **Properties** shows that the file came from another computer. Word opens Protected View, and Windows warns before the program | | |
+| MW2 NV | The same from a trusted device, and with a FAT or exFAT stick as the save folder | Files arrive without the mark, and no error | | |
+| SK1 NV | Trusted devices: send **F** twice | The second time takes moments, all files say that they are already there, and there are no `(1)` copies | | |
+| SK2 NV | Change one file in the folder, keep its size, send again | Only that file is sent, and it is saved under a new name | | |
+| SK3 NV | Android: send a file again that another app put in the save folder | It is not saved twice, or a numbered copy appears if Android does not let Way2Go read it. Nothing is lost | | |
+| SK4 NV | Close the sending app by force while it compares a large file, open it, send again | The receiver asks again at once, no "busy" | | |
+| AA1 NV | Turn on **Accept files automatically** for the phone, send photos with the PC's window open, minimised and in the notification area | They are saved without a question, and a notification says so | | |
+| AA2 NV | Phone receives automatically with Way2Go open, in the background and with the screen locked | Saved, or a notification asks to open Way2Go. Nothing is lost | | |
+| AA3 | From that device: send text, an `.apk`, and a file that leaves under 1 GB free | Way2Go asks each time | | |
+| AA4 | Remove trust, trust the device again | The switch is off | | |
+| HM1 NV | Hide the PC, look at the phone's list, scan from the phone, enter the PC's address on a phone that is not trusted | Gone within 16 seconds, not found, "unreachable" | | |
+| HM2 NV | Send to the hidden PC from a trusted phone by address | It works | | |
+| HM3 NV | Hidden: open the QR code page and scan it with a device that is not trusted, close the page while files arrive | The transfer finishes. A second one after that does not connect | | |
+| HM4 NV | Hidden: restart Way2Go, change Wi-Fi, turn a hotspot on | Still hidden each time | | |
+| HM5 NV | Choose **Show this device** | Back in the other list within a few seconds | | |
+| CO1 NV | One device with 0.5.0, one with 0.6.0, both directions | Files arrive as before | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

@@ -13,6 +13,7 @@ IncomingTransfer incoming(
   Map<String, String> saved = const {},
   Map<String, String> failed = const {},
   bool byPeer = false,
+  bool here = false,
   IncomingTransfer? paused,
 }) => IncomingTransfer(
   session: session,
@@ -26,6 +27,7 @@ IncomingTransfer incoming(
   saved: saved,
   failed: failed,
   cancelledByPeer: byPeer,
+  endedHere: here,
   paused: paused,
 );
 
@@ -97,7 +99,7 @@ void main() {
     'says nothing about what the user ended, or an offer that went away',
     () {
       expect(received(incoming(IncomingStatus.receiving)), isNull);
-      expect(received(incoming(IncomingStatus.cancelled)), isNull);
+      expect(received(incoming(IncomingStatus.cancelled, here: true)), isNull);
       expect(
         received(
           incoming(IncomingStatus.cancelled, byPeer: true),
@@ -179,12 +181,29 @@ void main() {
     test('stays quiet once the user cancelled, whatever still arrives', () {
       final feed = NoticeFeed();
       kinds(feed, incoming(IncomingStatus.receiving));
-      expect(kinds(feed, incoming(IncomingStatus.cancelled)), isEmpty);
+      expect(
+        kinds(feed, incoming(IncomingStatus.cancelled, here: true)),
+        isEmpty,
+      );
       expect(
         kinds(feed, incoming(IncomingStatus.cancelled, byPeer: true)),
         isEmpty,
       );
       expect(kinds(feed, incoming(IncomingStatus.finished)), isEmpty);
+    });
+
+    test('announces a transfer that Way2Go itself had to end', () {
+      final feed = NoticeFeed();
+      kinds(feed, incoming(IncomingStatus.receiving));
+      expect(kinds(feed, incoming(IncomingStatus.cancelled)), [
+        NoticeKind.ended,
+      ]);
+      // Also if nothing was seen of it before.
+      final automatic = incoming(
+        IncomingStatus.cancelled,
+        session: 's2',
+      ).copyWith(autoAccepted: true);
+      expect(kinds(feed, automatic), [NoticeKind.ended]);
     });
 
     test('announces a transfer that ended behind another offer', () {

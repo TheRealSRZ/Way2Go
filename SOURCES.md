@@ -2,7 +2,7 @@
 
 The standards, research, documentation, software and other resources used to make Way2Go, in APA 7 style,
 with what each one was used for. Links were checked on 25 December 2026, and
-those added for 0.4.0 on 26 December 2026.
+those added for 0.4.0 on 26 December 2026 and for 0.6.0 on 28 December 2026.
 
 **What this list covers.** It was put together from this repository, its pull requests and the project's
 plan and notes. Pages that were read during development but never written down cannot be recovered, so
@@ -134,6 +134,15 @@ Used for finding devices and moving files. See [docs/networking.md](docs/network
 - Android Developers. (2026, December 17). *WifiManager.MulticastLock*. Google. <https://developer.android.com/reference/android/net/wifi/WifiManager.MulticastLock> †<br>
   **Used for:** Receiving discovery messages on phones, which Android otherwise drops.
 
+- Android Developers. (2026, December 17). *CancellationSignal*. Google. <https://developer.android.com/reference/android/os/CancellationSignal> †<br>
+  **Used for:** Giving up on another app that does not answer when asked for the date of a file.
+
+- Android Developers. (2026, December 17). *DocumentsContract.Document*. Google. <https://developer.android.com/reference/android/provider/DocumentsContract.Document> †<br>
+  **Used for:** The date of files that are picked or shared from other apps.
+
+- Android Developers. (2026, December 17). *MediaStore.MediaColumns*. Google. <https://developer.android.com/reference/android/provider/MediaStore.MediaColumns> †<br>
+  **Used for:** The same dates for photos and videos from the gallery.
+
 - Android Developers. (2026, December 21). *CameraX overview*. Google. <https://developer.android.com/media/camera/camerax> †<br>
   **Used for:** The QR code scanner's camera.
 
@@ -207,6 +216,9 @@ Used for finding devices and moving files. See [docs/networking.md](docs/network
 
 - Microsoft. (2024, May 29). *Shell_NotifyIconW function (shellapi.h)*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyiconw> †<br>
   **Used for:** The icon in the notification area.
+
+- Microsoft. (2025, February 10). *[MS-FSCC]: Zone.Identifier stream name*. Microsoft Learn. <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fscc/6e3f7352-d11c-4d76-8c39-2516a9df36e8><br>
+  **Used for:** The mark that tells Windows a file came from somewhere else, for files from devices that are not trusted.
 
 - Microsoft. (2025, February 5). *Identify and interrupt downloads of potentially dangerous files*. Microsoft Learn. <https://learn.microsoft.com/en-us/deployedge/microsoft-edge-security-downloads-interruptions><br>
   **Used for:** The same list, compared with what Edge warns about.
@@ -305,7 +317,7 @@ Every library Way2Go names directly in a `Cargo.toml`, at the version in `Cargo.
 - RustCrypto. (2026, November 17). *zeroize* (Version 1.9.2) [Computer software]. crates.io. <https://crates.io/crates/zeroize/1.9.2><br>
   **Used for:** Wiping secret keys from memory.
 
-- Ryhl, A. (2026, December 20). *tokio* (Version 1.55.0) [Computer software]. crates.io. <https://crates.io/crates/tokio/1.55.0><br>
+- Ryhl, A. (2026, December 27). *tokio* (Version 1.55.1) [Computer software]. crates.io. <https://crates.io/crates/tokio/1.55.1><br>
   **Used for:** Running many network tasks at once.
 
 - Ryhl, A. (2026, November 17). *bytes* (Version 1.12.2) [Computer software]. crates.io. <https://crates.io/crates/bytes/1.12.2><br>
@@ -323,7 +335,7 @@ Every library Way2Go names directly in a `Cargo.toml`, at the version in `Cargo.
 - Tolnay, D. (2026, November 23). *anyhow* (Version 1.0.105) [Computer software]. crates.io. <https://crates.io/crates/anyhow/1.0.105><br>
   **Used for:** Error handling in the bridge and command-line tool.
 
-- Tolnay, D. (2026, December 23). *thiserror* (Version 2.0.24) [Computer software]. crates.io. <https://crates.io/crates/thiserror/2.0.24><br>
+- Tolnay, D. (2026, December 28). *thiserror* (Version 2.0.27) [Computer software]. crates.io. <https://crates.io/crates/thiserror/2.0.27><br>
   **Used for:** Error types in the core.
 
 ## 6. App framework and libraries (Flutter, Dart and Android)
@@ -398,6 +410,9 @@ The author of a Dart package is its verified publisher on pub.dev.
 
 - tools.dart.dev. (2026, December 16). *build_runner* (Version 2.17.2) [Computer software]. pub.dev. <https://pub.dev/packages/build_runner/versions/2.17.2><br>
   **Used for:** Running the code generator.
+
+- victorcarreras.dev. (2026, December 13). *android_file_picker* (Version 2.4.1) [Computer software]. pub.dev. <https://pub.dev/packages/android_file_picker/versions/2.4.1><br>
+  **Used for:** The Android half of `file_picker`, used directly since 0.6.0 to find the original of a picked file and keep its date.
 
 - victorcarreras.dev. (2026, December 13). *file_picker* (Version 13.6.3) [Computer software]. pub.dev. <https://pub.dev/packages/file_picker/versions/13.6.3><br>
   **Used for:** Choosing files and folders.
@@ -678,7 +693,23 @@ Read on 22 December 2026 for [docs/distribution.md](docs/distribution.md), which
 - Microsoft. (n.d.). *WinGetCreate*. GitHub. Retrieved December 25, 2026, from <https://github.com/microsoft/winget-create><br>
   **Used for:** A tool the guide suggests for sending the files.
 
+## 11. What people miss in similar apps
+
+Read on 28 December 2026 to choose what 0.6.0 improves.
+
+- LocalSend. (n.d.). *Issue 650* (dates of received files) and *Issue 1729* (dates of photos shared from the gallery). GitHub. Retrieved December 28, 2026, from <https://github.com/localsend/localsend/issues/650> and <https://github.com/localsend/localsend/issues/1729><br>
+  **Used for:** Keeping the date of each file.
+
+- LocalSend. (n.d.). *Issue 443* (large transfers that start over) and *Issue 2478* (files with the same name). GitHub. Retrieved December 28, 2026, from <https://github.com/localsend/localsend/issues/443> and <https://github.com/localsend/localsend/issues/2478><br>
+  **Used for:** Skipping files that are already there.
+
+- LocalSend. (n.d.). *Pull request 1305* (accepting from favourites only). GitHub. Retrieved December 28, 2026, from <https://github.com/localsend/localsend/pull/1305><br>
+  **Used for:** Why accepting automatically needs a proven identity, which Way2Go's trusted devices have.
+
+- Tenable. (n.d.). *CVE-2025-54792*. Retrieved December 28, 2026, from <https://www.tenable.com/cve/CVE-2025-54792><br>
+  **Used for:** Checking that a known attack on a similar app, posing as another device, does not work here.
+
 ## Keeping this list up to date
 
 When you add a library, or rely on a new standard, article or documentation page, add it here in the same
-pull request with a sentence on what it was used for. Version numbers are those of the code for Way2Go 0.4.0.
+pull request with a sentence on what it was used for. Version numbers are those of the code for Way2Go 0.6.0.

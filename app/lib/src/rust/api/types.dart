@@ -116,6 +116,12 @@ class NodeConfig {
   /// the device can still find others and send; see `Way2GoNode::set_receiving`.
   final bool receiving;
 
+  /// Whether to start hidden; see `Way2GoNode::set_hidden`.
+  final bool hidden;
+
+  /// While hidden, the only devices that get an answer; see `Way2GoNode::set_hidden`.
+  final List<String>? visibleTo;
+
   const NodeConfig({
     required this.secret,
     required this.deviceName,
@@ -125,6 +131,8 @@ class NodeConfig {
     this.pin,
     this.allowedSenders,
     required this.receiving,
+    required this.hidden,
+    this.visibleTo,
   });
 
   @override
@@ -136,7 +144,9 @@ class NodeConfig {
       port.hashCode ^
       pin.hashCode ^
       allowedSenders.hashCode ^
-      receiving.hashCode;
+      receiving.hashCode ^
+      hidden.hashCode ^
+      visibleTo.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -150,7 +160,9 @@ class NodeConfig {
           port == other.port &&
           pin == other.pin &&
           allowedSenders == other.allowedSenders &&
-          receiving == other.receiving;
+          receiving == other.receiving &&
+          hidden == other.hidden &&
+          visibleTo == other.visibleTo;
 }
 
 @freezed
@@ -228,6 +240,9 @@ sealed class NodeEvent with _$NodeEvent {
     /// declined, which tells the sender why.
     required bool enoughSpace,
 
+    /// Whether plenty of room is left after the files. If not, only the user may accept.
+    required bool ampleSpace,
+
     /// If text is on offer, how many characters it has; there are no files then. The text
     /// itself comes with `IncomingText`, once the user has accepted.
     int? textChars,
@@ -267,6 +282,10 @@ sealed class NodeEvent with _$NodeEvent {
 
     /// Where it was saved.
     required String path,
+
+    /// This device had the very same file under that name already, so there is no second
+    /// copy, and its bytes may not have been sent at all.
+    required bool alreadyThere,
   }) = NodeEvent_FileReceived;
 
   /// The sender's connection dropped during a file. Its data so far is kept while the
@@ -519,6 +538,9 @@ sealed class SendUpdate with _$SendUpdate {
   const factory SendUpdate.fileSent({
     /// File id.
     required String fileId,
+
+    /// The receiver had the very same file already, so it was not sent.
+    required bool alreadyThere,
   }) = SendUpdate_FileSent;
 
   /// Every file arrived intact.

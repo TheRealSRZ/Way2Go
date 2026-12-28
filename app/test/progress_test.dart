@@ -28,8 +28,12 @@ NodeEvent _progress(String id, int bytes) => NodeEvent.incomingProgress(
   size: BigInt.from(1000),
 );
 
-NodeEvent _arrived(String id) =>
-    NodeEvent.fileReceived(session: 's1', fileId: id, path: '/x/$id');
+NodeEvent _arrived(String id) => NodeEvent.fileReceived(
+  session: 's1',
+  fileId: id,
+  path: '/x/$id',
+  alreadyThere: false,
+);
 
 /// Offers `count` files of 1000 bytes each and accepts them.
 Future<void> _receive(
@@ -47,6 +51,7 @@ Future<void> _receive(
       files: [for (var i = 0; i < count; i++) file('$i', '$i.jpg', 1000)],
       totalSize: BigInt.from(count * 1000),
       enoughSpace: true,
+      ampleSpace: true,
     ),
   );
   await settle(tester);
@@ -235,7 +240,7 @@ void main() {
             size: BigInt.from(1000),
           ),
         )
-        ..update(run, SendUpdate.fileSent(fileId: '$i'));
+        ..update(run, SendUpdate.fileSent(fileId: '$i', alreadyThere: false));
     }
     await settle(tester);
     var t = container.read(sendQueueProvider).single;

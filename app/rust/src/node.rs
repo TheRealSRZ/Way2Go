@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 use tokio::runtime::Handle;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use way2go_core::discovery::DEFAULT_PORT;
@@ -51,8 +51,12 @@ pub struct Node {
     receiver_config: Mutex<ReceiverConfig>,
     /// The TCP port receiving tries first.
     preferred_port: u16,
-    /// Discovery settings, for restarts.
+    /// Discovery settings, for restarts. Whether this device is hidden is in `hidden`.
     discovery_config: DiscoveryConfig,
+    /// Whether this device is hidden (see [`Node::set_hidden`]). Changed and read for a restart
+    /// only while `receiver_config` is locked, which also holds the devices that see it anyway.
+    /// Scans watch it, to stop as soon as it is hidden.
+    hidden: watch::Sender<bool>,
     /// Where every discovery and receiver instance sends its events, so [`Node::listen`] sees
     /// one stream across restarts.
     pipes: EventPipes,
@@ -118,7 +122,7 @@ impl Node {
     /// [`Node::start`] with explicit discovery settings, so tests can keep to loopback.
     pub(crate) async fn start_with(
         mut config: NodeConfig,
-        discovery: DiscoveryConfig,
+        mut discovery: DiscoveryConfig,
     ) -> Result<Self> {
         let identity = Arc::new(load_identity(&mut config.secret)?);
         let device = DeviceInfo::new(&config.device_name, config.device_kind.into());
@@ -126,6 +130,10 @@ impl Node {
         receiver_config.protected_dirs = program_dir().into_iter().collect();
         receiver_config.pin = config.pin.filter(|p| !p.is_empty());
         receiver_config.only_from = parse_allowed(config.allowed_senders)?;
+        discovery.hidden = config.hidden;
+        if config.hidden {
+            receiver_config.visible_to = parse_allowed(config.visible_to)?;
+        }
         if !config.receiving {
             // The receiver normally creates the folder; check it can be used all the same.
             std::fs::create_dir_all(&receiver_config.save_dir)
@@ -158,6 +166,7 @@ impl Node {
             receiver_config: Mutex::new(receiver_config),
             preferred_port: config.port,
             discovery_config: discovery,
+            hidden: watch::Sender::new(config.hidden),
             pipes,
             switching: tokio::sync::Mutex::new(()),
             pending_events: Mutex::new(Some((discovery_events, receiver_events))),
@@ -211,6 +220,43 @@ impl Node {
         Ok(())
     }
 
+    /// Hides this device or shows it again; see [`crate::api::node::Way2GoNode::set_hidden`].
+    ///
+    /// If `visible_to` is not valid while hiding, this fails, but the device is hidden all the
+    /// same, from everyone: an error must not leave it in view.
+    ///
+    /// A running scan stops. Sends go on, and so do transfers and questions already on this
+    /// device's screen (see [`Receiver::set_visible_to`]).
+    pub fn set_hidden(&self, hidden: bool, visible_to: Option<Vec<String>>) -> Result<()> {
+        let (visible_to, outcome) = if !hidden {
+            (None, Ok(()))
+        } else {
+            match parse_allowed(visible_to) {
+                Ok(list) => (list, Ok(())),
+                Err(e) => (Some(HashSet::new()), Err(e)),
+            }
+        };
+        // Held throughout, so that a receiver or discovery starting meanwhile cannot miss the
+        // change.
+        let mut config = lock(&self.receiver_config);
+        config.visible_to.clone_from(&visible_to);
+        self.hidden.send_replace(hidden);
+        let set_visible_to = || {
+            if let Some(receiver) = lock(&self.receiver).as_ref() {
+                receiver.set_visible_to(visible_to);
+            }
+        };
+        // In this order, whoever hears the first hello after this also gets an answer.
+        if hidden {
+            lock(&self.discovery).set_hidden(true);
+            set_visible_to();
+        } else {
+            set_visible_to();
+            lock(&self.discovery).set_hidden(false);
+        }
+        outcome
+    }
+
     /// Sends every event to `emit`. Only the first call has an effect.
     pub fn listen(&self, emit: Emit<NodeEvent>) {
         let Some((mut found, mut incoming)) = lock(&self.pending_events).take() else {
@@ -246,7 +292,7 @@ impl Node {
             .collect()
     }
 
-    /// Announces this device now instead of waiting for the next interval.
+    /// Announces this device now instead of waiting for the next interval. Not while it is hidden.
     pub fn refresh(&self) {
         lock(&self.discovery).announce_now();
     }
@@ -276,16 +322,21 @@ impl Node {
     /// Probes every address on this device's local networks (see
     /// [`way2go_core::scan::lan_scan_targets`]): the fallback when the network drops multicast.
     /// Every device returned has proven its fingerprint.
+    ///
+    /// Finds nothing while this device is hidden: a probe proves this device's own identity to
+    /// whoever is at that address.
     pub async fn scan(&self, port: u16) -> Vec<NearbyDevice> {
         let targets = way2go_core::scan::lan_scan_targets(port);
         self.probe_all(targets, way2go_core::scan::MAX_CONCURRENCY)
             .await
     }
 
-    /// Looks up one address the user typed, such as `192.168.1.20` or `192.168.1.20:52020`.
+    /// Looks up one address the user typed, such as `192.168.1.20` or `192.168.1.20:52020`. Also
+    /// works while this device is hidden, and then tells only the device at that address who it is.
     pub async fn lookup(&self, address: &str) -> Result<NearbyDevice> {
         let addr = parse_address(address)?;
-        // A UDP hello too, so the device also appears in the discovered list.
+        // A UDP hello too, so the device also appears in the discovered list. Discovery leaves it
+        // out while this device is hidden.
         lock(&self.discovery).probe(SocketAddr::new(addr.ip(), DEFAULT_PORT));
         let identity = self.identity.clone();
         let hits =
@@ -306,10 +357,21 @@ impl Node {
 
     async fn probe_all(&self, targets: Vec<SocketAddr>, concurrency: usize) -> Vec<NearbyDevice> {
         let identity = self.identity.clone();
+        let mut hidden = self.hidden.subscribe();
         let hits = self
             .runtime
             .spawn(async move {
-                way2go_core::scan::scan(&identity, targets, PROBE_TIMEOUT, concurrency).await
+                tokio::select! {
+                    // First, so that nothing is sent if this device is hidden already.
+                    biased;
+                    _ = hidden.wait_for(|hidden| *hidden) => Vec::new(),
+                    hits = way2go_core::scan::scan(
+                        &identity,
+                        targets,
+                        PROBE_TIMEOUT,
+                        concurrency,
+                    ) => hits,
+                }
             })
             .await
             .unwrap_or_default();
@@ -326,14 +388,16 @@ impl Node {
 
     /// Accepts or declines a waiting offer, or declines a sender whose user is still comparing
     /// codes. Returns `false` if it is no longer waiting.
-    pub fn respond_to_offer(&self, session: &str, accept: bool) -> bool {
+    pub fn respond_to_offer(&self, session: &str, accept: bool, trusted: bool) -> bool {
         let Some(offer) = lock(&self.offers).remove(session) else {
             return !accept
                 && lock(&self.receiver)
                     .as_ref()
                     .is_some_and(|r| r.decline(session));
         };
-        if accept {
+        if accept && trusted {
+            offer.accept_trusted();
+        } else if accept {
             offer.accept();
         } else {
             offer.decline();
@@ -343,7 +407,7 @@ impl Node {
 
     /// Cancels an incoming transfer and deletes its partial files.
     pub fn cancel_incoming(&self, session: &str) -> bool {
-        if self.respond_to_offer(session, false) {
+        if self.respond_to_offer(session, false, false) {
             return true;
         }
         lock(&self.receiver)
@@ -484,7 +548,10 @@ impl Node {
             return Ok(());
         }
         let bound = if on {
-            let config = lock(&self.receiver_config).clone();
+            let mut config = lock(&self.receiver_config).clone();
+            // Nobody gets an answer until the settings below are in force: this device may be
+            // hidden while the server starts.
+            config.visible_to = Some(HashSet::new());
             Some(bind_receiver(self.identity.clone(), config, self.preferred_port).await?)
         } else {
             // Nobody can accept these any more; tell their senders now instead of letting
@@ -498,11 +565,16 @@ impl Node {
         };
         let service_port = bound.as_ref().map_or(0, |(r, _)| r.local_addr().port());
         let device = lock(&self.device).clone();
+        // Held until both are swapped, so that neither misses a change of these settings.
+        let config = lock(&self.receiver_config);
         let (discovery, discovery_events) = Discovery::start(
             &self.identity,
             &device,
             service_port,
-            self.discovery_config.clone(),
+            DiscoveryConfig {
+                hidden: *self.hidden.borrow(),
+                ..self.discovery_config.clone()
+            },
         )
         .context("could not start looking for devices")?;
 
@@ -535,14 +607,13 @@ impl Node {
             receiver
         });
         // Dropping the old receiver stops its server and every connection it was serving.
-        let old = {
-            let config = lock(&self.receiver_config);
-            if let Some(receiver) = &receiver {
-                // The list may have changed since the settings were copied.
-                receiver.set_only_from(config.only_from.clone());
-            }
-            std::mem::replace(&mut *lock(&self.receiver), receiver)
-        };
+        if let Some(receiver) = &receiver {
+            // The lists may have changed since the settings were copied.
+            receiver.set_only_from(config.only_from.clone());
+            receiver.set_visible_to(config.visible_to.clone());
+        }
+        let old = std::mem::replace(&mut *lock(&self.receiver), receiver);
+        drop(config);
         drop(old);
         Ok(())
     }
@@ -750,7 +821,13 @@ fn send_update(event: SendEvent) -> SendUpdate {
             sent,
             size,
         },
-        SendEvent::FileSent { file_id } => SendUpdate::FileSent { file_id },
+        SendEvent::FileSent {
+            file_id,
+            already_there,
+        } => SendUpdate::FileSent {
+            file_id,
+            already_there,
+        },
     }
 }
 
@@ -858,6 +935,7 @@ fn receiver_event(
                 files: offer.files.iter().map(TransferFile::from).collect(),
                 total_size: offer.total_size(),
                 enough_space: offer.enough_space,
+                ample_space: offer.ample_space,
                 // At most 64 Ki characters, so it always fits.
                 text_chars: offer
                     .text_chars
@@ -885,10 +963,12 @@ fn receiver_event(
             session,
             file_id,
             path,
+            already_there,
         } => NodeEvent::FileReceived {
             session,
             file_id,
             path: path.display().to_string(),
+            already_there,
         },
         ReceiverEvent::FileFailed {
             session,
@@ -1001,6 +1081,8 @@ mod tests {
             pin: None,
             allowed_senders: None,
             receiving: true,
+            hidden: false,
+            visible_to: None,
         };
         // Loopback only: no multicast, so parallel tests cannot see each other.
         let discovery = DiscoveryConfig {
@@ -1138,7 +1220,7 @@ mod tests {
         assert_eq!(total_size, 5 + (3 << 20));
         assert_eq!(files.len(), 2);
         assert_eq!(files[1].folder.as_deref(), Some("Trip/"));
-        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(receiver.respond_to_offer(&session_of(&offer), true, false));
 
         let all = finish(&mut updates).await;
         assert!(
@@ -1193,8 +1275,8 @@ mod tests {
         let quick_offer = next_offer(&mut quick_events).await;
 
         // One that declines, and one that lets the others wait, change nothing for the third.
-        assert!(strict.respond_to_offer(&session_of(&strict_offer), false));
-        assert!(quick.respond_to_offer(&session_of(&quick_offer), true));
+        assert!(strict.respond_to_offer(&session_of(&strict_offer), false, false));
+        assert!(quick.respond_to_offer(&session_of(&quick_offer), true, false));
         assert_eq!(finish(&mut to_quick).await.last(), Some(&SendUpdate::Done));
         assert!(matches!(
             finish(&mut to_strict).await.last(),
@@ -1203,7 +1285,7 @@ mod tests {
                 ..
             })
         ));
-        assert!(slow.respond_to_offer(&session_of(&slow_offer), true));
+        assert!(slow.respond_to_offer(&session_of(&slow_offer), true, false));
         assert_eq!(finish(&mut to_slow).await.last(), Some(&SendUpdate::Done));
 
         for (events, inbox) in [
@@ -1231,9 +1313,9 @@ mod tests {
             vec![dir.path().join("a.txt").display().to_string()],
         );
         let offer = next_offer(&mut events).await;
-        assert!(receiver.respond_to_offer(&session_of(&offer), false));
+        assert!(receiver.respond_to_offer(&session_of(&offer), false, false));
         // A second answer finds nothing waiting.
-        assert!(!receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(!receiver.respond_to_offer(&session_of(&offer), true, false));
         let all = finish(&mut updates).await;
         assert!(matches!(
             all.last(),
@@ -1281,12 +1363,12 @@ mod tests {
         assert_eq!(code, shown);
         assert!(events.try_recv().is_err(), "the offer did not wait");
         // Too early to accept.
-        assert!(!receiver.respond_to_offer(&session, true));
+        assert!(!receiver.respond_to_offer(&session, true, false));
 
         assert!(sender.confirm_send(id));
         let offer = next_offer(&mut events).await;
         assert_eq!(session_of(&offer), session);
-        assert!(receiver.respond_to_offer(&session, true));
+        assert!(receiver.respond_to_offer(&session, true, false));
         assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
         assert!(!sender.confirm_send(id), "confirmed a send that ended");
         wait_for(&mut events, |e| {
@@ -1299,7 +1381,7 @@ mod tests {
         let NodeEvent::IncomingVerifying { session, .. } = events.recv().await.unwrap() else {
             panic!("expected the code comparison first")
         };
-        assert!(receiver.respond_to_offer(&session, false));
+        assert!(receiver.respond_to_offer(&session, false, false));
         sender.confirm_send(id);
         assert!(matches!(
             finish(&mut updates).await.last(),
@@ -1346,7 +1428,7 @@ mod tests {
             .unwrap();
         let mut updates = start();
         let offer = next_offer(&mut events).await;
-        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(receiver.respond_to_offer(&session_of(&offer), true, false));
         assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
     }
 
@@ -1395,7 +1477,7 @@ mod tests {
             matches!(e, NodeEvent::IncomingCancelled { session: s, by_peer: true } if *s == session)
         })
         .await;
-        assert!(!receiver.respond_to_offer(&session, true));
+        assert!(!receiver.respond_to_offer(&session, true, false));
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1506,7 +1588,7 @@ mod tests {
             unreachable!()
         };
         assert_eq!(sender_name, "Sender 2");
-        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(receiver.respond_to_offer(&session_of(&offer), true, false));
         assert!(matches!(
             finish(&mut updates).await.last(),
             Some(SendUpdate::Done)
@@ -1570,7 +1652,7 @@ mod tests {
         );
         // Events from the new server reach the same listener.
         let offer = next_offer(&mut events).await;
-        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(receiver.respond_to_offer(&session_of(&offer), true, false));
         assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
         assert_eq!(std::fs::read(chosen.join("a.txt")).unwrap(), b"again");
     }
@@ -1588,7 +1670,7 @@ mod tests {
         );
         let offer = next_offer(&mut events).await;
         receiver.set_receiving(false).await.unwrap();
-        assert!(!receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(!receiver.respond_to_offer(&session_of(&offer), true, false));
         let last = finish(&mut updates).await.pop();
         assert!(
             matches!(last, Some(SendUpdate::Failed { .. })),
@@ -1610,7 +1692,7 @@ mod tests {
         );
         let offer = next_offer(&mut events).await;
         let session = session_of(&offer);
-        assert!(receiver.respond_to_offer(&session, true));
+        assert!(receiver.respond_to_offer(&session, true, false));
         wait_for(&mut events, |e| {
             matches!(e, NodeEvent::IncomingProgress { .. })
         })
@@ -1645,6 +1727,8 @@ mod tests {
             pin: None,
             allowed_senders: None,
             receiving: false,
+            hidden: false,
+            visible_to: None,
         };
         let discovery = DiscoveryConfig {
             port: 0,
@@ -1665,7 +1749,7 @@ mod tests {
             vec![dir.path().join("a.txt").display().to_string()],
         );
         let offer = next_offer(&mut events).await;
-        assert!(other.respond_to_offer(&session_of(&offer), true));
+        assert!(other.respond_to_offer(&session_of(&offer), true, false));
         assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
     }
 
@@ -1748,6 +1832,8 @@ mod tests {
             pin: Some("4321".into()),
             allowed_senders: None,
             receiving: true,
+            hidden: false,
+            visible_to: None,
         };
         let shown = format!("{config:?}");
         assert!(!shown.contains("4321"), "{shown}");
@@ -1829,7 +1915,7 @@ mod tests {
         assert!(files.is_empty() && *enough_space);
         assert_eq!(*text_chars, Some(12));
         assert!(events.try_recv().is_err(), "the text did not wait");
-        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(receiver.respond_to_offer(&session_of(&offer), true, false));
         let NodeEvent::IncomingText { session, text } = events.recv().await.unwrap() else {
             panic!("expected the text")
         };
@@ -1849,7 +1935,7 @@ mod tests {
 
         let (_, mut updates) = say(&sender, &to, "not wanted");
         let offer = next_offer(&mut events).await;
-        receiver.respond_to_offer(&session_of(&offer), false);
+        receiver.respond_to_offer(&session_of(&offer), false, false);
         assert!(matches!(
             finish(&mut updates).await.last(),
             Some(SendUpdate::Failed {
@@ -1881,6 +1967,185 @@ mod tests {
         assert!(!logged.contains("way2go") && !logged.contains("secret"));
     }
 
+    async fn hidden_node(
+        save_dir: &std::path::Path,
+        visible_to: Option<Vec<String>>,
+        receiving: bool,
+    ) -> Node {
+        let identity = Identity::generate().unwrap();
+        let config = NodeConfig {
+            secret: identity.to_secret_bytes().unwrap().to_vec(),
+            device_name: "Hidden".into(),
+            device_kind: DeviceKind::Phone,
+            save_dir: save_dir.display().to_string(),
+            port: 0,
+            pin: None,
+            allowed_senders: None,
+            receiving,
+            hidden: true,
+            visible_to,
+        };
+        let discovery = DiscoveryConfig {
+            port: 0,
+            interfaces: Some(vec![]),
+            ..DiscoveryConfig::default()
+        };
+        Node::start_with(config, discovery).await.unwrap()
+    }
+
+    /// Whether `node` answers someone looking for devices.
+    async fn answers_hellos(node: &Node) -> bool {
+        let looker = Identity::generate().unwrap();
+        let device = DeviceInfo::new("Looker", way2go_core::DeviceType::Phone);
+        let hello = way2go_core::discovery::Hello::new(&looker, &device, 0, true)
+            .encode(&looker)
+            .unwrap();
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket.set_nonblocking(true).unwrap();
+        // One address gets at most one answer a second.
+        for _ in 0..5 {
+            let port = lock(&node.discovery).local_port();
+            socket.send_to(&hello, ("127.0.0.1", port)).unwrap();
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            if socket.recv(&mut [0; 2048]).is_ok() {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether `node` tells `who` that it is there.
+    async fn answers(node: &Node, who: &Identity) -> bool {
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, node.port()));
+        let hits = way2go_core::scan::scan(who, vec![addr], WAIT, 1).await;
+        !hits.is_empty()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_node_can_start_hidden_and_switch() {
+        let dir = tempfile::tempdir().unwrap();
+        let friend = Identity::generate().unwrap();
+        let stranger = Identity::generate().unwrap();
+        let friends = || Some(vec![friend.fingerprint().to_hex()]);
+        let node = hidden_node(dir.path(), friends(), true).await;
+        assert!(!answers_hellos(&node).await);
+        assert!(!answers(&node, &stranger).await);
+        assert!(answers(&node, &friend).await);
+
+        // For while the QR code is on the screen: silent, but it answers whoever connects.
+        node.set_hidden(true, None).unwrap();
+        assert!(answers(&node, &stranger).await);
+        assert!(!answers_hellos(&node).await);
+
+        // In view, the list means nothing.
+        node.set_hidden(false, friends()).unwrap();
+        assert!(answers(&node, &stranger).await);
+        assert!(answers_hellos(&node).await);
+
+        node.set_hidden(true, friends()).unwrap();
+        assert!(!answers_hellos(&node).await);
+        assert!(!answers(&node, &stranger).await);
+        assert!(answers(&node, &friend).await);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn turning_receiving_off_and_on_keeps_a_node_hidden() {
+        let dir = tempfile::tempdir().unwrap();
+        let friend = Identity::generate().unwrap();
+        let stranger = Identity::generate().unwrap();
+        let friends = || Some(vec![friend.fingerprint().to_hex()]);
+        let node = hidden_node(dir.path(), friends(), true).await;
+        node.set_receiving(false).await.unwrap();
+        assert!(!answers_hellos(&node).await);
+        node.set_receiving(true).await.unwrap();
+        assert!(!answers_hellos(&node).await);
+        assert!(!answers(&node, &stranger).await);
+        assert!(answers(&node, &friend).await);
+
+        // A change while receiving is off holds once it is on, both ways.
+        node.set_receiving(false).await.unwrap();
+        node.set_hidden(false, None).unwrap();
+        node.set_receiving(true).await.unwrap();
+        assert!(answers(&node, &stranger).await);
+        assert!(answers_hellos(&node).await);
+        node.set_receiving(false).await.unwrap();
+        node.set_hidden(true, friends()).unwrap();
+        node.set_receiving(true).await.unwrap();
+        assert!(!answers(&node, &stranger).await);
+        assert!(answers(&node, &friend).await);
+        assert!(!answers_hellos(&node).await);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_list_that_cannot_be_read_hides_from_everyone() {
+        let dir = tempfile::tempdir().unwrap();
+        let friend = Identity::generate().unwrap();
+        let (node, _events) = node("Receiver", dir.path()).await;
+        assert!(answers(&node, &friend).await);
+        let list = vec![friend.fingerprint().to_hex(), "not a fingerprint".into()];
+        assert!(node.set_hidden(true, Some(list)).is_err());
+        assert!(!answers(&node, &friend).await);
+        assert!(!answers_hellos(&node).await);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_hidden_node_looks_up_an_address_but_does_not_scan() {
+        let dir = tempfile::tempdir().unwrap();
+        let (other, _events) = node("Other", dir.path()).await;
+        let other_addr = SocketAddr::from((Ipv4Addr::LOCALHOST, other.port()));
+        let node = hidden_node(dir.path(), Some(vec![]), false).await;
+        assert_eq!(node.probe_all(vec![other_addr], 1).await, []);
+        let found = node.lookup(&other_addr.to_string()).await.unwrap();
+        assert_eq!(found.name, "Other");
+        node.set_hidden(false, None).unwrap();
+        assert_eq!(node.probe_all(vec![other_addr], 1).await.len(), 1);
+
+        // Hiding stops a scan: this server would keep it waiting until its time is up.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let started = std::time::Instant::now();
+        let scan = node.probe_all(vec![silent.local_addr().unwrap()], 1);
+        let hide = async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            node.set_hidden(true, Some(vec![])).unwrap();
+        };
+        let (hits, ()) = tokio::join!(scan, hide);
+        assert_eq!(hits, []);
+        assert!(started.elapsed() < PROBE_TIMEOUT);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_hidden_node_sends_and_receives_with_a_trusted_device() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), b"a").unwrap();
+        let file = vec![dir.path().join("a.txt").display().to_string()];
+        let (friend, mut friend_events) = node("Friend", &dir.path().join("friend")).await;
+        let (hidden, mut events) = node("Hidden", &dir.path().join("hidden")).await;
+        hidden
+            .set_hidden(true, Some(vec![friend.fingerprint()]))
+            .unwrap();
+        for (from, to, events) in [
+            (&hidden, &friend, &mut friend_events),
+            (&friend, &hidden, &mut events),
+        ] {
+            let (_, mut updates) = send(from, target(to, Some(to.fingerprint())), file.clone());
+            let offer = next_offer(events).await;
+            assert!(to.respond_to_offer(&session_of(&offer), true, true));
+            assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
+        }
+
+        // To a stranger it looks like nobody is there.
+        let (stranger, _) = node("Stranger", &dir.path().join("stranger")).await;
+        let to = target(&hidden, Some(hidden.fingerprint()));
+        let (_, mut updates) = send(&stranger, to, file);
+        assert!(matches!(
+            finish(&mut updates).await.last(),
+            Some(SendUpdate::Failed {
+                reason: SendFailure::Unreachable,
+                ..
+            })
+        ));
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn text_waits_for_the_code_like_files() {
         let dir = tempfile::tempdir().unwrap();
@@ -1902,7 +2167,7 @@ mod tests {
         assert!(events.try_recv().is_err(), "the offer did not wait");
         assert!(sender.confirm_send(id));
         let offer = next_offer(&mut events).await;
-        assert!(receiver.respond_to_offer(&session_of(&offer), true));
+        assert!(receiver.respond_to_offer(&session_of(&offer), true, false));
         assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
     }
 

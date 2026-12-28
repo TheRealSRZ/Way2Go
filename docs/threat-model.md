@@ -5,7 +5,8 @@
 > code in this repository. Nobody outside the project has checked it. Please read it as a map of
 > what we think the risks are, and tell us where it is wrong: see [SECURITY.md](../SECURITY.md).
 
-Last reviewed: December 2026, for v0.3.2: the code and the published Windows and Android files. Design details: [crypto.md](crypto.md) and
+Last reviewed: December 2026, for v0.3.2 (the code and the published Windows and Android files) and for
+the changes in v0.6.0 (the code). Design details: [crypto.md](crypto.md) and
 [protocol.md](protocol.md).
 
 ## Contents
@@ -174,6 +175,14 @@ to the table in section 5.
   screen always shows one offer and never swaps it for another, and its buttons ignore taps in the
   first half second (W2G-20). "Only accept from trusted devices" is enforced in the core before
   the offer is read (W2G-21). The PIN goes only to a receiver whose identity or code was confirmed.
+- **v0.6.0, accepting automatically** (`incoming.dart`): the user can turn it on for a trusted device, after a
+  screen that says what it means. It is decided when an offer arrives, from the trusted list at that moment, and
+  every doubt ends in a question: text, a file that can run code or hides its type, an empty offer, less than
+  1 GiB left after the files, settings that could not be read, another question on screen, or another device's
+  transfer that would end. The core has checked the identity, the PIN and "only trusted" before.
+  *Residual risk:* whoever uses that device can put files here unasked, down to the last free GiB, and what is not
+  recognised as risky (4.17), such as an archive, is saved like a photo. Removing trust does not stop a transfer
+  that is already running.
 
 ### 4.6 Discovery (`core/src/discovery.rs`, `core/src/scan.rs`)
 
@@ -209,6 +218,19 @@ to the table in section 5.
   with "wrong device"), and a full device list keeps the devices it has, so
   a flood can still hide devices from the list (denial of service only; the QR code and typed
   addresses still work).
+- **v0.6.0, hidden mode** ([networking.md](networking.md#hidden-mode), [crypto.md](crypto.md#hidden-devices)):
+  - *Threat:* I (A1 and A3 record the name and fingerprint of every device on a public Wi-Fi, and recognise a
+    device again elsewhere).
+  - *Controls:* while hidden, no datagram leaves the device, also not as an answer, and no secure check or scan
+    starts that others could provoke. On a connection the client proves its identity first; if it is not one of
+    the admitted devices, the connection closes without another byte, and the same way whoever it claimed to be.
+    The TLS certificate is new for every connection. A damaged settings file starts the app hidden, and the app
+    never shows "hidden" unless the core confirmed it.
+  - *Residual risk:* the open port with Way2Go's kind of TLS handshake, the multicast membership and the IP
+    address remain visible, so others can tell that some Way2Go device is there. While the QR code is on screen,
+    everyone who connects gets an answer (not with "only trusted" on). For 3 minutes after its transfer ended, that
+    sender can still learn how it ended. Sending is not hidden: whoever answers at the address learns this device's
+    fingerprint. Lists of other devices keep it for up to 16 seconds.
 
 ### 4.7 Malformed input and resource exhaustion
 
@@ -256,6 +278,9 @@ to the table in section 5.
   - *False confirmations:* the answer goes out only after every file is flushed to disk and in
     place. The sender compares the ids in the answer with what it sent, and counts a file as sent
     only with that file's own `204`.
+- **v0.6.0, files that are already there** ([protocol.md](protocol.md), `server/same.rs`): a new request of at most
+  128 entries and 32 KiB. Each file is compared once per session, lookups stop after 2 seconds, and reading stops
+  when the transfer is cancelled, so a peer cannot make the other side read without end.
 
 ### 4.8 File system (`core/src/transfer/paths.rs`, server)
 
@@ -284,6 +309,20 @@ to the table in section 5.
   unzipped into or below the save folder, so a sender could have placed a library that runs at the
   next start (W2G-25). The app does not offer that folder as the save folder either. A save folder of
   its own inside the program's folder is allowed, because a sender cannot leave the save folder.
+- **v0.6.0:**
+  - *Mark of the Web* (W2G-28): files from a device that was not trusted when the user accepted get the
+    `Zone.Identifier` stream with the internet zone, before they get their final name. Files from trusted devices
+    do not. FAT and exFAT cannot store it, and a file that was already there keeps what it had.
+  - *Dates:* only the time of the last change, only between 1980 and a day from now, set through a handle that was
+    checked not to be a link. The sender's dates travel, encrypted, with the offer, so the receiver sees them before
+    accepting.
+  - *Files that are already there:* a file counts as there only if its size and SHA-256 match, it is a regular file
+    and it did not change while it was read; in any doubt the new one is saved. Two files of one offer never
+    become one.
+  - *Residual risk:* a trusted sender learns which of the files in an accepted offer exist here. For others the
+    answer comes after a time that depends only on the file's size, but load on the disk or processor can still leave
+    small differences. Each try is a file in a transfer the user accepted. A receiver can falsely claim to have a
+    file, as it could always claim to have saved one.
 
 ### 4.9 Local storage of keys, settings and history
 
@@ -511,8 +550,8 @@ while its screen is open. Why it is weaker than a transfer is explained in
   one nobody reads.
 - **Residual risk:** it goes by the name only. A program in an archive, a document that attacks its
   viewer, or a file the user renames gets no warning, so no warning does not mean safe. It informs and
-  does not block. Way2Go still does not set Windows' Mark-of-the-Web, so Windows gives no warning of
-  its own when such a file is opened (4.8).
+  does not block. On Windows, files from devices that are not trusted carry the Mark of the Web since v0.6.0, so
+  Windows adds its own checks when they are opened (4.8).
 - **Status:** good.
 
 ## 5. Findings and their status
@@ -549,8 +588,10 @@ found after that release. Check the [changelog](../CHANGELOG.md) for what shippe
 | W2G-25 | Windows | A received library could land next to `way2go.exe` when the save folder was, or held, the folder it runs from, and would run at the next start. Needed the user to accept the transfer. | Medium | Fixed in v0.3.3 (`protected_dirs`, save folder check) |
 | W2G-26 | App | The list of an offer cut long names off at the end, which could hide `.exe`. | Low | Fixed in v0.3.3 (the end always shows; invisible characters removed) |
 | W2G-27 | Receiver | Connections from internet addresses were accepted where the device is reachable from there. | Low | Fixed in v0.3.3 (closed before the handshake) |
-| W2G-28 | Windows | Received files do not carry the Mark of the Web, so SmartScreen and Protected View do not check them. | Low | Open |
+| W2G-28 | Windows | Received files do not carry the Mark of the Web, so SmartScreen and Protected View do not check them. | Low | Fixed in v0.6.0 for files from devices that are not trusted, on drives that can store it |
 | W2G-29 | Windows | The program's own files are built without Control Flow Guard and shadow stacks (ASLR, DEP and stack cookies are on). | Info | Open |
+| W2G-30 | Privacy | On a shared network, everyone sees a device's name and a fingerprint that never changes. | Low | Fixed in v0.6.0 (hidden mode, off by default) |
+| W2G-31 | TLS | The throwaway certificate stayed the same while the receiver ran, so it could be recognised without its name. | Info | Fixed in v0.6.0 (new for each connection) |
 
 ## 6. Assumptions and out of scope
 

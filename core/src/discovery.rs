@@ -16,6 +16,10 @@
 //! device proves is remembered, and hellos for that fingerprint signed by any other key are
 //! dropped from then on, so a forger can neither hide a real device by announcing first nor
 //! push it out later.
+//!
+//! A hidden device ([`Discovery::set_hidden`]) only listens. It sends no datagram and makes none of
+//! those secure connections, whatever arrives, because each would tell its name or identity to
+//! whoever provoked it. Every datagram leaves through one gate that checks this.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
@@ -230,6 +234,8 @@ pub struct DiscoveryConfig {
     pub interface_poll: Duration,
     /// How long a silent device stays in the list.
     pub peer_timeout: Duration,
+    /// Listen only: see [`Discovery::set_hidden`].
+    pub hidden: bool,
 }
 
 impl Default for DiscoveryConfig {
@@ -241,6 +247,7 @@ impl Default for DiscoveryConfig {
             announce_interval: Duration::from_secs(5),
             interface_poll: Duration::from_secs(3),
             peer_timeout: Duration::from_secs(16),
+            hidden: false,
         }
     }
 }
@@ -255,12 +262,49 @@ enum Command {
     },
     /// Pin the interfaces, or follow the operating system again with `None`.
     SetInterfaces(Option<Vec<Ipv4Addr>>),
+    /// The gate was closed: stop the secure checks that are running.
+    Hidden,
+    /// The gate was opened: announce this device.
+    Shown,
+}
+
+/// Decides whether this device may say anything. Shared between [`Discovery`] and its worker, so
+/// that hiding holds from the moment [`Discovery::set_hidden`] returns, not from when the worker
+/// gets to it.
+struct Gate {
+    hidden: Mutex<bool>,
+}
+
+impl Gate {
+    fn lock(&self) -> std::sync::MutexGuard<'_, bool> {
+        self.hidden.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn is_closed(&self) -> bool {
+        *self.lock()
+    }
+
+    /// Sends one datagram, unless this device is hidden. Failures are ignored: hellos are repeated.
+    async fn send(&self, socket: &UdpSocket, datagram: &[u8], to: SocketAddr) {
+        while socket.writable().await.is_ok() {
+            // Held while sending: whoever closes the gate waits for this datagram, and none follows.
+            let hidden = self.lock();
+            if *hidden {
+                return;
+            }
+            match socket.try_send_to(datagram, to) {
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                _ => return,
+            }
+        }
+    }
 }
 
 /// A running discovery service. Dropping it stops announcing and listening.
 pub struct Discovery {
     commands: mpsc::UnboundedSender<Command>,
     peers: Arc<Mutex<HashMap<Fingerprint, Peer>>>,
+    gate: Arc<Gate>,
     local_port: u16,
     service_port: u16,
     task: JoinHandle<()>,
@@ -298,8 +342,12 @@ impl Discovery {
         let (commands, command_rx) = mpsc::unbounded_channel();
         let (events, event_rx) = mpsc::unbounded_channel();
         let peers = Arc::new(Mutex::new(HashMap::new()));
+        let gate = Arc::new(Gate {
+            hidden: Mutex::new(config.hidden),
+        });
         let worker = Worker {
             socket,
+            gate: gate.clone(),
             own: identity.fingerprint(),
             announce,
             reply,
@@ -315,6 +363,7 @@ impl Discovery {
             Self {
                 commands,
                 peers,
+                gate,
                 local_port,
                 service_port,
                 task,
@@ -359,6 +408,25 @@ impl Discovery {
         Ok(())
     }
 
+    /// Hides this device, or shows it again. While hidden nothing at all is sent: no
+    /// announcements, no answers, no probes and no secure checks. Devices that announce
+    /// themselves are still found. Two devices that claim one fingerprint cannot be told apart
+    /// without a secure check, so meanwhile the one that is listed already stays.
+    ///
+    /// Nothing is sent any more once this returns, except that a secure check already under way
+    /// may take a moment to stop. Others keep listing this device until their timeout. Showing it
+    /// again announces it straight away.
+    pub fn set_hidden(&self, hidden: bool) {
+        let was = std::mem::replace(&mut *self.gate.lock(), hidden);
+        if was != hidden {
+            let _ = self.commands.send(if hidden {
+                Command::Hidden
+            } else {
+                Command::Shown
+            });
+        }
+    }
+
     /// Pins the interfaces discovery multicasts on (`Some`), or goes back to following the
     /// operating system's list (`None`). Takes effect straight away: new interfaces are joined
     /// and announced on.
@@ -381,6 +449,8 @@ fn bind_udp(port: u16) -> Result<UdpSocket> {
 
 struct Worker {
     socket: UdpSocket,
+    /// The only way out of `socket`.
+    gate: Arc<Gate>,
     own: Fingerprint,
     announce: Vec<u8>,
     reply: Vec<u8>,
@@ -417,7 +487,7 @@ impl Worker {
                         self.announce().await;
                     }
                     Some(Command::Probe(addr)) => {
-                        let _ = self.socket.send_to(&self.announce, addr).await;
+                        self.gate.send(&self.socket, &self.announce, addr).await;
                     }
                     Some(Command::Update { announce, reply }) => {
                         self.announce = announce;
@@ -430,6 +500,12 @@ impl Worker {
                         if self.refresh_interfaces() {
                             self.announce().await;
                         }
+                    }
+                    // Dropping them aborts them.
+                    Some(Command::Hidden) => self.verifier.checks = JoinSet::new(),
+                    Some(Command::Shown) => {
+                        self.refresh_interfaces();
+                        self.announce().await;
                     }
                     None => return,
                 },
@@ -484,9 +560,12 @@ impl Worker {
         self.memberships.sync(wanted, &mut ops)
     }
 
-    /// Multicasts an announcement on each interface.
+    /// Multicasts an announcement on each interface, unless this device is hidden.
     async fn announce(&mut self) {
-        let target = SocketAddrV4::new(self.config.group, self.config.port);
+        if self.gate.is_closed() {
+            return;
+        }
+        let target = SocketAddr::from((self.config.group, self.config.port));
         for ip in self
             .memberships
             .wanted
@@ -498,7 +577,7 @@ impl Worker {
                 // An interface without a multicast route just fails; the others still work. So
                 // does every one while Android 17 withholds its local network permission (EPERM);
                 // the socket stays good, and the first hello after that gets through.
-                let _ = self.socket.send_to(&self.announce, target).await;
+                self.gate.send(&self.socket, &self.announce, target).await;
             }
         }
     }
@@ -551,9 +630,10 @@ impl Worker {
         if hello.fingerprint == self.own || !self.on_link(source) {
             return;
         }
-        // Answer announcements within the reply budget.
-        if hello.announce && self.limiter.allow_reply(from.ip(), now) {
-            let _ = self.socket.send_to(&self.reply, from).await;
+        // Answer announcements within the reply budget, unless this device is hidden.
+        let hidden = self.gate.is_closed();
+        if hello.announce && !hidden && self.limiter.allow_reply(from.ip(), now) {
+            self.gate.send(&self.socket, &self.reply, from).await;
         }
         // Port 0 means "looking, not receiving": answer it, but do not list it.
         if hello.port == 0 {
@@ -584,9 +664,16 @@ impl Worker {
                 // Neither wins on timing: both are checked over a secure channel, and the list
                 // follows whichever proves the fingerprint.
                 Some(old) if old.ed25519 != peer.ed25519 => {
+                    // Not while hidden: a check tells the claimant who is asking, and anyone can
+                    // provoke one with two hellos.
                     let listed = old.clone();
                     drop(peers);
-                    self.verifier.check(listed, peer, now);
+                    // Asked again, since a reply may have gone out in between, and held, so that
+                    // hiding stops this check too if it comes a moment later.
+                    let hidden = self.gate.lock();
+                    if !*hidden {
+                        self.verifier.check(listed, peer, now);
+                    }
                     return;
                 }
                 Some(old) => {

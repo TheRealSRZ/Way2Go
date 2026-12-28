@@ -65,6 +65,53 @@ Every datagram is treated as hostile. In order, before any expensive work:
 
 The hello format is unchanged from v0.1.0, so v0.1.0 and v0.2 devices find each other.
 
+## Hidden mode
+
+A hidden device looks for others without saying that it is there itself. It listens for hellos, so it
+still lists the devices that announce themselves, but it sends none: no announcements, no replies, no
+hello to a typed address, and none of the secure checks that settle who owns a fingerprint, since
+two forged hellos would be enough to provoke one. It does not scan either, and a scan that is
+running stops.
+
+| | In view | Hidden |
+| --- | --- | --- |
+| Hears others and lists them | yes | yes, if they announce themselves |
+| Is listed by others | yes | no; those that saw it before drop it after 16 seconds |
+| Answers scans and typed addresses | everyone nearby | only trusted devices |
+| Can send | yes | yes; the device it sends to learns who it is |
+| Can receive | from everyone nearby | from trusted devices that know its address, and from anyone while its QR code is on the screen |
+
+Anyone else who connects is cut off before the device says who it is
+([how](crypto.md#hidden-devices)); to them it looks as if the connection failed. That includes devices
+with Way2Go 0.1, which are otherwise told to update.
+
+**When it is switched on.** It counts at once for everything new. A device with a transfer running, or
+with a question on this device's screen, can finish: it knows who this is, and may open more
+connections until then. For 3 minutes after that it can still ask how that transfer ended, in case the
+last answer got lost, and is told if its question was declined; for anything else, such as a scan or a
+new offer, it is a stranger at once. Every other connection of a stranger that is still open is cut off at its
+next request, or after 20 idle seconds. Whoever scanned the QR code but has not started to send is a
+stranger again when the code leaves the screen. **When it is switched off**, the device announces itself
+straight away. Turning receiving off and on, or restarting the app, changes nothing.
+
+**Hidden does not mean undetectable:**
+
+- The device still has an address on the network, and its operating system may announce a name of its own
+  (DHCP, mDNS). Someone who saw Way2Go there before can guess that the same address is the same device.
+- The TCP port is open and answers with Way2Go's TLS handshake, so a port scan can tell that some
+  Way2Go device is there, but not which one.
+- To hear hellos, it stays in the multicast group. The operating system reports that to the network
+  (IGMP, to `224.0.0.22`), which again shows Way2Go but not whose.
+- While the QR code is on the screen, everyone on the network who connects gets an answer.
+- If a forger announces a device's fingerprint before the real one does, the hidden device cannot check
+  and keeps the forger in its list until it falls silent. Sending to it fails, because it cannot prove the
+  fingerprint, but it does learn who tried.
+- [Sharing with a browser](#sharing-with-a-browser) opens its own port as usual. Its page shows this
+  device's name only to someone who has the code.
+
+Text is sent and received like files, so all of this holds for it too. On the command line,
+`way2go-cli receive --visible-to <fingerprint>` receives hidden from everyone but that device.
+
 ## The subnet scan
 
 When nobody answers hellos within a few seconds, the app connects to each address of its local
@@ -189,7 +236,8 @@ too, only another network helps: a phone hotspot, or a home network without a gu
 
 ## Troubleshooting
 
-1. Open Way2Go on both devices, and keep it in the foreground on the phone.
+1. Open Way2Go on both devices, and keep it in the foreground on the phone. Check that the one you
+   are looking for is not [hidden](#hidden-mode).
 2. Check both devices are on the same Wi-Fi network or hotspot, not a guest network. One device
    may run the hotspot and the other join it.
 3. On a Windows PC, set the network to Private (see above). This is the most common reason a PC

@@ -8,7 +8,7 @@
     <string name="channel_finished_name">已结束的传输</string>
     <string name="channel_finished_description">通知你传输已结束。</string>
     <string name="offer_public_title">传入的文件</string>
-    <string name="offer_public_text">解锁后可查看是谁在发送，并核对验证码。</string>
+    <string name="offer_public_text">解锁后可查看是谁在发送。</string>
     <string name="finished_public_title">Way2Go 传输已结束</string>
     <string name="transfer_public_title">Way2Go 正在传输</string>
 </resources>

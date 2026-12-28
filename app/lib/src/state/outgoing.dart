@@ -63,6 +63,8 @@ class OutgoingTransfer {
     this.sent = const {},
     this.confirmed = const {},
     this.reconnecting = const {},
+    this.alreadyThere = const {},
+    this.skippedBytes = 0,
     this.failure,
     this.failureMessage,
     RateMeter? meter,
@@ -120,6 +122,13 @@ class OutgoingTransfer {
   /// File ids whose connection dropped and that are reconnecting to resume.
   final Set<String> reconnecting;
 
+  /// File ids the receiver had already.
+  final Set<String> alreadyThere;
+
+  /// Bytes of [alreadyThere] that did not have to be sent. They count as sent, but not for the
+  /// speed.
+  final int skippedBytes;
+
   final SendFailure? failure;
   final String? failureMessage;
   final RateMeter meter;
@@ -131,6 +140,9 @@ class OutgoingTransfer {
       status == SendStatus.sending && reconnecting.isNotEmpty;
 
   double get fraction => totalSize == 0 ? 0 : sentBytes / totalSize;
+
+  /// Time left at the current speed.
+  Duration? get timeLeft => meter.timeLeft(totalSize - skippedBytes);
 
   bool get isQueued => status == SendStatus.queued;
 
@@ -207,6 +219,8 @@ class OutgoingTransfer {
     Map<String, int>? sent,
     Set<String>? confirmed,
     Set<String>? reconnecting,
+    Set<String>? alreadyThere,
+    int? skippedBytes,
     SendFailure? failure,
     String? failureMessage,
     bool forgetText = false,
@@ -229,6 +243,8 @@ class OutgoingTransfer {
     sent: sent ?? this.sent,
     confirmed: confirmed ?? this.confirmed,
     reconnecting: reconnecting ?? this.reconnecting,
+    alreadyThere: alreadyThere ?? this.alreadyThere,
+    skippedBytes: skippedBytes ?? this.skippedBytes,
     failure: failure ?? this.failure,
     failureMessage: failureMessage ?? this.failureMessage,
     meter: meter,
@@ -685,18 +701,25 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
   ) {
     final sent = {...t.sent};
     final confirmed = {...t.confirmed};
-    final reconnecting = {...t.reconnecting};
+    final alreadyThere = {...t.alreadyThere};
+    var skipped = t.skippedBytes;
+    final sizes = updates.any((u) => u is SendUpdate_FileSent && u.alreadyThere)
+        ? {for (final f in t.files) f.id: f.size.toInt()}
+        : const <String, int>{};
     var moved = false;
     for (final update in updates) {
       switch (update) {
         case SendUpdate_Progress(:final fileId):
           sent[fileId] = update.sent.toInt();
-          // Bytes moving again means the file resumed.
-          reconnecting.remove(fileId);
           moved = true;
-        case SendUpdate_FileSent(:final fileId):
+        case SendUpdate_FileSent(:final fileId, alreadyThere: final there):
           confirmed.add(fileId);
-          reconnecting.remove(fileId);
+          if (there && alreadyThere.add(fileId)) {
+            final went = sent[fileId] ?? 0;
+            final size = sizes[fileId] ?? went;
+            skipped += size - went;
+            sent[fileId] = size;
+          }
         default:
       }
     }
@@ -704,9 +727,13 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
       status: moved ? SendStatus.sending : t.status,
       sent: sent,
       confirmed: confirmed,
-      reconnecting: reconnecting,
+      // The other device is there again if anything gets through. The other files that were cut off
+      // may only be waiting for their turn.
+      reconnecting: const {},
+      alreadyThere: alreadyThere,
+      skippedBytes: skipped,
     );
-    if (moved) t.meter.record(next.sentBytes);
+    if (moved) t.meter.record(next.sentBytes - skipped);
     return next;
   }
 

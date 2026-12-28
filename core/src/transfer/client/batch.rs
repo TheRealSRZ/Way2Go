@@ -16,6 +16,7 @@ use super::super::protocol::{
     BatchResponse, BatchResult, MAX_BATCH_BYTES, MAX_BATCH_FILE, MAX_BATCH_FILES, MAX_TOKEN_LEN,
     push_batch_header,
 };
+use super::same;
 use super::{
     Body, CHUNK, COMPLETE_TIMEOUT, Connection, OutgoingFile, RESUME_CHECK_TIMEOUT, SendEvent,
     Upload, backoff, is_retryable, read_json, refusal, stalled,
@@ -42,11 +43,15 @@ pub(super) struct Queued {
 pub(super) enum Work {
     File(Queued),
     Batch(Vec<Queued>),
+    /// Files that the receiver may have already.
+    Same(Vec<Queued>),
 }
 
 /// The files that no lane has taken yet.
 pub(super) struct Queue {
     batches: bool,
+    /// Files that are asked about before they are sent.
+    maybe: VecDeque<Queued>,
     small: VecDeque<Queued>,
     large: VecDeque<Queued>,
     small_bytes: u64,
@@ -57,15 +62,26 @@ impl Queue {
     pub(super) fn new(batches: bool) -> Self {
         Self {
             batches,
+            maybe: VecDeque::new(),
             small: VecDeque::new(),
             large: VecDeque::new(),
             small_bytes: 0,
         }
     }
 
+    /// Whether a file travels in a batch. The token is the receiver's choice. One that does not fit
+    /// a batch works as before.
+    fn is_small(&self, file: &Queued) -> bool {
+        self.batches && file.file.size <= MAX_BATCH_FILE && file.token.len() <= MAX_TOKEN_LEN
+    }
+
+    /// Adds a file that the receiver says it may have already.
+    pub(super) fn push_maybe(&mut self, file: Queued) {
+        self.maybe.push_back(file);
+    }
+
     pub(super) fn push(&mut self, file: Queued) {
-        // The token is the receiver's choice. One that does not fit a batch works as before.
-        if self.batches && file.file.size <= MAX_BATCH_FILE && file.token.len() <= MAX_TOKEN_LEN {
+        if self.is_small(&file) {
             self.small_bytes = self.small_bytes.saturating_add(file.file.size);
             self.small.push_back(file);
         } else {
@@ -73,15 +89,35 @@ impl Queue {
         }
     }
 
-    /// About how many requests the files take, to know how many lanes are worth connecting.
+    /// About how many requests the files take, to know how many lanes are worth connecting. Files
+    /// that may turn out to be there already count as if they were not.
     pub(super) fn requests(&self) -> usize {
-        let by_size = usize::try_from(self.small_bytes.div_ceil(MAX_BATCH_BYTES));
-        let batches = self.small.len().div_ceil(MAX_BATCH_FILES);
-        self.large.len() + batches.max(by_size.unwrap_or(usize::MAX))
+        let maybe_small = self.maybe.iter().filter(|f| self.is_small(f));
+        let (small, bytes) = maybe_small
+            .fold((self.small.len(), self.small_bytes), |(count, bytes), f| {
+                (count + 1, bytes.saturating_add(f.file.size))
+            });
+        let large = self.large.len() + self.maybe.len() + self.small.len() - small;
+        let by_size = usize::try_from(bytes.div_ceil(MAX_BATCH_BYTES));
+        let batches = small.div_ceil(MAX_BATCH_FILES);
+        large + batches.max(by_size.unwrap_or(usize::MAX))
     }
 
-    /// The next work for a lane that would rather have small files, or large ones.
+    /// The next work for a lane that would rather have small files, or large ones. The first also
+    /// begins with what may not have to be sent at all, which mostly waits as well.
     pub(super) fn next(&mut self, small_first: bool) -> Option<Work> {
+        if small_first && let Some(work) = self.next_same() {
+            return Some(work);
+        }
+        self.next_upload(small_first).or_else(|| self.next_same())
+    }
+
+    fn next_same(&mut self) -> Option<Work> {
+        let count = same::count(self.maybe.iter().map(|f| f.file.size));
+        (count > 0).then(|| Work::Same(self.maybe.drain(..count).collect()))
+    }
+
+    fn next_upload(&mut self, small_first: bool) -> Option<Work> {
         let large = |queue: &mut Self| queue.large.pop_front().map(Work::File);
         if !small_first && let Some(work) = large(self) {
             return Some(work);
@@ -176,7 +212,7 @@ impl Upload {
         let mut missing = Vec::new();
         for (file, result) in files.drain(..).zip(results) {
             if result.status == StatusCode::NO_CONTENT.as_u16() {
-                self.file_sent(file.id);
+                self.file_sent(file.id, false);
                 continue;
             }
             missing.push(file);
@@ -212,7 +248,7 @@ impl Upload {
             }
             // Confirms that what it has is this very file.
             let sha = conn
-                .hash_file(&file.source, file.size)
+                .hash_file(self.target(&files[at]), &file.source, file.size)
                 .await
                 .map_err(Failure::Final)?;
             tokio::time::timeout(COMPLETE_TIMEOUT, conn.complete(&self.session, id, sha))
@@ -220,7 +256,7 @@ impl Upload {
                 .map_err(Error::from)??;
             missing = 0;
             // At most a batch's worth of moves, and only after an interruption.
-            self.file_sent(files.remove(at).id);
+            self.file_sent(files.remove(at).id, false);
         }
         Ok(())
     }
@@ -417,6 +453,7 @@ impl Pieces<'_> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::protocol::MAX_SAME_FILES;
     use super::*;
 
     fn queue(sizes: &[u64], batches: bool) -> Queue {
@@ -429,6 +466,7 @@ mod tests {
                     name: "x".into(),
                     folder: None,
                     size,
+                    modified: None,
                 },
                 token: "t".into(),
             });
@@ -441,7 +479,7 @@ mod tests {
         std::iter::from_fn(|| queue.next(small_first))
             .map(|work| match work {
                 Work::File(_) => (1, false),
-                Work::Batch(files) => (files.len(), true),
+                Work::Batch(files) | Work::Same(files) => (files.len(), true),
             })
             .collect()
     }
@@ -458,6 +496,27 @@ mod tests {
         assert_eq!(drain(queue(&full, true), true), [(8, true), (1, true)]);
         // Without the feature, everything travels alone.
         assert_eq!(drain(queue(&[10, 10], false), true), [(1, false); 2]);
+    }
+
+    #[test]
+    fn files_that_may_be_there_are_asked_about_in_groups() {
+        let sizes = [5, 1 << 30, 1, 3 << 30, 7, 9];
+        let filled = || {
+            let mut filled = queue(&[8], true);
+            let mut maybe = queue(&sizes, false);
+            filled.maybe.append(&mut maybe.large);
+            filled
+        };
+        // Four small files in one batch, and two large ones.
+        assert_eq!(filled().requests(), 3);
+        // At most 1 GiB at a time, unless it is a single file.
+        let groups = [(1, true), (1, true), (1, true), (1, true), (2, true)];
+        let upload = [(1, true)];
+        assert_eq!(drain(filled(), true), [&groups[..], &upload].concat());
+        assert_eq!(drain(filled(), false), [&upload[..], &groups].concat());
+        assert_eq!(same::count([1; 300].into_iter()), MAX_SAME_FILES);
+        assert_eq!(same::count([u64::MAX, u64::MAX].into_iter()), 1);
+        assert_eq!(same::count(std::iter::empty()), 0);
     }
 
     #[test]

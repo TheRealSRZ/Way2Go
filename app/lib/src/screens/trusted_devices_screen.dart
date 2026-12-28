@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../android/background_transfers.dart' show backgroundHostProvider;
 import '../desktop/wide.dart';
 import '../format.dart';
 import '../l10n.dart';
@@ -39,7 +42,10 @@ class TrustedDevicesScreen extends ConsumerWidget {
                   : ListView(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       children: [
-                        for (final d in devices) _DeviceTile(device: d),
+                        for (final (i, d) in devices.indexed) ...[
+                          if (i > 0) const Divider(),
+                          _DeviceTile(device: d),
+                        ],
                         explained,
                       ],
                     ),
@@ -98,7 +104,7 @@ class _DeviceTile extends ConsumerWidget {
       l10n.verifiedOn(formatWhen(context, device.verifiedAt)),
       l10n.fingerprintValue(groupFingerprint(device.fingerprint)),
     ].join('\n');
-    return ListTile(
+    final entry = ListTile(
       leading: Icon(deviceIcon(device.kind)),
       title: Text(device.displayName),
       subtitle: Text(details, style: theme.textTheme.bodySmall),
@@ -120,6 +126,59 @@ class _DeviceTile extends ConsumerWidget {
         ],
       ),
     );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        entry,
+        SwitchListTile(
+          key: Key('auto-accept-${device.fingerprint}'),
+          // In line with the text above, so that it is clear which device it is about.
+          contentPadding: const EdgeInsetsDirectional.only(start: 56, end: 16),
+          title: Text(
+            l10n.autoAccept,
+            semanticsLabel: l10n.autoAcceptFrom(device.displayName),
+          ),
+          subtitle: Text(
+            device.autoAccept ? l10n.autoAcceptOn : l10n.autoAcceptOff,
+          ),
+          value: device.autoAccept,
+          onChanged: (on) => _setAutoAccept(context, ref, on: on),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _setAutoAccept(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool on,
+  }) async {
+    if (on) {
+      final l10n = context.l10n;
+      final name = device.displayName;
+      final sure = await _confirm(
+        context,
+        title: l10n.autoAcceptTitle(name),
+        body: l10n.autoAcceptBody(name),
+        action: l10n.acceptAutomatically,
+        keep: l10n.keepAsking,
+        destructive: false,
+      );
+      if (!sure || !context.mounted) return;
+    }
+    await _run(
+      context,
+      () => ref
+          .read(trustedProvider.notifier)
+          .setAutoAccept(device.fingerprint, on: on),
+    );
+    // Files may come while the app is not on screen, and then a notification is all there is to
+    // see. Android asks here, where the reason is plain.
+    if (on) {
+      unawaited(
+        ref.read(backgroundHostProvider)?.requestNotificationPermission(),
+      );
+    }
   }
 
   Future<void> _rename(BuildContext context, WidgetRef ref) async {
@@ -173,22 +232,26 @@ class _DeviceTile extends ConsumerWidget {
     required String title,
     required String body,
     required String action,
+    String? keep,
+    bool destructive = true,
   }) async =>
       await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(title),
-          content: Text(body),
+          content: SingleChildScrollView(child: Text(body)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: Text(context.l10n.keepTrusting),
+              child: Text(keep ?? context.l10n.keepTrusting),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-                foregroundColor: Theme.of(context).colorScheme.onError,
-              ),
+              style: destructive
+                  ? FilledButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.error,
+                      foregroundColor: Theme.of(context).colorScheme.onError,
+                    )
+                  : null,
               onPressed: () => Navigator.pop(context, true),
               child: Text(action),
             ),

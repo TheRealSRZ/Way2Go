@@ -153,17 +153,17 @@ return incomingCancelled(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( NearbyDevice device)?  deviceFound,TResult Function( String fingerprint)?  deviceLost,TResult Function( String ip,  String name,  int version)?  deviceIncompatible,TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode)?  incomingVerifying,TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode,  List<TransferFile> files,  BigInt totalSize,  bool enoughSpace,  int? textChars)?  incomingOffer,TResult Function( String session,  ReceivedText text)?  incomingText,TResult Function( String session,  String fileId,  BigInt received,  BigInt size)?  incomingProgress,TResult Function( String session,  String fileId,  String path)?  fileReceived,TResult Function( String session,  String fileId)?  incomingInterrupted,TResult Function( String session,  String fileId)?  incomingResumed,TResult Function( String session,  String fileId,  String error)?  fileFailed,TResult Function( String session)?  incomingFinished,TResult Function( String session,  bool byPeer)?  incomingCancelled,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( NearbyDevice device)?  deviceFound,TResult Function( String fingerprint)?  deviceLost,TResult Function( String ip,  String name,  int version)?  deviceIncompatible,TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode)?  incomingVerifying,TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode,  List<TransferFile> files,  BigInt totalSize,  bool enoughSpace,  bool ampleSpace,  int? textChars)?  incomingOffer,TResult Function( String session,  ReceivedText text)?  incomingText,TResult Function( String session,  String fileId,  BigInt received,  BigInt size)?  incomingProgress,TResult Function( String session,  String fileId,  String path,  bool alreadyThere)?  fileReceived,TResult Function( String session,  String fileId)?  incomingInterrupted,TResult Function( String session,  String fileId)?  incomingResumed,TResult Function( String session,  String fileId,  String error)?  fileFailed,TResult Function( String session)?  incomingFinished,TResult Function( String session,  bool byPeer)?  incomingCancelled,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case NodeEvent_DeviceFound() when deviceFound != null:
 return deviceFound(_that.device);case NodeEvent_DeviceLost() when deviceLost != null:
 return deviceLost(_that.fingerprint);case NodeEvent_DeviceIncompatible() when deviceIncompatible != null:
 return deviceIncompatible(_that.ip,_that.name,_that.version);case NodeEvent_IncomingVerifying() when incomingVerifying != null:
 return incomingVerifying(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode);case NodeEvent_IncomingOffer() when incomingOffer != null:
-return incomingOffer(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode,_that.files,_that.totalSize,_that.enoughSpace,_that.textChars);case NodeEvent_IncomingText() when incomingText != null:
+return incomingOffer(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode,_that.files,_that.totalSize,_that.enoughSpace,_that.ampleSpace,_that.textChars);case NodeEvent_IncomingText() when incomingText != null:
 return incomingText(_that.session,_that.text);case NodeEvent_IncomingProgress() when incomingProgress != null:
 return incomingProgress(_that.session,_that.fileId,_that.received,_that.size);case NodeEvent_FileReceived() when fileReceived != null:
-return fileReceived(_that.session,_that.fileId,_that.path);case NodeEvent_IncomingInterrupted() when incomingInterrupted != null:
+return fileReceived(_that.session,_that.fileId,_that.path,_that.alreadyThere);case NodeEvent_IncomingInterrupted() when incomingInterrupted != null:
 return incomingInterrupted(_that.session,_that.fileId);case NodeEvent_IncomingResumed() when incomingResumed != null:
 return incomingResumed(_that.session,_that.fileId);case NodeEvent_FileFailed() when fileFailed != null:
 return fileFailed(_that.session,_that.fileId,_that.error);case NodeEvent_IncomingFinished() when incomingFinished != null:
@@ -186,17 +186,17 @@ return incomingCancelled(_that.session,_that.byPeer);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( NearbyDevice device)  deviceFound,required TResult Function( String fingerprint)  deviceLost,required TResult Function( String ip,  String name,  int version)  deviceIncompatible,required TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode)  incomingVerifying,required TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode,  List<TransferFile> files,  BigInt totalSize,  bool enoughSpace,  int? textChars)  incomingOffer,required TResult Function( String session,  ReceivedText text)  incomingText,required TResult Function( String session,  String fileId,  BigInt received,  BigInt size)  incomingProgress,required TResult Function( String session,  String fileId,  String path)  fileReceived,required TResult Function( String session,  String fileId)  incomingInterrupted,required TResult Function( String session,  String fileId)  incomingResumed,required TResult Function( String session,  String fileId,  String error)  fileFailed,required TResult Function( String session)  incomingFinished,required TResult Function( String session,  bool byPeer)  incomingCancelled,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( NearbyDevice device)  deviceFound,required TResult Function( String fingerprint)  deviceLost,required TResult Function( String ip,  String name,  int version)  deviceIncompatible,required TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode)  incomingVerifying,required TResult Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode,  List<TransferFile> files,  BigInt totalSize,  bool enoughSpace,  bool ampleSpace,  int? textChars)  incomingOffer,required TResult Function( String session,  ReceivedText text)  incomingText,required TResult Function( String session,  String fileId,  BigInt received,  BigInt size)  incomingProgress,required TResult Function( String session,  String fileId,  String path,  bool alreadyThere)  fileReceived,required TResult Function( String session,  String fileId)  incomingInterrupted,required TResult Function( String session,  String fileId)  incomingResumed,required TResult Function( String session,  String fileId,  String error)  fileFailed,required TResult Function( String session)  incomingFinished,required TResult Function( String session,  bool byPeer)  incomingCancelled,}) {final _that = this;
 switch (_that) {
 case NodeEvent_DeviceFound():
 return deviceFound(_that.device);case NodeEvent_DeviceLost():
 return deviceLost(_that.fingerprint);case NodeEvent_DeviceIncompatible():
 return deviceIncompatible(_that.ip,_that.name,_that.version);case NodeEvent_IncomingVerifying():
 return incomingVerifying(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode);case NodeEvent_IncomingOffer():
-return incomingOffer(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode,_that.files,_that.totalSize,_that.enoughSpace,_that.textChars);case NodeEvent_IncomingText():
+return incomingOffer(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode,_that.files,_that.totalSize,_that.enoughSpace,_that.ampleSpace,_that.textChars);case NodeEvent_IncomingText():
 return incomingText(_that.session,_that.text);case NodeEvent_IncomingProgress():
 return incomingProgress(_that.session,_that.fileId,_that.received,_that.size);case NodeEvent_FileReceived():
-return fileReceived(_that.session,_that.fileId,_that.path);case NodeEvent_IncomingInterrupted():
+return fileReceived(_that.session,_that.fileId,_that.path,_that.alreadyThere);case NodeEvent_IncomingInterrupted():
 return incomingInterrupted(_that.session,_that.fileId);case NodeEvent_IncomingResumed():
 return incomingResumed(_that.session,_that.fileId);case NodeEvent_FileFailed():
 return fileFailed(_that.session,_that.fileId,_that.error);case NodeEvent_IncomingFinished():
@@ -215,17 +215,17 @@ return incomingCancelled(_that.session,_that.byPeer);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( NearbyDevice device)?  deviceFound,TResult? Function( String fingerprint)?  deviceLost,TResult? Function( String ip,  String name,  int version)?  deviceIncompatible,TResult? Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode)?  incomingVerifying,TResult? Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode,  List<TransferFile> files,  BigInt totalSize,  bool enoughSpace,  int? textChars)?  incomingOffer,TResult? Function( String session,  ReceivedText text)?  incomingText,TResult? Function( String session,  String fileId,  BigInt received,  BigInt size)?  incomingProgress,TResult? Function( String session,  String fileId,  String path)?  fileReceived,TResult? Function( String session,  String fileId)?  incomingInterrupted,TResult? Function( String session,  String fileId)?  incomingResumed,TResult? Function( String session,  String fileId,  String error)?  fileFailed,TResult? Function( String session)?  incomingFinished,TResult? Function( String session,  bool byPeer)?  incomingCancelled,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( NearbyDevice device)?  deviceFound,TResult? Function( String fingerprint)?  deviceLost,TResult? Function( String ip,  String name,  int version)?  deviceIncompatible,TResult? Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode)?  incomingVerifying,TResult? Function( String session,  String fingerprint,  String senderName,  DeviceKind senderKind,  String verificationCode,  List<TransferFile> files,  BigInt totalSize,  bool enoughSpace,  bool ampleSpace,  int? textChars)?  incomingOffer,TResult? Function( String session,  ReceivedText text)?  incomingText,TResult? Function( String session,  String fileId,  BigInt received,  BigInt size)?  incomingProgress,TResult? Function( String session,  String fileId,  String path,  bool alreadyThere)?  fileReceived,TResult? Function( String session,  String fileId)?  incomingInterrupted,TResult? Function( String session,  String fileId)?  incomingResumed,TResult? Function( String session,  String fileId,  String error)?  fileFailed,TResult? Function( String session)?  incomingFinished,TResult? Function( String session,  bool byPeer)?  incomingCancelled,}) {final _that = this;
 switch (_that) {
 case NodeEvent_DeviceFound() when deviceFound != null:
 return deviceFound(_that.device);case NodeEvent_DeviceLost() when deviceLost != null:
 return deviceLost(_that.fingerprint);case NodeEvent_DeviceIncompatible() when deviceIncompatible != null:
 return deviceIncompatible(_that.ip,_that.name,_that.version);case NodeEvent_IncomingVerifying() when incomingVerifying != null:
 return incomingVerifying(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode);case NodeEvent_IncomingOffer() when incomingOffer != null:
-return incomingOffer(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode,_that.files,_that.totalSize,_that.enoughSpace,_that.textChars);case NodeEvent_IncomingText() when incomingText != null:
+return incomingOffer(_that.session,_that.fingerprint,_that.senderName,_that.senderKind,_that.verificationCode,_that.files,_that.totalSize,_that.enoughSpace,_that.ampleSpace,_that.textChars);case NodeEvent_IncomingText() when incomingText != null:
 return incomingText(_that.session,_that.text);case NodeEvent_IncomingProgress() when incomingProgress != null:
 return incomingProgress(_that.session,_that.fileId,_that.received,_that.size);case NodeEvent_FileReceived() when fileReceived != null:
-return fileReceived(_that.session,_that.fileId,_that.path);case NodeEvent_IncomingInterrupted() when incomingInterrupted != null:
+return fileReceived(_that.session,_that.fileId,_that.path,_that.alreadyThere);case NodeEvent_IncomingInterrupted() when incomingInterrupted != null:
 return incomingInterrupted(_that.session,_that.fileId);case NodeEvent_IncomingResumed() when incomingResumed != null:
 return incomingResumed(_that.session,_that.fileId);case NodeEvent_FileFailed() when fileFailed != null:
 return fileFailed(_that.session,_that.fileId,_that.error);case NodeEvent_IncomingFinished() when incomingFinished != null:
@@ -536,7 +536,7 @@ as String,
 
 
 class NodeEvent_IncomingOffer extends NodeEvent {
-  const NodeEvent_IncomingOffer({required this.session, required this.fingerprint, required this.senderName, required this.senderKind, required this.verificationCode, required  List<TransferFile> files, required this.totalSize, required this.enoughSpace, this.textChars}): _files = files,super._();
+  const NodeEvent_IncomingOffer({required this.session, required this.fingerprint, required this.senderName, required this.senderKind, required this.verificationCode, required  List<TransferFile> files, required this.totalSize, required this.enoughSpace, required this.ampleSpace, this.textChars}): _files = files,super._();
   
 
 /// Session id.
@@ -563,6 +563,8 @@ class NodeEvent_IncomingOffer extends NodeEvent {
 /// Whether the save folder has room for the files. If not, the offer can only be
 /// declined, which tells the sender why.
  final  bool enoughSpace;
+/// Whether plenty of room is left after the files. If not, only the user may accept.
+ final  bool ampleSpace;
 /// If text is on offer, how many characters it has; there are no files then. The text
 /// itself comes with `IncomingText`, once the user has accepted.
  final  int? textChars;
@@ -577,18 +579,18 @@ $NodeEvent_IncomingOfferCopyWith<NodeEvent_IncomingOffer> get copyWith => _$Node
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is NodeEvent_IncomingOffer&&(identical(other.session, session) || other.session == session)&&(identical(other.fingerprint, fingerprint) || other.fingerprint == fingerprint)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.senderKind, senderKind) || other.senderKind == senderKind)&&(identical(other.verificationCode, verificationCode) || other.verificationCode == verificationCode)&&const DeepCollectionEquality().equals(other.files, _files)&&(identical(other.totalSize, totalSize) || other.totalSize == totalSize)&&(identical(other.enoughSpace, enoughSpace) || other.enoughSpace == enoughSpace)&&(identical(other.textChars, textChars) || other.textChars == textChars));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is NodeEvent_IncomingOffer&&(identical(other.session, session) || other.session == session)&&(identical(other.fingerprint, fingerprint) || other.fingerprint == fingerprint)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.senderKind, senderKind) || other.senderKind == senderKind)&&(identical(other.verificationCode, verificationCode) || other.verificationCode == verificationCode)&&const DeepCollectionEquality().equals(other.files, _files)&&(identical(other.totalSize, totalSize) || other.totalSize == totalSize)&&(identical(other.enoughSpace, enoughSpace) || other.enoughSpace == enoughSpace)&&(identical(other.ampleSpace, ampleSpace) || other.ampleSpace == ampleSpace)&&(identical(other.textChars, textChars) || other.textChars == textChars));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,session,fingerprint,senderName,senderKind,verificationCode,const DeepCollectionEquality().hash(_files),totalSize,enoughSpace,textChars);
+    return Object.hash(runtimeType,session,fingerprint,senderName,senderKind,verificationCode,const DeepCollectionEquality().hash(_files),totalSize,enoughSpace,ampleSpace,textChars);
 }
 
 @override
 String toString() {
-    return 'NodeEvent.incomingOffer(session: $session, fingerprint: $fingerprint, senderName: $senderName, senderKind: $senderKind, verificationCode: $verificationCode, files: $files, totalSize: $totalSize, enoughSpace: $enoughSpace, textChars: $textChars)';
+    return 'NodeEvent.incomingOffer(session: $session, fingerprint: $fingerprint, senderName: $senderName, senderKind: $senderKind, verificationCode: $verificationCode, files: $files, totalSize: $totalSize, enoughSpace: $enoughSpace, ampleSpace: $ampleSpace, textChars: $textChars)';
 }
 
 
@@ -599,7 +601,7 @@ abstract mixin class $NodeEvent_IncomingOfferCopyWith<$Res> implements $NodeEven
   factory $NodeEvent_IncomingOfferCopyWith(NodeEvent_IncomingOffer value, $Res Function(NodeEvent_IncomingOffer) _then) = _$NodeEvent_IncomingOfferCopyWithImpl;
 @useResult
 $Res call({
- String session, String fingerprint, String senderName, DeviceKind senderKind, String verificationCode, List<TransferFile> files, BigInt totalSize, bool enoughSpace, int? textChars
+ String session, String fingerprint, String senderName, DeviceKind senderKind, String verificationCode, List<TransferFile> files, BigInt totalSize, bool enoughSpace, bool ampleSpace, int? textChars
 });
 
 
@@ -616,7 +618,7 @@ class _$NodeEvent_IncomingOfferCopyWithImpl<$Res>
 
 /// Create a copy of NodeEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? session = null,Object? fingerprint = null,Object? senderName = null,Object? senderKind = null,Object? verificationCode = null,Object? files = null,Object? totalSize = null,Object? enoughSpace = null,Object? textChars = freezed,}) {
+@pragma('vm:prefer-inline') $Res call({Object? session = null,Object? fingerprint = null,Object? senderName = null,Object? senderKind = null,Object? verificationCode = null,Object? files = null,Object? totalSize = null,Object? enoughSpace = null,Object? ampleSpace = null,Object? textChars = freezed,}) {
   return _then(NodeEvent_IncomingOffer(
 session: null == session ? _self.session : session // ignore: cast_nullable_to_non_nullable
 as String,fingerprint: null == fingerprint ? _self.fingerprint : fingerprint // ignore: cast_nullable_to_non_nullable
@@ -626,6 +628,7 @@ as DeviceKind,verificationCode: null == verificationCode ? _self.verificationCod
 as String,files: null == files ? _self._files : files // ignore: cast_nullable_to_non_nullable
 as List<TransferFile>,totalSize: null == totalSize ? _self.totalSize : totalSize // ignore: cast_nullable_to_non_nullable
 as BigInt,enoughSpace: null == enoughSpace ? _self.enoughSpace : enoughSpace // ignore: cast_nullable_to_non_nullable
+as bool,ampleSpace: null == ampleSpace ? _self.ampleSpace : ampleSpace // ignore: cast_nullable_to_non_nullable
 as bool,textChars: freezed == textChars ? _self.textChars : textChars // ignore: cast_nullable_to_non_nullable
 as int?,
   ));
@@ -788,7 +791,7 @@ as BigInt,
 
 
 class NodeEvent_FileReceived extends NodeEvent {
-  const NodeEvent_FileReceived({required this.session, required this.fileId, required this.path}): super._();
+  const NodeEvent_FileReceived({required this.session, required this.fileId, required this.path, required this.alreadyThere}): super._();
   
 
 /// Session id.
@@ -797,6 +800,9 @@ class NodeEvent_FileReceived extends NodeEvent {
  final  String fileId;
 /// Where it was saved.
  final  String path;
+/// This device had the very same file under that name already, so there is no second
+/// copy, and its bytes may not have been sent at all.
+ final  bool alreadyThere;
 
 /// Create a copy of NodeEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -808,18 +814,18 @@ $NodeEvent_FileReceivedCopyWith<NodeEvent_FileReceived> get copyWith => _$NodeEv
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is NodeEvent_FileReceived&&(identical(other.session, session) || other.session == session)&&(identical(other.fileId, fileId) || other.fileId == fileId)&&(identical(other.path, path) || other.path == path));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is NodeEvent_FileReceived&&(identical(other.session, session) || other.session == session)&&(identical(other.fileId, fileId) || other.fileId == fileId)&&(identical(other.path, path) || other.path == path)&&(identical(other.alreadyThere, alreadyThere) || other.alreadyThere == alreadyThere));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,session,fileId,path);
+    return Object.hash(runtimeType,session,fileId,path,alreadyThere);
 }
 
 @override
 String toString() {
-    return 'NodeEvent.fileReceived(session: $session, fileId: $fileId, path: $path)';
+    return 'NodeEvent.fileReceived(session: $session, fileId: $fileId, path: $path, alreadyThere: $alreadyThere)';
 }
 
 
@@ -830,7 +836,7 @@ abstract mixin class $NodeEvent_FileReceivedCopyWith<$Res> implements $NodeEvent
   factory $NodeEvent_FileReceivedCopyWith(NodeEvent_FileReceived value, $Res Function(NodeEvent_FileReceived) _then) = _$NodeEvent_FileReceivedCopyWithImpl;
 @useResult
 $Res call({
- String session, String fileId, String path
+ String session, String fileId, String path, bool alreadyThere
 });
 
 
@@ -847,12 +853,13 @@ class _$NodeEvent_FileReceivedCopyWithImpl<$Res>
 
 /// Create a copy of NodeEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? session = null,Object? fileId = null,Object? path = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? session = null,Object? fileId = null,Object? path = null,Object? alreadyThere = null,}) {
   return _then(NodeEvent_FileReceived(
 session: null == session ? _self.session : session // ignore: cast_nullable_to_non_nullable
 as String,fileId: null == fileId ? _self.fileId : fileId // ignore: cast_nullable_to_non_nullable
 as String,path: null == path ? _self.path : path // ignore: cast_nullable_to_non_nullable
-as String,
+as String,alreadyThere: null == alreadyThere ? _self.alreadyThere : alreadyThere // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 
@@ -1351,7 +1358,7 @@ return failed(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( List<TransferFile> files,  BigInt totalSize)?  prepared,TResult Function( String fingerprint,  String verificationCode)?  confirmCode,TResult Function( String fingerprint,  String verificationCode)?  connected,TResult Function()?  accepted,TResult Function( String fileId,  BigInt sent,  BigInt size)?  progress,TResult Function( String fileId,  int attempt)?  reconnecting,TResult Function( String fileId)?  fileSent,TResult Function()?  done,TResult Function()?  cancelled,TResult Function( SendFailure reason,  String message)?  failed,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( List<TransferFile> files,  BigInt totalSize)?  prepared,TResult Function( String fingerprint,  String verificationCode)?  confirmCode,TResult Function( String fingerprint,  String verificationCode)?  connected,TResult Function()?  accepted,TResult Function( String fileId,  BigInt sent,  BigInt size)?  progress,TResult Function( String fileId,  int attempt)?  reconnecting,TResult Function( String fileId,  bool alreadyThere)?  fileSent,TResult Function()?  done,TResult Function()?  cancelled,TResult Function( SendFailure reason,  String message)?  failed,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case SendUpdate_Prepared() when prepared != null:
 return prepared(_that.files,_that.totalSize);case SendUpdate_ConfirmCode() when confirmCode != null:
@@ -1360,7 +1367,7 @@ return connected(_that.fingerprint,_that.verificationCode);case SendUpdate_Accep
 return accepted();case SendUpdate_Progress() when progress != null:
 return progress(_that.fileId,_that.sent,_that.size);case SendUpdate_Reconnecting() when reconnecting != null:
 return reconnecting(_that.fileId,_that.attempt);case SendUpdate_FileSent() when fileSent != null:
-return fileSent(_that.fileId);case SendUpdate_Done() when done != null:
+return fileSent(_that.fileId,_that.alreadyThere);case SendUpdate_Done() when done != null:
 return done();case SendUpdate_Cancelled() when cancelled != null:
 return cancelled();case SendUpdate_Failed() when failed != null:
 return failed(_that.reason,_that.message);case _:
@@ -1381,7 +1388,7 @@ return failed(_that.reason,_that.message);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( List<TransferFile> files,  BigInt totalSize)  prepared,required TResult Function( String fingerprint,  String verificationCode)  confirmCode,required TResult Function( String fingerprint,  String verificationCode)  connected,required TResult Function()  accepted,required TResult Function( String fileId,  BigInt sent,  BigInt size)  progress,required TResult Function( String fileId,  int attempt)  reconnecting,required TResult Function( String fileId)  fileSent,required TResult Function()  done,required TResult Function()  cancelled,required TResult Function( SendFailure reason,  String message)  failed,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( List<TransferFile> files,  BigInt totalSize)  prepared,required TResult Function( String fingerprint,  String verificationCode)  confirmCode,required TResult Function( String fingerprint,  String verificationCode)  connected,required TResult Function()  accepted,required TResult Function( String fileId,  BigInt sent,  BigInt size)  progress,required TResult Function( String fileId,  int attempt)  reconnecting,required TResult Function( String fileId,  bool alreadyThere)  fileSent,required TResult Function()  done,required TResult Function()  cancelled,required TResult Function( SendFailure reason,  String message)  failed,}) {final _that = this;
 switch (_that) {
 case SendUpdate_Prepared():
 return prepared(_that.files,_that.totalSize);case SendUpdate_ConfirmCode():
@@ -1390,7 +1397,7 @@ return connected(_that.fingerprint,_that.verificationCode);case SendUpdate_Accep
 return accepted();case SendUpdate_Progress():
 return progress(_that.fileId,_that.sent,_that.size);case SendUpdate_Reconnecting():
 return reconnecting(_that.fileId,_that.attempt);case SendUpdate_FileSent():
-return fileSent(_that.fileId);case SendUpdate_Done():
+return fileSent(_that.fileId,_that.alreadyThere);case SendUpdate_Done():
 return done();case SendUpdate_Cancelled():
 return cancelled();case SendUpdate_Failed():
 return failed(_that.reason,_that.message);}
@@ -1407,7 +1414,7 @@ return failed(_that.reason,_that.message);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( List<TransferFile> files,  BigInt totalSize)?  prepared,TResult? Function( String fingerprint,  String verificationCode)?  confirmCode,TResult? Function( String fingerprint,  String verificationCode)?  connected,TResult? Function()?  accepted,TResult? Function( String fileId,  BigInt sent,  BigInt size)?  progress,TResult? Function( String fileId,  int attempt)?  reconnecting,TResult? Function( String fileId)?  fileSent,TResult? Function()?  done,TResult? Function()?  cancelled,TResult? Function( SendFailure reason,  String message)?  failed,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( List<TransferFile> files,  BigInt totalSize)?  prepared,TResult? Function( String fingerprint,  String verificationCode)?  confirmCode,TResult? Function( String fingerprint,  String verificationCode)?  connected,TResult? Function()?  accepted,TResult? Function( String fileId,  BigInt sent,  BigInt size)?  progress,TResult? Function( String fileId,  int attempt)?  reconnecting,TResult? Function( String fileId,  bool alreadyThere)?  fileSent,TResult? Function()?  done,TResult? Function()?  cancelled,TResult? Function( SendFailure reason,  String message)?  failed,}) {final _that = this;
 switch (_that) {
 case SendUpdate_Prepared() when prepared != null:
 return prepared(_that.files,_that.totalSize);case SendUpdate_ConfirmCode() when confirmCode != null:
@@ -1416,7 +1423,7 @@ return connected(_that.fingerprint,_that.verificationCode);case SendUpdate_Accep
 return accepted();case SendUpdate_Progress() when progress != null:
 return progress(_that.fileId,_that.sent,_that.size);case SendUpdate_Reconnecting() when reconnecting != null:
 return reconnecting(_that.fileId,_that.attempt);case SendUpdate_FileSent() when fileSent != null:
-return fileSent(_that.fileId);case SendUpdate_Done() when done != null:
+return fileSent(_that.fileId,_that.alreadyThere);case SendUpdate_Done() when done != null:
 return done();case SendUpdate_Cancelled() when cancelled != null:
 return cancelled();case SendUpdate_Failed() when failed != null:
 return failed(_that.reason,_that.message);case _:
@@ -1833,11 +1840,13 @@ as int,
 
 
 class SendUpdate_FileSent extends SendUpdate {
-  const SendUpdate_FileSent({required this.fileId}): super._();
+  const SendUpdate_FileSent({required this.fileId, required this.alreadyThere}): super._();
   
 
 /// File id.
  final  String fileId;
+/// The receiver had the very same file already, so it was not sent.
+ final  bool alreadyThere;
 
 /// Create a copy of SendUpdate
 /// with the given fields replaced by the non-null parameter values.
@@ -1849,18 +1858,18 @@ $SendUpdate_FileSentCopyWith<SendUpdate_FileSent> get copyWith => _$SendUpdate_F
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is SendUpdate_FileSent&&(identical(other.fileId, fileId) || other.fileId == fileId));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is SendUpdate_FileSent&&(identical(other.fileId, fileId) || other.fileId == fileId)&&(identical(other.alreadyThere, alreadyThere) || other.alreadyThere == alreadyThere));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,fileId);
+    return Object.hash(runtimeType,fileId,alreadyThere);
 }
 
 @override
 String toString() {
-    return 'SendUpdate.fileSent(fileId: $fileId)';
+    return 'SendUpdate.fileSent(fileId: $fileId, alreadyThere: $alreadyThere)';
 }
 
 
@@ -1871,7 +1880,7 @@ abstract mixin class $SendUpdate_FileSentCopyWith<$Res> implements $SendUpdateCo
   factory $SendUpdate_FileSentCopyWith(SendUpdate_FileSent value, $Res Function(SendUpdate_FileSent) _then) = _$SendUpdate_FileSentCopyWithImpl;
 @useResult
 $Res call({
- String fileId
+ String fileId, bool alreadyThere
 });
 
 
@@ -1888,10 +1897,11 @@ class _$SendUpdate_FileSentCopyWithImpl<$Res>
 
 /// Create a copy of SendUpdate
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? fileId = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? fileId = null,Object? alreadyThere = null,}) {
   return _then(SendUpdate_FileSent(
 fileId: null == fileId ? _self.fileId : fileId // ignore: cast_nullable_to_non_nullable
-as String,
+as String,alreadyThere: null == alreadyThere ? _self.alreadyThere : alreadyThere // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

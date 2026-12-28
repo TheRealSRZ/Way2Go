@@ -64,6 +64,7 @@ Future<FakeBackend> offer(
       files: files,
       totalSize: files.fold(BigInt.zero, (sum, f) => sum + f.size),
       enoughSpace: true,
+      ampleSpace: true,
     ),
   );
   await settle(tester);
@@ -173,6 +174,7 @@ void main() {
           files: [risky.last, ...many],
           totalSize: BigInt.from(201000),
           enoughSpace: true,
+          ampleSpace: true,
         ),
       );
     await settle(tester);
@@ -207,7 +209,12 @@ void main() {
     await settle(tester);
     for (final f in risky) {
       backend.emit(
-        NodeEvent.fileReceived(session: 's1', fileId: f.id, path: '/x/${f.id}'),
+        NodeEvent.fileReceived(
+          session: 's1',
+          fileId: f.id,
+          path: '/x/${f.id}',
+          alreadyThere: false,
+        ),
       );
     }
     backend.emit(const NodeEvent.incomingFinished(session: 's1'));

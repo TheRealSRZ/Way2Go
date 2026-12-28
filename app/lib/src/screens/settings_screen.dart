@@ -21,6 +21,7 @@ import '../state/settings.dart';
 import '../state/trusted.dart';
 import '../state/updates.dart';
 import '../widgets/common.dart';
+import '../widgets/hiding.dart';
 import '../widgets/trust.dart';
 import '../widgets/updates.dart';
 import 'groups_screen.dart';
@@ -87,6 +88,18 @@ class SettingsScreen extends ConsumerWidget {
           trailing: const Icon(Icons.edit_outlined),
           onTap: () => _rename(context, ref),
         ),
+        SwitchListTile(
+          key: const Key('hidden-switch'),
+          secondary: const Icon(Icons.visibility_off_outlined),
+          title: Text(l10n.hideThisDevice),
+          subtitle: Text(
+            settings.hidden
+                ? hiddenExplained(l10n, settings)
+                : l10n.hideThisDeviceOff,
+          ),
+          value: settings.hidden,
+          onChanged: (on) => changeHidden(context, ref, on: on),
+        ),
       ],
     );
     final receiving = (
@@ -97,7 +110,13 @@ class SettingsScreen extends ConsumerWidget {
           secondary: const Icon(Icons.download_outlined),
           title: Text(l10n.receiveFiles),
           subtitle: Text(
-            settings.receiving ? l10n.receiveFilesOn : l10n.receiveFilesOff,
+            !settings.receiving
+                ? l10n.receiveFilesOff
+                : settings.hidden
+                ? settings.onlyTrusted
+                      ? l10n.receiveFilesHiddenOnlyTrusted
+                      : l10n.receiveFilesHidden
+                : l10n.receiveFilesOn,
           ),
           value: settings.receiving,
           onChanged: (on) => _apply(

@@ -178,6 +178,7 @@ class FileProgressTile extends StatelessWidget {
     required this.file,
     required this.bytes,
     this.done = false,
+    this.note,
     this.error,
     this.markRisk = false,
     super.key,
@@ -186,6 +187,9 @@ class FileProgressTile extends StatelessWidget {
   final TransferFile file;
   final int bytes;
   final bool done;
+
+  /// Something to know about a file that is [done].
+  final String? note;
   final String? error;
 
   /// Whether to mark a file that can run code: for files from another device.
@@ -240,6 +244,8 @@ class FileProgressTile extends StatelessWidget {
               context.l10n.fileFailed(error!),
               style: TextStyle(color: theme.colorScheme.error),
             )
+          : done && note != null
+          ? Text(note!)
           : done || bytes == 0
           ? null
           : Padding(

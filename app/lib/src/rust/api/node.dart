@@ -9,6 +9,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'types.dart';
 
+// These functions are ignored because they are not marked as `pub`: `report`
+
 /// Reads a scanned or pasted `way2go://` link into a send target pinned to its fingerprint.
 SendTarget parsePairingLink({required String link}) =>
     RustLib.instance.api.crateApiNodeParsePairingLink(link: link);
@@ -51,7 +53,15 @@ abstract class Way2GoNode implements RustOpaqueInterface {
 
   /// Accepts or declines an incoming offer, or declines a sender whose user is still comparing
   /// codes. Returns `false` if it is no longer waiting.
-  bool respondToOffer({required String session, required bool accept});
+  ///
+  /// `trusted` says whether the user has verified the sender's fingerprint. On Windows, files
+  /// from anyone else get the Mark of the Web, so that Windows checks them before they open.
+  /// Only a trusted sender is told which of its files this device has already.
+  bool respondToOffer({
+    required String session,
+    required bool accept,
+    required bool trusted,
+  });
 
   /// Probes the addresses of this device's local networks for Way2Go devices, for networks
   /// that drop multicast. Small hotspot networks take a moment, a /24 up to about 12 seconds.
@@ -80,6 +90,15 @@ abstract class Way2GoNode implements RustOpaqueInterface {
   /// Limits receiving to the devices with these fingerprints, or lifts the limit with `null`.
   /// Everyone else is refused without asking, and learns nothing about this device.
   void setAllowedSenders({List<String>? fingerprints});
+
+  /// Hides this device from others on the network, or shows it again.
+  ///
+  /// While hidden it announces nothing and answers nobody who looks for devices; it still
+  /// finds those that announce themselves, and can send to them. Whoever connects to it is cut
+  /// off before learning its name or fingerprint, except for the devices in `visible_to`. With
+  /// `null` there, everyone who knows the address gets an answer: for while the user shows the
+  /// QR code. `visible_to` has no effect while not hidden.
+  void setHidden({required bool hidden, List<String>? visibleTo});
 
   /// Turns receiving on or off. Off stops the transfer server, declines offers waiting for
   /// an answer and tells other devices this one is not receiving; finding devices and

@@ -241,7 +241,12 @@ class _EntryRow extends StatelessWidget {
             Expanded(child: cell(entry.peerName)),
           ],
         ),
-        files: cell(entry.fileCount > 0 ? '${entry.fileCount}' : ''),
+        files: entry.alreadyThere > 0
+            ? Tooltip(
+                message: l10n.countAlreadyThere(entry.alreadyThere),
+                child: cell('${entry.fileCount}'),
+              )
+            : cell(entry.fileCount > 0 ? '${entry.fileCount}' : ''),
         size: cell(
           entry.totalBytes > 0 ? formatBytes(l10n, entry.totalBytes) : '',
         ),

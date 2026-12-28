@@ -245,9 +245,53 @@
   "@turnOnReceiving": {
     "description": "Button"
   },
+  "hiddenTitle": "This device is hidden",
+  "@hiddenTitle": {
+    "description": "Card on the home screen, and beside the name of this device on Windows"
+  },
+  "hiddenBody": "Nearby devices do not see its name or fingerprint. You can still send. Devices you trust can send to you if they know its address, and so can anyone who scans your QR code.",
+  "@hiddenBody": {
+    "description": "What hiding this device means. In Settings too"
+  },
+  "hiddenBodyOnlyTrusted": "Nearby devices do not see its name or fingerprint. You can still send. Only devices you trust can send to you, if they know its address.",
+  "hiddenBodyNotReceiving": "Nearby devices do not see its name or fingerprint. You can still send.",
+  "@hiddenBodyNotReceiving": {
+    "description": "The same while receiving is off"
+  },
+  "showThisDevice": "Show this device",
+  "@showThisDevice": {
+    "description": "Button that ends hiding this device"
+  },
+  "hideThisDevice": "Hide this device",
+  "@hideThisDevice": {
+    "description": "Switch in Settings"
+  },
+  "hideThisDeviceOff": "Off. Nearby devices see its name and fingerprint",
+  "hidingFailed": "Way2Go could not hide this device. Others can still see it. Try again.",
+  "showingFailed": "Way2Go could not show this device. It is still hidden. Try again.",
+  "hidingUnsureTitle": "Way2Go could not update who sees this device",
+  "@hidingUnsureTitle": {
+    "description": "Warning, in the place of hiddenTitle"
+  },
+  "hidingUnsureBody": "This device is hidden, but someone may still see it who should not, or a device you trust may get no answer.",
+  "hiddenKeepPageOpen": "This device is hidden. A device you do not trust can only connect while this page is open. Keep it open until you see what the other device wants to send.",
+  "@hiddenKeepPageOpen": {
+    "description": "On the page with the QR code"
+  },
+  "hiddenOnlyTrusted": "This device is hidden and only accepts from trusted devices, so scanning this code works for them alone. To let another device in, turn off \"Only accept from trusted devices\" in Settings.",
+  "hiddenNoScan": "Way2Go does not scan while this device is hidden, because a scan would give it away. Pair with a QR code or enter the IP address.",
+  "@hiddenNoScan": {
+    "description": "Shown after choosing scanNetwork"
+  },
   "receivingFailed": "Way2Go could not start receiving. Close other copies of Way2Go and try again.",
   "pinLostTitle": "Your receive PIN could not be read",
   "pinLostBody": "Receiving is off so nobody can send without it. Set a new PIN in Settings, then turn receiving on.",
+  "settingsLostTitle": "Your settings could not be read",
+  "@settingsLostTitle": {
+    "description": "Card on the home screen"
+  },
+  "settingsAndPinLostBody": "Way2Go uses its standard settings for now. Your receive PIN could not be read either. To be safe, this device is hidden and receiving is off. Check your settings, and set a new PIN before you turn receiving on.",
+  "settingsLostBody": "Way2Go uses its standard settings for now. To be safe, this device stays hidden until you show it. Check your settings.",
   "lookingForDevices": "Looking for devices…",
   "noDevicesTitle": "No devices found yet",
   "noDevicesBody": "Open Way2Go on another device on the same Wi-Fi or hotspot. If it does not appear, pair with a QR code or enter its IP address.",
@@ -714,6 +758,44 @@
       }
     }
   },
+  "acceptedAutomatically": "Accepted automatically",
+  "@acceptedAutomatically": {
+    "description": "Below what a trusted device sent, when nobody was asked"
+  },
+  "alreadyOnThisDevice": "Already on this device",
+  "@alreadyOnThisDevice": {
+    "description": "Below a file that was not saved a second time"
+  },
+  "alreadyOnDevice": "Already on {name}",
+  "@alreadyOnDevice": {
+    "description": "Below a file that was not sent, because the other device has it",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "someAlreadyHere": "{count, plural, one{1 file was} other{{count} files were}} already on this device, so there is no second copy.",
+  "@someAlreadyHere": {
+    "description": "Below what was received",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "someAlreadyThere": "{count, plural, one{1 file was} other{{count} files were}} already on {name}.",
+  "@someAlreadyThere": {
+    "description": "Below what was sent",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "cancelledBySender": "{name} cancelled the transfer",
   "@cancelledBySender": {
     "placeholders": {
@@ -943,6 +1025,45 @@
   "@keepTrusting": {
     "description": "Button that leaves a trusted device on the list"
   },
+  "autoAccept": "Accept files automatically",
+  "@autoAccept": {
+    "description": "Switch below a trusted device"
+  },
+  "autoAcceptFrom": "Accept files from {name} automatically",
+  "@autoAcceptFrom": {
+    "description": "What a screen reader says for the switch autoAccept",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "autoAcceptOff": "Off. Way2Go asks you every time",
+  "autoAcceptOn": "Files are saved without asking you",
+  "autoAcceptTitle": "Accept files from {name} automatically?",
+  "@autoAcceptTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "autoAcceptBody": "Way2Go then saves files from {name} without asking. Anyone who uses {name} can put files on this device.\n\nWay2Go still asks about text, about programs, scripts and similar files, and when storage space is getting low.",
+  "@autoAcceptBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "acceptAutomatically": "Accept automatically",
+  "@acceptAutomatically": {
+    "description": "Button"
+  },
+  "keepAsking": "Keep asking",
+  "@keepAsking": {
+    "description": "Button that leaves autoAccept off"
+  },
   "changeNotSaved": "Way2Go could not save the change. Try again.",
   "renameDevice": "Rename {name}",
   "@renameDevice": {
@@ -990,6 +1111,19 @@
   "@outcomeReceived": {
     "description": "How a transfer ended. Little room"
   },
+  "outcomeAlreadyThere": "Already there",
+  "@outcomeAlreadyThere": {
+    "description": "How a transfer ended: the other device had every file"
+  },
+  "countAlreadyThere": "{count} already there",
+  "@countAlreadyThere": {
+    "description": "In a line of short facts about a past transfer",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "outcomeIncomplete": "Incomplete",
   "@outcomeIncomplete": {
     "description": "How a transfer ended: some files did not arrive. Little room"
@@ -1020,6 +1154,11 @@
   },
   "receiveFilesOn": "Other devices can find this one and offer you files",
   "receiveFilesOff": "Off. Other devices cannot find this one or send to it. You can still send.",
+  "receiveFilesHiddenOnlyTrusted": "Only devices you trust can offer you files",
+  "receiveFilesHidden": "Devices you trust can offer you files. Others need your QR code",
+  "@receiveFilesHidden": {
+    "description": "While this device is hidden"
+  },
   "saveFolder": "Save received files to",
   "@saveFolder": {
     "description": "Setting: a folder, shown below"
@@ -1032,7 +1171,7 @@
   "@askForPin": {
     "description": "Switch"
   },
-  "askForPinOff": "Anyone on your network can offer you files",
+  "askForPinOff": "Senders do not need a PIN",
   "askForPinOn": "Senders must enter your PIN first. It is kept in this device's secure storage.",
   "changePin": "Change PIN",
   "@changePin": {
@@ -1338,6 +1477,52 @@
         "type": "int"
       }
     }
+  },
+  "noticeAllAlreadyHere": "{count, plural, one{1 file was} other{{count} files were}} already on this device",
+  "@noticeAllAlreadyHere": {
+    "description": "Title of a notification",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeAllAlreadyThere": "{count, plural, one{1 file was} other{{count} files were}} already there",
+  "@noticeAllAlreadyThere": {
+    "description": "Title of a notification, above toDevice",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeFromSomeHere": "From {name}. {count, plural, one{1 file was} other{{count} files were}} already here.",
+  "@noticeFromSomeHere": {
+    "description": "Text of the notification noticeReceived",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeToSomeThere": "To {name}. {count, plural, one{1 file was} other{{count} files were}} already there.",
+  "@noticeToSomeThere": {
+    "description": "Text of the notification noticeSent",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noticeOpenToKeepReceiving": "Open Way2Go, or Android may stop the transfer.",
+  "@noticeOpenToKeepReceiving": {
+    "description": "Text of a notification below ongoingReceiving"
   },
   "noticeNotReceived": "The files from {name} did not arrive",
   "@noticeNotReceived": {
@@ -1909,11 +2094,32 @@
   "@whoCanSend": {
     "description": "Label for who may send files to this device"
   },
-  "sendersAnyone": "Anyone on your network. You accept or decline every time.",
-  "sendersWithPin": "Anyone who knows your PIN. You accept or decline every time.",
-  "sendersTrusted": "Only devices you trust. You accept or decline every time.",
-  "sendersTrustedWithPin": "Only devices you trust, with your PIN. You accept or decline every time.",
+  "sendersAnyone": "Anyone on your network.",
+  "sendersWithPin": "Anyone who knows your PIN.",
+  "sendersTrusted": "Only devices you trust.",
+  "sendersTrustedWithPin": "Only devices you trust, with your PIN.",
   "sendersNobody": "Nobody, because receiving is off.",
+  "sendersHidden": "Devices you trust, and others while your QR code is on screen.",
+  "@sendersHidden": {
+    "description": "While this device is hidden"
+  },
+  "sendersHiddenWithPin": "Devices you trust, and others while your QR code is on screen. They need your PIN.",
+  "@sendersHiddenWithPin": {
+    "description": "The same with a PIN"
+  },
+  "youDecide": "You accept or decline every time.",
+  "@youDecide": {
+    "description": "Below who can send"
+  },
+  "youDecideMostly": "Files from {count, plural, one{1 device} other{{count} devices}} are accepted automatically.",
+  "@youDecideMostly": {
+    "description": "Below who can send, when there are trusted devices with autoAccept",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "copyValue": "Copy {text}",
   "@copyValue": {
     "description": "Tooltip of a small button beside a fingerprint, address or folder",
@@ -1988,6 +2194,10 @@
   "othersSeeWhat": "This device's name, type, address and fingerprint",
   "@othersSeeWhat": {
     "description": "Value beside Others can see"
+  },
+  "othersSeeHidden": "Only its address, except for devices you trust",
+  "@othersSeeHidden": {
+    "description": "Value beside othersSee while this device is hidden"
   },
   "searchHistory": "Search by file or device",
   "@searchHistory": {

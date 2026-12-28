@@ -19,6 +19,7 @@ import 'package:way2go/src/screens/history_screen.dart';
 import 'package:way2go/src/screens/home_screen.dart';
 import 'package:way2go/src/screens/identity_problem_screen.dart';
 import 'package:way2go/src/screens/pairing_screen.dart';
+import 'package:way2go/src/screens/receive_screen.dart';
 import 'package:way2go/src/screens/received_text_screen.dart';
 import 'package:way2go/src/screens/send_group_screen.dart';
 import 'package:way2go/src/screens/send_screen.dart';
@@ -28,6 +29,7 @@ import 'package:way2go/src/screens/trusted_devices_screen.dart';
 import 'package:way2go/src/screens/write_text_screen.dart';
 import 'package:way2go/src/send_flow.dart';
 import 'package:way2go/src/state/device_groups.dart';
+import 'package:way2go/src/state/hiding.dart';
 import 'package:way2go/src/state/history.dart';
 import 'package:way2go/src/state/incoming.dart';
 import 'package:way2go/src/state/outgoing.dart';
@@ -68,6 +70,8 @@ final _trusted = TrustedDevice(
   kind: DeviceKind.phone,
   verifiedAt: DateTime(2026, 9, 30, 22, 45),
 );
+
+final _automatic = _trusted.copyWith(autoAccept: true);
 
 final _files = [
   file('1', 'IMG_20261222_181500.jpg', 5 << 20, folder: 'Percutian/'),
@@ -194,9 +198,28 @@ class _World {
         files: textChars == null ? _files : const [],
         totalSize: textChars == null ? _total : BigInt.zero,
         enoughSpace: enoughSpace,
+        ampleSpace: true,
         textChars: textChars,
       ),
     );
+    await settle(tester);
+  }
+}
+
+extension on _World {
+  /// Ends what [_World.offer] started: one file is new, the others were here.
+  Future<void> finishReceiving() async {
+    for (final f in _files) {
+      backend.emit(
+        NodeEvent.fileReceived(
+          session: 's1',
+          fileId: f.id,
+          path: '/x/${f.name}',
+          alreadyThere: f != _files.first,
+        ),
+      );
+    }
+    backend.emit(const NodeEvent.incomingFinished(session: 's1'));
     await settle(tester);
   }
 }
@@ -258,6 +281,9 @@ HistoryEntry _entry(TransferOutcome outcome, {bool sent = true}) =>
       more: 3,
       fileCount: 120,
       totalBytes: 734003200,
+      alreadyThere: outcome == TransferOutcome.completed
+          ? (sent ? 120 : 45)
+          : 0,
       outcome: outcome,
     );
 
@@ -305,6 +331,115 @@ Map<String, Future<void> Function(WidgetTester)> scenes() => {
     );
     await settle(t);
   },
+  'home, hidden, settings not read': (t) => _open(
+    t,
+    settings: _settings.copyWith(hidden: true),
+    notice: StartupNotice.settingsLost,
+  ),
+  'home, hidden, settings and PIN not read': (t) => _open(
+    t,
+    settings: _settings.copyWith(hidden: true, receiving: false),
+    notice: StartupNotice.settingsAndPinLost,
+  ),
+  'home, hiding unsure': (t) async {
+    final w = await _open(t, settings: _settings.copyWith(hidden: true));
+    w.backend.hiddenError = (_, _) => Exception('x');
+    w.container.read(hidingProvider.notifier).retry();
+    await settle(t);
+  },
+  'home, scan while hidden': (t) async {
+    final w = await _open(t, settings: _settings.copyWith(hidden: true));
+    await t.tap(switch (find.byTooltip(l10n.scanNetwork)) {
+      final button when button.evaluate().isNotEmpty => button,
+      _ => find.text(l10n.scanNetwork),
+    });
+    expect(w.backend.scans, 0);
+    await settle(t);
+  },
+  for (final ended in [false, true])
+    'home, accepted automatically, ${ended ? 'ended' : 'running'}': (t) async {
+      final w = await _open(
+        t,
+        trusted: [_automatic],
+        settings: _settings.copyWith(keepHistory: false, hidden: true),
+      );
+      await w.offer();
+      if (ended) await w.finishReceiving();
+    },
+  'receive, already here': (t) async {
+    final w = await _open(t, trusted: [_automatic]);
+    await w.offer();
+    await w.finishReceiving();
+    w.container.read(receiveRouteProvider).show(Navigator.of(w.context));
+    await settle(t);
+  },
+  'send, already there': (t) async {
+    final w = await _open(t);
+    final id = await w.send([
+      _prepared,
+      _connected,
+      const SendUpdate.accepted(),
+      for (final f in _files)
+        SendUpdate.fileSent(fileId: f.id, alreadyThere: true),
+      const SendUpdate.done(),
+    ]);
+    await w.show(SendScreen(id: id));
+  },
+  'trusted devices, accept automatically': (t) async {
+    final w = await _open(
+      t,
+      trusted: [
+        _automatic,
+        TrustedDevice(
+          fingerprint: 'b' * 64,
+          name: _name,
+          kind: DeviceKind.phone,
+          verifiedAt: DateTime(2026, 9, 30, 22, 45),
+        ),
+      ],
+    );
+    await w.show(const TrustedDevicesScreen());
+    await t.ensureVisible(find.byKey(Key('auto-accept-${'b' * 64}')));
+    await t.pump();
+    await t.tap(find.byKey(Key('auto-accept-${'b' * 64}')));
+    await settle(t);
+  },
+  'settings, hidden': (t) async {
+    final w = await _open(
+      t,
+      settings: _settings.copyWith(hidden: true, pin: '1234'),
+    );
+    await w.show(const SettingsScreen());
+  },
+  for (final unsure in [false, true])
+    'pairing, hidden${unsure ? ', unsure' : ''}': (t) async {
+      final w = await _open(t, settings: _settings.copyWith(hidden: true));
+      w.backend
+        ..links = const [
+          PairingLink(
+            interfaceName: 'Ethernet',
+            ip: '192.168.100.120',
+            link: 'way2go://192.168.100.120:52020/$myFingerprint',
+          ),
+        ]
+        ..hiddenError = (_, _) => unsure ? Exception('x') : null;
+      await w.show(const PairingScreen());
+    },
+  for (final page in [const PairingScreen(), const SettingsScreen()])
+    '${page.runtimeType}, hidden, only trusted': (t) async {
+      final w = await _open(
+        t,
+        settings: _settings.copyWith(hidden: true, onlyTrusted: true),
+      );
+      w.backend.links = const [
+        PairingLink(
+          interfaceName: 'Ethernet',
+          ip: '192.168.100.120',
+          link: 'way2go://192.168.100.120:52020/$myFingerprint',
+        ),
+      ];
+      await w.show(page);
+    },
   for (final problem in HandoffProblem.values)
     'home, share failed: ${problem.name}': (t) async {
       final w = await _open(t);
@@ -542,7 +677,12 @@ Map<String, Future<void> Function(WidgetTester)> scenes() => {
     w.container.read(incomingProvider.notifier).accept('s1');
     w.backend
       ..emit(
-        const NodeEvent.fileReceived(session: 's1', fileId: '1', path: '/x'),
+        const NodeEvent.fileReceived(
+          session: 's1',
+          fileId: '1',
+          path: '/x',
+          alreadyThere: false,
+        ),
       )
       ..emit(
         const NodeEvent.fileFailed(

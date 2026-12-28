@@ -103,6 +103,19 @@ impl SafePath {
         parts.join("/")
     }
 
+    /// The file `name` in the same folder. Only for comparing: `name` is not checked.
+    pub(super) fn sibling(&self, name: &str) -> Self {
+        Self {
+            dirs: self.dirs.clone(),
+            name: name.to_owned(),
+        }
+    }
+
+    /// A key that paths share if a file system could take them for the same.
+    pub(super) fn key(&self) -> PathKey {
+        self.keys().1
+    }
+
     /// One key for each folder on the way, outermost first, and one for the file itself. Paths
     /// that a case-insensitive file system with Unicode normalisation sees as the same get the
     /// same key. Keys are hashes, so that they stay small however long the names are and
@@ -126,7 +139,7 @@ impl SafePath {
 }
 
 /// SHA-256 of a folded relative path.
-type PathKey = [u8; 32];
+pub(super) type PathKey = [u8; 32];
 
 fn path_key(hash: digest::Context) -> PathKey {
     let mut key = [0u8; 32];
@@ -279,6 +292,21 @@ pub fn create_dirs(root: &Path, dirs: &[String], protected: &[PathBuf]) -> Resul
     Ok(dir)
 }
 
+/// The folder that [`create_dirs`] would return, if it is there already. `None` if any part of it
+/// is missing or would be refused. Creates nothing and follows no link below `root`.
+pub(super) fn existing_dir(root: &Path, dirs: &[String], protected: &[PathBuf]) -> Option<PathBuf> {
+    let mut dir = root.to_path_buf();
+    for part in dirs {
+        dir.push(part);
+        // On Windows this does not count a junction as a folder either, see `create_dirs`.
+        if !fs::symlink_metadata(&dir).ok()?.is_dir() {
+            return None;
+        }
+    }
+    refuse_protected(root, dirs, protected).ok()?;
+    Some(dir)
+}
+
 /// Fails if a file in `dirs` under `root` would land in one of the `protected` folders or
 /// anywhere inside one.
 ///
@@ -332,7 +360,10 @@ fn real_path(path: &Path) -> PathBuf {
 }
 
 /// `name`, then `name (1)`, `name (2)`, ... with the extension kept last and `suffix` appended.
-fn unique_names<'a>(name: &'a str, suffix: &'a str) -> impl Iterator<Item = String> + 'a {
+pub(super) fn unique_names<'a>(
+    name: &'a str,
+    suffix: &'a str,
+) -> impl Iterator<Item = String> + 'a {
     let (stem, ext) = match name.rfind('.') {
         Some(i) if i > 0 => name.split_at(i),
         _ => (name, ""),
