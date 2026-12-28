@@ -17,6 +17,7 @@ class TrustedDevice {
     required this.kind,
     required this.verifiedAt,
     this.nickname,
+    this.autoAccept = false,
   });
 
   /// Full 64-character lowercase hex fingerprint, proven when the user verified it.
@@ -32,6 +33,10 @@ class TrustedDevice {
 
   /// When the user confirmed the codes matched.
   final DateTime verifiedAt;
+
+  /// Whether files from it are saved without asking. Off until the user turns it on; see
+  /// `IncomingNotifier` for what is asked about all the same.
+  final bool autoAccept;
 
   /// The nickname if there is one, else the device's own name.
   String get displayName => nickname ?? name;
@@ -51,12 +56,14 @@ class TrustedDevice {
     String? name,
     String? nickname,
     bool clearNickname = false,
+    bool? autoAccept,
   }) => TrustedDevice(
     fingerprint: fingerprint,
     name: name ?? this.name,
     nickname: clearNickname ? null : nickname ?? this.nickname,
     kind: kind,
     verifiedAt: verifiedAt,
+    autoAccept: autoAccept ?? this.autoAccept,
   );
 
   Map<String, Object?> toJson() => {
@@ -65,6 +72,7 @@ class TrustedDevice {
     if (nickname != null) 'nick': nickname,
     'kind': kind.name,
     'at': verifiedAt.toUtc().toIso8601String(),
+    if (autoAccept) 'auto': true,
   };
 
   /// Reads one saved entry; null if it is damaged in any way.
@@ -87,6 +95,8 @@ class TrustedDevice {
         orElse: () => DeviceKind.desktop,
       ),
       verifiedAt: at.toLocal(),
+      // Anything but a clear yes means asking.
+      autoAccept: json['auto'] == true,
     );
   }
 
@@ -100,11 +110,12 @@ class TrustedDevice {
       other.name == name &&
       other.nickname == nickname &&
       other.kind == kind &&
-      other.verifiedAt == verifiedAt;
+      other.verifiedAt == verifiedAt &&
+      other.autoAccept == autoAccept;
 
   @override
   int get hashCode =>
-      Object.hash(fingerprint, name, nickname, kind, verifiedAt);
+      Object.hash(fingerprint, name, nickname, kind, verifiedAt, autoAccept);
 }
 
 /// Thrown when the user tries to trust more than [TrustedDevicesNotifier.limit] devices.
@@ -148,6 +159,21 @@ class TrustedDevicesNotifier extends Notifier<Map<String, TrustedDevice>> {
   /// The trusted entry for `fingerprint`, if any.
   TrustedDevice? lookup(String fingerprint) => state[fingerprint];
 
+  /// Devices whose removal is being saved, and those that are to be asked about again. They count
+  /// as gone from the moment the user said so, not only once the file is written.
+  final Set<String> _leaving = {};
+  final Set<String> _askingAgain = {};
+
+  /// Whether the user trusts the device with `fingerprint` right now.
+  bool isTrusted(String fingerprint) =>
+      state.containsKey(fingerprint) && !_leaving.contains(fingerprint);
+
+  /// Whether files from the device with `fingerprint` may be accepted without asking right now.
+  bool mayAutoAccept(String fingerprint) =>
+      isTrusted(fingerprint) &&
+      state[fingerprint]!.autoAccept &&
+      !_askingAgain.contains(fingerprint);
+
   /// Marks a device trusted after the user compared the codes. `fingerprint` must be the one
   /// proven over the connection whose code they compared. Keeps an existing entry as it is.
   Future<void> trust({
@@ -159,30 +185,40 @@ class TrustedDevicesNotifier extends Notifier<Map<String, TrustedDevice>> {
     if (!TrustedDevice.isFingerprint(fingerprint)) {
       throw ArgumentError('not a fingerprint');
     }
-    if (state.containsKey(fingerprint)) return;
-    if (state.length >= limit) throw const TrustListFull();
-    await _save({
-      ...state,
-      fingerprint: TrustedDevice(
-        fingerprint: fingerprint,
-        name: TrustedDevice._clip(name),
-        kind: kind,
-        verifiedAt: now ?? DateTime.now(),
-      ),
+    await _change((devices) {
+      if (devices.containsKey(fingerprint)) return null;
+      if (devices.length >= limit) throw const TrustListFull();
+      return {
+        ...devices,
+        fingerprint: TrustedDevice(
+          fingerprint: fingerprint,
+          name: TrustedDevice._clip(name),
+          kind: kind,
+          verifiedAt: now ?? DateTime.now(),
+        ),
+      };
     });
   }
 
   /// Sets a local nickname; empty clears it.
   Future<void> rename(String fingerprint, String nickname) async {
-    final device = state[fingerprint];
-    if (device == null) return;
     final trimmed = nickname.trim();
-    await _save({
-      ...state,
-      fingerprint: trimmed.isEmpty
+    await _edit(
+      fingerprint,
+      (device) => trimmed.isEmpty
           ? device.copyWith(clearNickname: true)
           : device.copyWith(nickname: TrustedDevice._clip(trimmed)),
-    });
+    );
+  }
+
+  /// Saves files from a device without asking from now on, or asks again.
+  Future<void> setAutoAccept(String fingerprint, {required bool on}) async {
+    if (!on) _askingAgain.add(fingerprint);
+    try {
+      await _edit(fingerprint, (device) => device.copyWith(autoAccept: on));
+    } finally {
+      if (!on) _askingAgain.remove(fingerprint);
+    }
   }
 
   /// Notes the name a trusted device gave over a connection that proved its fingerprint.
@@ -190,13 +226,21 @@ class TrustedDevicesNotifier extends Notifier<Map<String, TrustedDevice>> {
     final device = state[fingerprint];
     final clipped = TrustedDevice._clip(name);
     if (device == null || clipped.isEmpty || device.name == clipped) return;
-    _save({...state, fingerprint: device.copyWith(name: clipped)}).ignore();
+    _edit(fingerprint, (device) => device.copyWith(name: clipped)).ignore();
   }
 
   /// Forgets a device. Sending to it or receiving from it asks for the code again.
   Future<void> remove(String fingerprint) async {
-    if (!state.containsKey(fingerprint)) return;
-    await _save({...state}..remove(fingerprint));
+    _leaving.add(fingerprint);
+    try {
+      await _change(
+        (devices) => devices.containsKey(fingerprint)
+            ? ({...devices}..remove(fingerprint))
+            : null,
+      );
+    } finally {
+      _leaving.remove(fingerprint);
+    }
   }
 
   /// The trusted device whose name `name` is, or looks like, when `fingerprint` is not that
@@ -216,7 +260,35 @@ class TrustedDevicesNotifier extends Notifier<Map<String, TrustedDevice>> {
     return null;
   }
 
-  /// Saves `next`, then shows it. If saving fails nothing changes and the error is thrown.
+  /// The change before the next one.
+  Future<void> _last = Future.value();
+
+  Future<void> _edit(
+    String fingerprint,
+    TrustedDevice Function(TrustedDevice device) edit,
+  ) => _change((devices) {
+    final device = devices[fingerprint];
+    return device == null ? null : {...devices, fingerprint: edit(device)};
+  });
+
+  /// Saves what `change` makes of the list, then shows it. If saving fails nothing changes and the
+  /// error is thrown.
+  ///
+  /// One change after another, each to what the one before it left: a new name that arrives while a
+  /// removal is being saved must not bring the device back.
+  Future<void> _change(
+    Map<String, TrustedDevice>? Function(Map<String, TrustedDevice> devices)
+    change,
+  ) {
+    final done = _last.then((_) async {
+      if (!ref.mounted) return;
+      final next = change(state);
+      if (next != null) await _save(next);
+    });
+    _last = done.then((_) {}, onError: (_) {});
+    return done;
+  }
+
   Future<void> _save(Map<String, TrustedDevice> next) async {
     final list = next.values.toList()
       ..sort((a, b) => a.verifiedAt.compareTo(b.verifiedAt));
@@ -224,7 +296,7 @@ class TrustedDevicesNotifier extends Notifier<Map<String, TrustedDevice>> {
       'v': 1,
       'devices': [for (final d in list) d.toJson()],
     });
-    state = next;
+    if (ref.mounted) state = next;
   }
 }
 

@@ -178,7 +178,7 @@ void main() {
       expect(find.textContaining('could not save the PIN'), findsOneWidget);
       // The core was put back to no PIN.
       expect(backend.settingsCalls.last.pin, isEmpty);
-      expect(find.text('Anyone on your network can offer you files'), findsOne);
+      expect(find.text('Senders do not need a PIN'), findsOne);
     });
   });
 

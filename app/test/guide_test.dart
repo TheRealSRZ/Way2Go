@@ -25,6 +25,9 @@ final newInstall = testSettings.copyWith(guideSeen: false);
 
 class BrokenStore implements JsonStore {
   @override
+  bool get damaged => false;
+
+  @override
   Future<Object?> read() async => null;
 
   @override

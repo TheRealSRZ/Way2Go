@@ -47,6 +47,7 @@ class HistoryEntry {
     required this.totalBytes,
     required this.outcome,
     this.more = 0,
+    this.alreadyThere = 0,
     this.isText = false,
   });
 
@@ -64,6 +65,9 @@ class HistoryEntry {
   /// whatever language the app shows.
   final int more;
   final int fileCount;
+
+  /// How many of the files the receiving device had already.
+  final int alreadyThere;
   final int totalBytes;
   final TransferOutcome outcome;
 
@@ -71,6 +75,9 @@ class HistoryEntry {
   final bool isText;
 
   ItemSummary get items => ItemSummary(label, more);
+
+  /// Whether the receiving device had every file already, so that nothing changed there.
+  bool get nothingNew => fileCount > 0 && alreadyThere >= fileCount;
 
   /// What was transferred, for a list.
   String itemsText(AppLocalizations l10n) =>
@@ -84,6 +91,7 @@ class HistoryEntry {
     'label': label,
     if (more > 0) 'more': more,
     'files': fileCount,
+    if (alreadyThere > 0) 'there': alreadyThere,
     'bytes': totalBytes,
     if (isText) 'text': true,
     'outcome': outcome.name,
@@ -97,6 +105,7 @@ class HistoryEntry {
     final outcome = _byName(TransferOutcome.values, json['outcome']);
     final kind = _byName(DeviceKind.values, json['kind']) ?? DeviceKind.desktop;
     final files = json['files'];
+    final there = json['there'];
     final bytes = json['bytes'];
     if (time == null || direction == null || outcome == null) return null;
     var label = '${json['label'] ?? ''}';
@@ -115,6 +124,7 @@ class HistoryEntry {
       label: label,
       more: more is int && more > 0 ? more : 0,
       fileCount: files is int ? files : 0,
+      alreadyThere: there is int && there > 0 ? there : 0,
       totalBytes: bytes is int ? bytes : 0,
       outcome: outcome,
       isText: json['text'] == true,
@@ -302,6 +312,7 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
       label: items.first,
       more: items.more,
       fileCount: t.files.isEmpty ? t.paths.length : t.files.length,
+      alreadyThere: t.alreadyThere.length,
       totalBytes: t.totalSize,
       outcome: outcome,
       isText: t.isText,
@@ -330,6 +341,7 @@ class HistoryNotifier extends Notifier<List<HistoryEntry>> {
       label: items.first,
       more: items.more,
       fileCount: t.files.length,
+      alreadyThere: t.alreadyHere.length,
       totalBytes: t.totalSize,
       outcome: outcome,
       isText: t.isText,

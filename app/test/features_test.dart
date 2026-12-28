@@ -260,6 +260,7 @@ void main() {
             session: 's1',
             fileId: '1',
             path: '/in/Trip/Day 1/a.jpg',
+            alreadyThere: false,
           ),
         )
         ..emit(

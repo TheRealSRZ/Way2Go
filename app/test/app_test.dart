@@ -82,7 +82,10 @@ void main() {
     expect(find.text('Sending…'), findsOneWidget);
     expect(find.textContaining('1 KB of 2 KB'), findsOneWidget);
 
-    backend.update(call.id, const SendUpdate.fileSent(fileId: '1'));
+    backend.update(
+      call.id,
+      const SendUpdate.fileSent(fileId: '1', alreadyThere: false),
+    );
     backend.update(call.id, const SendUpdate.done());
     await settle(tester);
     expect(find.text('Sent 1 file (2 KB)'), findsOneWidget);
@@ -252,6 +255,7 @@ void main() {
             session: 's1',
             fileId: '1',
             path: '/in/a.jpg',
+            alreadyThere: false,
           ),
         )
         ..emit(
@@ -259,6 +263,7 @@ void main() {
             session: 's1',
             fileId: '2',
             path: '/in/b.jpg',
+            alreadyThere: false,
           ),
         )
         ..emit(const NodeEvent.incomingFinished(session: 's1'));

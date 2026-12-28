@@ -357,6 +357,41 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('says once that the app must be open for files nobody was '
+        'asked about', (tester) async {
+      final host = FakeHost()..startResult = false;
+      var now = DateTime(2026);
+      final controller = BackgroundTransferController(host, clock: () => now);
+      Future<void> update(IncomingTransfer? t) async {
+        now = now.add(const Duration(seconds: 2));
+        controller
+          ..onUnprotected(describeUnprotected(en, t))
+          ..onTransfers(describeOngoing(en, t, const []));
+        await tester.pump();
+      }
+
+      // Accepted by hand: the app was on screen, and the notice is not about that.
+      await update(incoming());
+      expect(host.offers, isEmpty);
+      await update(null);
+
+      final automatic = incoming().copyWith(autoAccepted: true);
+      await update(automatic);
+      await update(automatic.copyWith(received: {'1': 500}));
+      expect(host.offers, [
+        (title: 'Receiving from Pixel', text: en.noticeOpenToKeepReceiving),
+      ]);
+      await update(null);
+      expect(host.calls, contains('cancelOffer'));
+
+      host
+        ..startResult = true
+        ..offers.clear();
+      await update(automatic);
+      expect(host.offers, isEmpty, reason: 'Android let the service start');
+      controller.dispose();
+    });
+
     testWidgets('asks for the notification permission once', (tester) async {
       final host = FakeHost();
       final controller = BackgroundTransferController(host);
@@ -437,6 +472,7 @@ void main() {
             session: 's1',
             fileId: '1',
             path: '/storage/emulated/0/Download/Way2Go/a.jpg',
+            alreadyThere: false,
           ),
         )
         ..emit(
@@ -444,6 +480,7 @@ void main() {
             session: 's1',
             fileId: '2',
             path: '/storage/emulated/0/Download/Way2Go/b.jpg',
+            alreadyThere: false,
           ),
         )
         ..emit(const NodeEvent.incomingFinished(session: 's1'));

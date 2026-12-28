@@ -208,6 +208,7 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
             target.delete()
             throw e
         }
+        FileDates.keep(resolver, item, target)
         return target
     }
 

@@ -278,6 +278,21 @@ OfferNotice? describeOffer(AppLocalizations l10n, IncomingTransfer? incoming) {
   );
 }
 
+/// The notification for files that are accepted without asking while Android does not let Way2Go keep
+/// itself awake, or null. Opening the app is what lets it.
+OfferNotice? describeUnprotected(
+  AppLocalizations l10n,
+  IncomingTransfer? incoming,
+) {
+  final t = incoming?.running;
+  if (t == null || !t.autoAccepted) return null;
+  return OfferNotice(
+    session: t.session,
+    title: l10n.ongoingReceiving(_titleName(l10n, t.senderName)),
+    text: l10n.noticeOpenToKeepReceiving,
+  );
+}
+
 /// The notification for a send that waits for this user to compare codes, or null.
 Notice? describeCode(AppLocalizations l10n, OutgoingTransfer t) {
   if (t.status != SendStatus.confirming) return null;
@@ -303,7 +318,12 @@ Notice? describeReceived(
   final (String title, String text) message;
   switch (t.status) {
     case IncomingStatus.finished when t.failed.isEmpty:
-      message = (l10n.noticeReceived(total), l10n.fromDevice(name));
+      final here = t.alreadyHere.length;
+      message = here == 0
+          ? (l10n.noticeReceived(total), l10n.fromDevice(name))
+          : here == total
+          ? (l10n.noticeAllAlreadyHere(total), l10n.fromDevice(name))
+          : (l10n.noticeReceived(total), l10n.noticeFromSomeHere(name, here));
     case IncomingStatus.finished when saved == 0:
       message = (l10n.noticeNotReceived(name), l10n.noticeSeeWhatWentWrong);
     case IncomingStatus.finished:
@@ -333,7 +353,13 @@ Notice? describeSent(AppLocalizations l10n, OutgoingTransfer t) {
     case SendStatus.done when t.isText:
       message = (l10n.textSent, l10n.toDevice(name));
     case SendStatus.done:
-      message = (l10n.noticeSent(t.files.length), l10n.toDevice(name));
+      final total = t.files.length;
+      final there = t.alreadyThere.length;
+      message = there == 0
+          ? (l10n.noticeSent(total), l10n.toDevice(name))
+          : there == total
+          ? (l10n.noticeAllAlreadyThere(total), l10n.toDevice(name))
+          : (l10n.noticeSent(total), l10n.noticeToSomeThere(name, there));
     case SendStatus.failed when t.failure == SendFailure.pinRequired:
       message = (l10n.noticeAsksForPin(name), l10n.noticeOpenToEnterPin);
     case SendStatus.failed when t.failure == SendFailure.declined:

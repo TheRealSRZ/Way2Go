@@ -58,6 +58,9 @@ class SendScreen extends ConsumerWidget {
             file: f,
             bytes: t.sent[f.id] ?? 0,
             done: t.confirmed.contains(f.id),
+            note: t.alreadyThere.contains(f.id)
+                ? l10n.alreadyOnDevice(name)
+                : null,
           );
         },
         header: Column(
@@ -95,8 +98,13 @@ class SendScreen extends ConsumerWidget {
                     ? t.meter.steadySpeed
                     : null,
                 timeLeft: t.status == SendStatus.sending && !t.isReconnecting
-                    ? t.meter.timeLeft(t.totalSize)
+                    ? t.timeLeft
                     : null,
+              ),
+            if (t.status == SendStatus.done && t.alreadyThere.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(l10n.someAlreadyThere(t.alreadyThere.length, name)),
               ),
             if (!t.isText &&
                 (t.status == SendStatus.sending || t.status == SendStatus.done))

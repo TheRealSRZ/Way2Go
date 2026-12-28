@@ -8,6 +8,7 @@ import '../network_help.dart';
 import '../rust/api/network.dart' show WindowsFirewall;
 import '../state/providers.dart';
 import '../state/settings.dart';
+import '../state/trusted.dart';
 import '../state/updates.dart';
 import 'wide.dart';
 
@@ -24,6 +25,11 @@ class ThisDevicePanel extends ConsumerWidget {
       ref.watch(thisDeviceProvider).fingerprint,
     );
     final settings = ref.watch(settingsProvider);
+    final automatic = ref.watch(
+      trustedProvider.select(
+        (devices) => devices.values.where((d) => d.autoAccept).length,
+      ),
+    );
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final l10n = context.l10n;
@@ -82,7 +88,15 @@ class ThisDevicePanel extends ConsumerWidget {
             value: settings.saveDir,
             style: theme.textTheme.bodySmall,
           ),
-        Fact(label: l10n.whoCanSend, value: _senders(l10n, settings)),
+        Fact(
+          label: l10n.whoCanSend,
+          value: _senders(l10n, settings),
+          detail: !settings.receiving
+              ? null
+              : automatic == 0
+              ? l10n.youDecide
+              : l10n.youDecideMostly(automatic),
+        ),
       ],
     );
   }
@@ -90,6 +104,8 @@ class ThisDevicePanel extends ConsumerWidget {
   static String _senders(AppLocalizations l10n, AppSettings settings) =>
       switch ((settings.onlyTrusted, settings.pin.isNotEmpty)) {
         _ when !settings.receiving => l10n.sendersNobody,
+        (false, true) when settings.hidden => l10n.sendersHiddenWithPin,
+        (false, false) when settings.hidden => l10n.sendersHidden,
         (true, true) => l10n.sendersTrustedWithPin,
         (true, false) => l10n.sendersTrusted,
         (false, true) => l10n.sendersWithPin,
@@ -190,7 +206,12 @@ class PrivacyPanel extends ConsumerWidget {
       title: l10n.privacy,
       children: [
         if (summary.isNotEmpty) Fact(label: l10n.encryption, value: summary),
-        Fact(label: l10n.othersSee, value: l10n.othersSeeWhat),
+        Fact(
+          label: l10n.othersSee,
+          value: ref.watch(settingsProvider.select((s) => s.hidden))
+              ? l10n.othersSeeHidden
+              : l10n.othersSeeWhat,
+        ),
         Fact(
           label: l10n.internetUse,
           value: asksGitHub ? l10n.internetOn : l10n.internetOff,
