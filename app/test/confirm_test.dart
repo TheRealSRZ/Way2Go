@@ -45,6 +45,7 @@ NodeEvent offer(
   files: [file('1', 'a.jpg', 1024)],
   totalSize: BigInt.from(1024),
   enoughSpace: enoughSpace,
+  ampleSpace: true,
 );
 
 ProviderContainer containerOf(WidgetTester tester) =>

@@ -64,6 +64,7 @@ Future<FakeBackend> offer(
       files: files,
       totalSize: files.fold(BigInt.zero, (sum, f) => sum + f.size),
       enoughSpace: true,
+      ampleSpace: true,
     ),
   );
   await settle(tester);
@@ -173,6 +174,7 @@ void main() {
           files: [risky.last, ...many],
           totalSize: BigInt.from(201000),
           enoughSpace: true,
+          ampleSpace: true,
         ),
       );
     await settle(tester);

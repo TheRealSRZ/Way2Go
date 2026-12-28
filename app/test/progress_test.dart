@@ -51,6 +51,7 @@ Future<void> _receive(
       files: [for (var i = 0; i < count; i++) file('$i', '$i.jpg', 1000)],
       totalSize: BigInt.from(count * 1000),
       enoughSpace: true,
+      ampleSpace: true,
     ),
   );
   await settle(tester);

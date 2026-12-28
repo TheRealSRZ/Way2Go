@@ -328,6 +328,7 @@ void main() {
           files: [file('1', 'a.jpg', 1)],
           totalSize: BigInt.one,
           enoughSpace: true,
+          ampleSpace: true,
         ),
       );
       await settle(tester);
@@ -345,6 +346,7 @@ void main() {
           files: [file('1', 'a.jpg', 1)],
           totalSize: BigInt.one,
           enoughSpace: true,
+          ampleSpace: true,
         ),
       );
       await settle(tester);

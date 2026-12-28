@@ -143,6 +143,7 @@ NodeEvent offerEvent({String sender = 'Pixel'}) => NodeEvent.incomingOffer(
   files: [file('1', 'a.jpg', 1000), file('2', 'b.jpg', 1000)],
   totalSize: BigInt.from(2000),
   enoughSpace: true,
+  ampleSpace: true,
 );
 
 void main() {

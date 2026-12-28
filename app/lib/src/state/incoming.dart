@@ -38,6 +38,7 @@ class IncomingTransfer {
     required this.totalSize,
     this.textChars,
     this.enoughSpace = true,
+    this.ampleSpace = false,
     this.status = IncomingStatus.asking,
     this.received = const {},
     this.saved = const {},
@@ -67,6 +68,9 @@ class IncomingTransfer {
 
   /// Whether the files fit. If not, the offer can only be declined.
   final bool enoughSpace;
+
+  /// Whether plenty of room is left after the files. If not, only the user may accept.
+  final bool ampleSpace;
 
   final IncomingStatus status;
 
@@ -151,6 +155,7 @@ class IncomingTransfer {
     totalSize: totalSize,
     textChars: textChars,
     enoughSpace: enoughSpace,
+    ampleSpace: ampleSpace,
     status: status ?? this.status,
     received: received ?? this.received,
     saved: saved ?? this.saved,
@@ -249,6 +254,7 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
           totalSize: event.totalSize.toInt(),
           textChars: event.textChars,
           enoughSpace: event.enoughSpace,
+          ampleSpace: event.ampleSpace,
           paused: _running,
         );
         state = _mayAutoAccept(offer) ? _autoAccept(offer) : offer;
@@ -285,7 +291,8 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
     if (offer.isText ||
         offer.files.isEmpty ||
         offer.files.any((f) => f.risk != null) ||
-        !offer.enoughSpace) {
+        !offer.enoughSpace ||
+        !offer.ampleSpace) {
       return false;
     }
     // Never ends what another device was sending, nor takes the place of another question.

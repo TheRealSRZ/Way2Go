@@ -217,6 +217,8 @@ pub enum NodeEvent {
         /// Whether the save folder has room for the files. If not, the offer can only be
         /// declined, which tells the sender why.
         enough_space: bool,
+        /// Whether plenty of room is left after the files. If not, only the user may accept.
+        ample_space: bool,
         /// If text is on offer, how many characters it has; there are no files then. The text
         /// itself comes with `IncomingText`, once the user has accepted.
         text_chars: Option<u32>,

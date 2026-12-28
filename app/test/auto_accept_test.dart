@@ -48,6 +48,7 @@ NodeEvent offer({
       : files ?? [file('1', 'a.jpg', 1000), file('2', 'b.jpg', 1000)],
   totalSize: BigInt.from(2000),
   enoughSpace: enoughSpace,
+  ampleSpace: true,
   textChars: textChars,
 );
 

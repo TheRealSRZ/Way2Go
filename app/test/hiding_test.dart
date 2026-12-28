@@ -53,6 +53,7 @@ NodeEvent offer({String session = 's1', String? fingerprint}) =>
       files: [file('1', 'a.jpg', 1000)],
       totalSize: BigInt.from(1000),
       enoughSpace: true,
+      ampleSpace: true,
     );
 
 /// Who the core was last told to answer; null for everyone.

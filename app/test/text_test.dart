@@ -48,6 +48,7 @@ NodeEvent offerText(String session, {int chars = 28}) =>
       files: const [],
       totalSize: BigInt.zero,
       enoughSpace: true,
+      ampleSpace: true,
       textChars: chars,
     );
 
@@ -461,6 +462,7 @@ void main() {
           files: [file('1', 'video.mp4', 1000)],
           totalSize: BigInt.from(1000),
           enoughSpace: true,
+          ampleSpace: true,
         ),
       );
       await settle(tester);

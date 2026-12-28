@@ -108,6 +108,9 @@ const STALE_PART_AGE: Duration = Duration::from_secs(60 * 60);
 /// Free space kept on the save folder's volume on top of the offered bytes, so a transfer never
 /// fills the disk to the last byte (which can break the operating system or other apps).
 const SPACE_MARGIN: u64 = 32 << 20;
+/// Free space left after a transfer for [`IncomingOffer::ample_space`]. Systems and other apps
+/// start to misbehave well before the last [`SPACE_MARGIN`].
+const AMPLE_SPACE: u64 = 1 << 30;
 /// Allowance per file for file system overhead: a partly used cluster and metadata.
 const SPACE_PER_FILE: u64 = 64 << 10;
 
@@ -294,6 +297,9 @@ pub struct IncomingOffer {
     /// answer tells the sender that there is not enough space. The sender learns that only from
     /// the user's answer, so it cannot measure free space on its own.
     pub enough_space: bool,
+    /// Whether plenty of room (1 GiB) is left after the files. If not, nobody should accept without
+    /// the user: a device could otherwise fill this one up while nobody is looking.
+    pub ample_space: bool,
     reply: oneshot::Sender<Answer>,
 }
 
@@ -1316,16 +1322,28 @@ fn space_needed<'a>(files: impl Iterator<Item = &'a FileOffer>) -> u64 {
     })
 }
 
+/// How much room the save folder's volume has for the files of an offer.
+#[derive(Debug, Clone, Copy)]
+struct Room {
+    /// See [`IncomingOffer::enough_space`].
+    enough: bool,
+    /// See [`IncomingOffer::ample_space`].
+    ample: bool,
+}
+
 /// Whether the save folder's volume has room for `needed` bytes. Also recreates the save folder
 /// if it went missing, and refuses the offer if it cannot.
-async fn check_free_space(dir: PathBuf, needed: u64) -> std::result::Result<bool, Reply> {
+async fn check_free_space(dir: PathBuf, needed: u64) -> std::result::Result<Room, Reply> {
     let available = tokio::task::spawn_blocking(move || -> std::io::Result<u64> {
         std::fs::create_dir_all(&dir)?;
         fs4::available_space(&dir)
     })
     .await;
     match available {
-        Ok(Ok(available)) => Ok(available >= needed),
+        Ok(Ok(available)) => Ok(Room {
+            enough: available >= needed,
+            ample: available >= needed.saturating_add(AMPLE_SPACE),
+        }),
         _ => Err(error(
             StatusCode::INTERNAL_SERVER_ERROR,
             "the save folder is not available",
@@ -1528,7 +1546,7 @@ async fn checked_files(
     config: &ReceiverConfig,
     files: Vec<FileOffer>,
     is_text: bool,
-) -> std::result::Result<(Vec<(FileOffer, SafePath)>, bool), Reply> {
+) -> std::result::Result<(Vec<(FileOffer, SafePath)>, Room), Reply> {
     let files = match tokio::task::spawn_blocking(move || check_offer(&files, is_text)).await {
         Ok(Ok(files)) => files,
         Ok(Err(e)) => return Err(error(StatusCode::BAD_REQUEST, e.to_string())),
@@ -1541,11 +1559,15 @@ async fn checked_files(
     };
     if is_text {
         // Never saved, so it needs no room.
-        return Ok((files, true));
+        let room = Room {
+            enough: true,
+            ample: true,
+        };
+        return Ok((files, room));
     }
     let needed = space_needed(files.iter().map(|(offer, _)| offer));
-    let enough_space = check_free_space(config.save_dir.clone(), needed).await?;
-    Ok((files, enough_space))
+    let room = check_free_space(config.save_dir.clone(), needed).await?;
+    Ok((files, room))
 }
 
 /// Hands the text the user just accepted to the app. Nothing more follows, so there is no session,
@@ -1582,7 +1604,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
     }
     let text = request.text.take();
     let is_text = text.is_some();
-    let (files, enough_space) = match checked_files(&config, request.files, is_text).await {
+    let (files, room) = match checked_files(&config, request.files, is_text).await {
         Ok(checked) => checked,
         Err(reply) => return reply,
     };
@@ -1610,7 +1632,8 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
         },
         files: files.iter().map(|(offer, _)| offer.clone()).collect(),
         text_chars: text.as_ref().map(OfferText::chars),
-        enough_space,
+        enough_space: room.enough,
+        ample_space: room.ample,
         reply,
     }));
     let outcome = tokio::time::timeout(config.decision_timeout, decision).await;
@@ -1626,7 +1649,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
         return error(StatusCode::GONE, "cancelled");
     }
     let trusted = match outcome {
-        Ok(Ok(_)) if !enough_space => {
+        Ok(Ok(_)) if !room.enough => {
             return error(
                 StatusCode::INSUFFICIENT_STORAGE,
                 Error::InsufficientStorage.to_string(),

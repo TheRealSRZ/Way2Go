@@ -76,6 +76,7 @@ Future<void> offer(WidgetTester tester, FakeBackend backend) async {
       files: [file('1', 'a.jpg', 1024)],
       totalSize: BigInt.from(1024),
       enoughSpace: true,
+      ampleSpace: true,
     ),
   );
   await settle(tester);

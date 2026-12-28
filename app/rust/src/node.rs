@@ -935,6 +935,7 @@ fn receiver_event(
                 files: offer.files.iter().map(TransferFile::from).collect(),
                 total_size: offer.total_size(),
                 enough_space: offer.enough_space,
+                ample_space: offer.ample_space,
                 // At most 64 Ki characters, so it always fits.
                 text_chars: offer
                     .text_chars

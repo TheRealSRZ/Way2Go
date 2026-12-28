@@ -220,6 +220,7 @@ void main() {
       files: [file('1', 'a.jpg', 1024), file('2', 'b.jpg', 1024)],
       totalSize: BigInt.from(2048),
       enoughSpace: true,
+      ampleSpace: true,
     );
 
     testWidgets('an offer opens the prompt; accepting shows progress', (

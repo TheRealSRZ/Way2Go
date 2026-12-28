@@ -1776,7 +1776,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           files: dco_decode_list_transfer_file(raw[6]),
           totalSize: dco_decode_u_64(raw[7]),
           enoughSpace: dco_decode_bool(raw[8]),
-          textChars: dco_decode_opt_box_autoadd_u_32(raw[9]),
+          ampleSpace: dco_decode_bool(raw[9]),
+          textChars: dco_decode_opt_box_autoadd_u_32(raw[10]),
         );
       case 5:
         return NodeEvent_IncomingText(
@@ -2519,6 +2520,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         var var_files = sse_decode_list_transfer_file(deserializer);
         var var_totalSize = sse_decode_u_64(deserializer);
         var var_enoughSpace = sse_decode_bool(deserializer);
+        var var_ampleSpace = sse_decode_bool(deserializer);
         var var_textChars = sse_decode_opt_box_autoadd_u_32(deserializer);
         return NodeEvent_IncomingOffer(
           session: var_session,
@@ -2529,6 +2531,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           files: var_files,
           totalSize: var_totalSize,
           enoughSpace: var_enoughSpace,
+          ampleSpace: var_ampleSpace,
           textChars: var_textChars,
         );
       case 5:
@@ -3346,6 +3349,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         files: final files,
         totalSize: final totalSize,
         enoughSpace: final enoughSpace,
+        ampleSpace: final ampleSpace,
         textChars: final textChars,
       ):
         sse_encode_i_32(4, serializer);
@@ -3357,6 +3361,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_list_transfer_file(files, serializer);
         sse_encode_u_64(totalSize, serializer);
         sse_encode_bool(enoughSpace, serializer);
+        sse_encode_bool(ampleSpace, serializer);
         sse_encode_opt_box_autoadd_u_32(textChars, serializer);
       case NodeEvent_IncomingText(session: final session, text: final text):
         sse_encode_i_32(5, serializer);

@@ -198,6 +198,7 @@ class _World {
         files: textChars == null ? _files : const [],
         totalSize: textChars == null ? _total : BigInt.zero,
         enoughSpace: enoughSpace,
+        ampleSpace: true,
         textChars: textChars,
       ),
     );

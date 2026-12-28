@@ -2165,6 +2165,7 @@ impl SseDecode for crate::api::types::NodeEvent {
                     <Vec<crate::api::types::TransferFile>>::sse_decode(deserializer);
                 let mut var_totalSize = <u64>::sse_decode(deserializer);
                 let mut var_enoughSpace = <bool>::sse_decode(deserializer);
+                let mut var_ampleSpace = <bool>::sse_decode(deserializer);
                 let mut var_textChars = <Option<u32>>::sse_decode(deserializer);
                 return crate::api::types::NodeEvent::IncomingOffer {
                     session: var_session,
@@ -2175,6 +2176,7 @@ impl SseDecode for crate::api::types::NodeEvent {
                     files: var_files,
                     total_size: var_totalSize,
                     enough_space: var_enoughSpace,
+                    ample_space: var_ampleSpace,
                     text_chars: var_textChars,
                 };
             }
@@ -2993,6 +2995,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 files,
                 total_size,
                 enough_space,
+                ample_space,
                 text_chars,
             } => [
                 4.into_dart(),
@@ -3004,6 +3007,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::types::NodeEvent {
                 files.into_into_dart().into_dart(),
                 total_size.into_into_dart().into_dart(),
                 enough_space.into_into_dart().into_dart(),
+                ample_space.into_into_dart().into_dart(),
                 text_chars.into_into_dart().into_dart(),
             ]
             .into_dart(),
@@ -3730,6 +3734,7 @@ impl SseEncode for crate::api::types::NodeEvent {
                 files,
                 total_size,
                 enough_space,
+                ample_space,
                 text_chars,
             } => {
                 <i32>::sse_encode(4, serializer);
@@ -3741,6 +3746,7 @@ impl SseEncode for crate::api::types::NodeEvent {
                 <Vec<crate::api::types::TransferFile>>::sse_encode(files, serializer);
                 <u64>::sse_encode(total_size, serializer);
                 <bool>::sse_encode(enough_space, serializer);
+                <bool>::sse_encode(ample_space, serializer);
                 <Option<u32>>::sse_encode(text_chars, serializer);
             }
             crate::api::types::NodeEvent::IncomingText { session, text } => {

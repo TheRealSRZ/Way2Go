@@ -55,6 +55,7 @@ NodeEvent offer() => NodeEvent.incomingOffer(
   ],
   totalSize: BigInt.from(2048),
   enoughSpace: true,
+  ampleSpace: true,
 );
 
 void main() {

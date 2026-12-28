@@ -36,6 +36,7 @@ NodeEvent offer() => NodeEvent.incomingOffer(
   files: files,
   totalSize: total,
   enoughSpace: true,
+  ampleSpace: true,
 );
 
 NodeEvent arrived(String id, {required bool already}) => NodeEvent.fileReceived(
