@@ -248,7 +248,7 @@ impl Upload {
             }
             // Confirms that what it has is this very file.
             let sha = conn
-                .hash_file(&file.source, file.size)
+                .hash_file(self.target(&files[at]), &file.source, file.size)
                 .await
                 .map_err(Failure::Final)?;
             tokio::time::timeout(COMPLETE_TIMEOUT, conn.complete(&self.session, id, sha))

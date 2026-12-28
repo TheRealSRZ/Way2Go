@@ -12,7 +12,7 @@ use hyper::Method;
 use super::super::protocol::{MAX_SAME_FILES, SameFile, SameRequest, SameResponse};
 use super::batch::Queued;
 use super::{
-    Connection, KEEPALIVE_PING, REHASH_RATE, SendEvent, Upload, VERIFY_TIMEOUT, backoff,
+    Connection, KEEPALIVE_PING, REHASH_RATE, SendEvent, Target, Upload, VERIFY_TIMEOUT, backoff,
     is_retryable, json_body, read_json,
 };
 use crate::error::{Error, Result};
@@ -78,6 +78,18 @@ impl Upload {
             }
             tokio::time::sleep(backoff(attempt)).await;
         };
+        // The app shows the first file as reconnecting until it hears of it again, and that can take
+        // a while if it goes to the end of the queue.
+        if let Some(first) = files
+            .first()
+            .filter(|f| attempt > 0 && !same.contains(&f.id))
+        {
+            let _ = self.events.send(SendEvent::Progress {
+                file_id: first.id.clone(),
+                sent: 0,
+                size: first.file.size,
+            });
+        }
         for file in files {
             if same.contains(&file.id) {
                 self.file_sent(file.id, true);
@@ -91,6 +103,14 @@ impl Upload {
         Ok(())
     }
 
+    pub(super) fn target<'a>(&'a self, file: &'a Queued) -> Target<'a> {
+        Target {
+            session: &self.session,
+            file_id: &file.id,
+            token: &file.token,
+        }
+    }
+
     /// One try. `hashes` keeps the files that were read already, so that no try reads them again.
     async fn same_attempt(
         &self,
@@ -100,12 +120,13 @@ impl Upload {
     ) -> Result<HashSet<String>> {
         let conn = self.connected(conn).await?;
         let mut last_request = Instant::now();
-        for Queued { file, .. } in &files[hashes.len()..] {
+        for queued in &files[hashes.len()..] {
+            let (target, file) = (self.target(queued), &queued.file);
             if last_request.elapsed() >= KEEPALIVE_PING {
-                conn.ping().await?;
+                conn.ping(target).await?;
                 last_request = Instant::now();
             }
-            hashes.push(conn.hash_file(&file.source, file.size).await?);
+            hashes.push(conn.hash_file(target, &file.source, file.size).await?);
         }
         let asked = files
             .iter()
@@ -135,9 +156,17 @@ impl Connection {
         Ok(read_json::<SameResponse>(response).await?.same)
     }
 
-    /// Asks for something small, so that the receiver does not close the connection as idle.
-    pub(super) async fn ping(&mut self) -> Result<()> {
-        tokio::time::timeout(VERIFY_TIMEOUT, self.info()).await??;
+    /// Asks how much the receiver holds of a file that is being read here, so that it closes neither
+    /// the connection nor the session as idle. This says that the sender is still at this very
+    /// session, which a request for its info would not.
+    pub(super) async fn ping(&mut self, target: Target<'_>) -> Result<()> {
+        let Target {
+            session,
+            file_id,
+            token,
+        } = target;
+        let asking = self.upload_status(session, file_id, token);
+        tokio::time::timeout(VERIFY_TIMEOUT, asking).await??;
         Ok(())
     }
 }
