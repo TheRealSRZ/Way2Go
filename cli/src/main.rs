@@ -10,6 +10,7 @@
 
 mod share;
 
+use std::collections::HashSet;
 use std::io::Write as _;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::{Path, PathBuf};
@@ -64,6 +65,11 @@ enum Command {
         /// Accept every transfer without asking (for scripted tests only).
         #[arg(long)]
         yes: bool,
+        /// Stay hidden: announce nothing, and answer only the device with this fingerprint (64 hex
+        /// characters, as its own `way2go-cli id` shows). Can be given more than once. That
+        /// device needs this one's address or link, because it will not find it by itself.
+        #[arg(long, value_name = "FINGERPRINT")]
+        visible_to: Vec<String>,
     },
     /// Lists Way2Go devices on the network.
     Discover {
@@ -143,7 +149,18 @@ async fn main() -> Result<()> {
             port,
             pin,
             yes,
-        } => receive(identity, device, dir, port, pin, yes).await,
+            visible_to,
+        } => {
+            let visible_to = visible_to
+                .iter()
+                .map(|hex| Fingerprint::from_hex(hex))
+                .collect::<Result<HashSet<_>, _>>()
+                .context("--visible-to needs a fingerprint of 64 hex characters")?;
+            let mut config = ReceiverConfig::new(device, dir);
+            config.pin = pin;
+            config.visible_to = (!visible_to.is_empty()).then_some(visible_to);
+            receive(identity, config, port, yes).await
+        }
         Command::Discover { seconds, port } => {
             let peers = discover(&identity, &device, port, Duration::from_secs(seconds)).await?;
             if peers.is_empty() {
@@ -204,14 +221,12 @@ async fn main() -> Result<()> {
 
 async fn receive(
     identity: Arc<Identity>,
-    device: DeviceInfo,
-    dir: PathBuf,
+    config: ReceiverConfig,
     port: u16,
-    pin: Option<String>,
     yes: bool,
 ) -> Result<()> {
-    let mut config = ReceiverConfig::new(device.clone(), &dir);
-    config.pin = pin;
+    let (device, dir) = (config.device.clone(), config.save_dir.clone());
+    let hidden = config.visible_to.is_some();
     let (receiver, mut events) = Receiver::bind(
         identity.clone(),
         config,
@@ -225,22 +240,13 @@ async fn receive(
         receiver.local_addr().port(),
         DiscoveryConfig {
             port,
+            hidden,
             ..DiscoveryConfig::default()
         },
     )
     .with_context(|| format!("could not listen on UDP port {port}"))?;
 
-    let fingerprint = identity.fingerprint();
-    println!("Receiving as \"{}\" into {}", device.name, dir.display());
-    println!("Fingerprint: {}", fingerprint.to_hex());
-    for iface in net::lan_ipv4_interfaces() {
-        let link = PairingUri {
-            addr: SocketAddrV4::new(iface.ip, port),
-            fingerprint,
-        };
-        println!("  {:<12} {link}", iface.name);
-    }
-    println!("Press Ctrl+C to stop.\n");
+    print_receiving(identity.fingerprint(), &device, &dir, port, hidden);
 
     let mut progress = Progress::default();
     loop {
@@ -309,6 +315,29 @@ async fn receive(
             }
         }
     }
+}
+
+/// Says who is receiving, where to, and how to reach this device.
+fn print_receiving(
+    fingerprint: Fingerprint,
+    device: &DeviceInfo,
+    dir: &Path,
+    port: u16,
+    hidden: bool,
+) {
+    println!("Receiving as \"{}\" into {}", device.name, dir.display());
+    println!("Fingerprint: {}", fingerprint.to_hex());
+    for iface in net::lan_ipv4_interfaces() {
+        let link = PairingUri {
+            addr: SocketAddrV4::new(iface.ip, port),
+            fingerprint,
+        };
+        println!("  {:<12} {link}", iface.name);
+    }
+    if hidden {
+        println!("Hidden from every device but those given with --visible-to.");
+    }
+    println!("Press Ctrl+C to stop.\n");
 }
 
 /// Prints received text without what could disguise it or steer the terminal.

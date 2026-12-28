@@ -465,6 +465,22 @@ files with a browser ([why it is weaker](crypto.md#sharing-with-a-browser)). TLS
 too, since it is built the same way each time. The code has 12 characters of the alphabet of the
 verification code, and capitals, spaces and dashes do not matter.
 
+## 5. Hidden devices
+
+From v0.6 a device can be hidden ([what that means](networking.md#hidden-mode)). Nothing changes on the
+wire, and other devices need no support for it:
+
+- It sends no hellos of any kind, and does not answer any. It handles those it hears as in section 1,
+  except that it makes no secure connection to settle a conflict; the device listed first stays.
+- As a server it reads message 1 of the secure channel and verifies it. If the client's fingerprint is
+  not one it answers, it closes the TCP connection without message 2, a TLS alert or any other byte. It
+  does the same if message 1 is not valid. A client should report this like a device that cannot be
+  reached.
+- It checks the fingerprint again for each HTTP request, since it may have been hidden meanwhile, and
+  closes the connection without a response if the client is not one it answers any more. The client whose
+  code comparison, offer or transfer is under way still gets answers, also on new connections, until
+  that has ended.
+
 ## Versioning
 
 `v` in the hello and the `/api/v1` prefix change together. A device that sees a higher major

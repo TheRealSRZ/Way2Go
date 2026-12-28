@@ -1966,6 +1966,185 @@ mod tests {
         assert!(!logged.contains("way2go") && !logged.contains("secret"));
     }
 
+    async fn hidden_node(
+        save_dir: &std::path::Path,
+        visible_to: Option<Vec<String>>,
+        receiving: bool,
+    ) -> Node {
+        let identity = Identity::generate().unwrap();
+        let config = NodeConfig {
+            secret: identity.to_secret_bytes().unwrap().to_vec(),
+            device_name: "Hidden".into(),
+            device_kind: DeviceKind::Phone,
+            save_dir: save_dir.display().to_string(),
+            port: 0,
+            pin: None,
+            allowed_senders: None,
+            receiving,
+            hidden: true,
+            visible_to,
+        };
+        let discovery = DiscoveryConfig {
+            port: 0,
+            interfaces: Some(vec![]),
+            ..DiscoveryConfig::default()
+        };
+        Node::start_with(config, discovery).await.unwrap()
+    }
+
+    /// Whether `node` answers someone looking for devices.
+    async fn answers_hellos(node: &Node) -> bool {
+        let looker = Identity::generate().unwrap();
+        let device = DeviceInfo::new("Looker", way2go_core::DeviceType::Phone);
+        let hello = way2go_core::discovery::Hello::new(&looker, &device, 0, true)
+            .encode(&looker)
+            .unwrap();
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket.set_nonblocking(true).unwrap();
+        // One address gets at most one answer a second.
+        for _ in 0..5 {
+            let port = lock(&node.discovery).local_port();
+            socket.send_to(&hello, ("127.0.0.1", port)).unwrap();
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            if socket.recv(&mut [0; 2048]).is_ok() {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether `node` tells `who` that it is there.
+    async fn answers(node: &Node, who: &Identity) -> bool {
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, node.port()));
+        let hits = way2go_core::scan::scan(who, vec![addr], WAIT, 1).await;
+        !hits.is_empty()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_node_can_start_hidden_and_switch() {
+        let dir = tempfile::tempdir().unwrap();
+        let friend = Identity::generate().unwrap();
+        let stranger = Identity::generate().unwrap();
+        let friends = || Some(vec![friend.fingerprint().to_hex()]);
+        let node = hidden_node(dir.path(), friends(), true).await;
+        assert!(!answers_hellos(&node).await);
+        assert!(!answers(&node, &stranger).await);
+        assert!(answers(&node, &friend).await);
+
+        // For while the QR code is on the screen: silent, but it answers whoever connects.
+        node.set_hidden(true, None).unwrap();
+        assert!(answers(&node, &stranger).await);
+        assert!(!answers_hellos(&node).await);
+
+        // In view, the list means nothing.
+        node.set_hidden(false, friends()).unwrap();
+        assert!(answers(&node, &stranger).await);
+        assert!(answers_hellos(&node).await);
+
+        node.set_hidden(true, friends()).unwrap();
+        assert!(!answers_hellos(&node).await);
+        assert!(!answers(&node, &stranger).await);
+        assert!(answers(&node, &friend).await);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn turning_receiving_off_and_on_keeps_a_node_hidden() {
+        let dir = tempfile::tempdir().unwrap();
+        let friend = Identity::generate().unwrap();
+        let stranger = Identity::generate().unwrap();
+        let friends = || Some(vec![friend.fingerprint().to_hex()]);
+        let node = hidden_node(dir.path(), friends(), true).await;
+        node.set_receiving(false).await.unwrap();
+        assert!(!answers_hellos(&node).await);
+        node.set_receiving(true).await.unwrap();
+        assert!(!answers_hellos(&node).await);
+        assert!(!answers(&node, &stranger).await);
+        assert!(answers(&node, &friend).await);
+
+        // A change while receiving is off holds once it is on, both ways.
+        node.set_receiving(false).await.unwrap();
+        node.set_hidden(false, None).unwrap();
+        node.set_receiving(true).await.unwrap();
+        assert!(answers(&node, &stranger).await);
+        assert!(answers_hellos(&node).await);
+        node.set_receiving(false).await.unwrap();
+        node.set_hidden(true, friends()).unwrap();
+        node.set_receiving(true).await.unwrap();
+        assert!(!answers(&node, &stranger).await);
+        assert!(answers(&node, &friend).await);
+        assert!(!answers_hellos(&node).await);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_list_that_cannot_be_read_hides_from_everyone() {
+        let dir = tempfile::tempdir().unwrap();
+        let friend = Identity::generate().unwrap();
+        let (node, _events) = node("Receiver", dir.path()).await;
+        assert!(answers(&node, &friend).await);
+        let list = vec![friend.fingerprint().to_hex(), "not a fingerprint".into()];
+        assert!(node.set_hidden(true, Some(list)).is_err());
+        assert!(!answers(&node, &friend).await);
+        assert!(!answers_hellos(&node).await);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_hidden_node_looks_up_an_address_but_does_not_scan() {
+        let dir = tempfile::tempdir().unwrap();
+        let (other, _events) = node("Other", dir.path()).await;
+        let other_addr = SocketAddr::from((Ipv4Addr::LOCALHOST, other.port()));
+        let node = hidden_node(dir.path(), Some(vec![]), false).await;
+        assert_eq!(node.probe_all(vec![other_addr], 1).await, []);
+        let found = node.lookup(&other_addr.to_string()).await.unwrap();
+        assert_eq!(found.name, "Other");
+        node.set_hidden(false, None).unwrap();
+        assert_eq!(node.probe_all(vec![other_addr], 1).await.len(), 1);
+
+        // Hiding stops a scan: this server would keep it waiting until its time is up.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let started = std::time::Instant::now();
+        let scan = node.probe_all(vec![silent.local_addr().unwrap()], 1);
+        let hide = async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            node.set_hidden(true, Some(vec![])).unwrap();
+        };
+        let (hits, ()) = tokio::join!(scan, hide);
+        assert_eq!(hits, []);
+        assert!(started.elapsed() < PROBE_TIMEOUT);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_hidden_node_sends_and_receives_with_a_trusted_device() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.txt"), b"a").unwrap();
+        let file = vec![dir.path().join("a.txt").display().to_string()];
+        let (friend, mut friend_events) = node("Friend", &dir.path().join("friend")).await;
+        let (hidden, mut events) = node("Hidden", &dir.path().join("hidden")).await;
+        hidden
+            .set_hidden(true, Some(vec![friend.fingerprint()]))
+            .unwrap();
+        for (from, to, events) in [
+            (&hidden, &friend, &mut friend_events),
+            (&friend, &hidden, &mut events),
+        ] {
+            let (_, mut updates) = send(from, target(to, Some(to.fingerprint())), file.clone());
+            let offer = next_offer(events).await;
+            assert!(to.respond_to_offer(&session_of(&offer), true, true));
+            assert_eq!(finish(&mut updates).await.last(), Some(&SendUpdate::Done));
+        }
+
+        // To a stranger it looks like nobody is there.
+        let (stranger, _) = node("Stranger", &dir.path().join("stranger")).await;
+        let to = target(&hidden, Some(hidden.fingerprint()));
+        let (_, mut updates) = send(&stranger, to, file);
+        assert!(matches!(
+            finish(&mut updates).await.last(),
+            Some(SendUpdate::Failed {
+                reason: SendFailure::Unreachable,
+                ..
+            })
+        ));
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn text_waits_for_the_code_like_files() {
         let dir = tempfile::tempdir().unwrap();

@@ -64,8 +64,9 @@ signature made for one purpose can never be replayed for another.
    this is covered by the `classical_only_client_cannot_connect` test. TLS 1.2 is compiled out.
    Session resumption, session tickets and 0-RTT are off, so every connection runs a full
    handshake with a fresh hybrid key exchange.
-2. **Session certificate.** The receiver presents a throwaway self-signed Ed25519 certificate made
-   when it starts. The client checks the TLS 1.3 `CertificateVerify` signature (proving the server
+2. **Session certificate.** The receiver presents a throwaway self-signed Ed25519 certificate, from
+   v0.6 a new one for every connection (before, one from when it started, by which a stranger could
+   have recognised a [hidden](#hidden-devices) device). The client checks the TLS 1.3 `CertificateVerify` signature (proving the server
    holds that key; only Ed25519 is accepted) but does not treat the certificate as an identity.
 3. **ALPN.** Both sides offer `way2go/2` first and `way2go/1` second. Two 0.2 devices always
    agree on `way2go/2`. `way2go/1` is accepted only to recognise a Way2Go 0.1 peer and refuse it
@@ -181,6 +182,32 @@ stop casual spoofing. ML-DSA keys and signatures (1952 and 3309 bytes) are left 
 stay within one UDP datagram, so a hello cannot prove its fingerprint. Hellos are hints only:
 nothing is trusted until the secure channel above has completed, and a device that lies about its
 fingerprint simply fails channel binding.
+
+## Hidden devices
+
+A hidden device ([networking.md](networking.md#hidden-mode)) must not tell strangers who it is, also
+when they connect to it. The order of the exchange above allows that, because the client goes first:
+in step b the server has the client's proven identity before it has sent anything of its own. A
+hidden server checks there whether the client's fingerprint is on its list, and closes the
+connection if not.
+
+What a stranger gets is the server's half of a TLS handshake: random numbers, a certificate whose key
+was made for this connection, a signature by that key, and the choice of `way2go/2`. The other fields
+of the certificate are the same on every device. After that comes not one byte, no TLS alert either,
+and the connection closes.
+
+- **Knowing a trusted device's fingerprint or public keys does not help.** The check comes after the
+  signature. Without the private keys, a client that claims a trusted identity fails like one that
+  claims any other or sends nonsense, so it does not even learn who is on the list.
+- **Relaying does not help.** A trusted device signs the exporter value `E` of its own connection. An
+  attacker that gets it to connect cannot use that signature on a connection to the hidden device,
+  where `E` is different.
+- **Connecting and sending is not hidden.** Here the hidden device is the client, and goes first: whoever
+  answers at that address learns its fingerprint and public keys, even if it then fails to prove that it
+  is the pinned device. The device's name follows only after that proof (or, without a pinned
+  fingerprint, right away, to show it next to the code).
+
+Tests: [`core/tests/hidden.rs`](../core/tests/hidden.rs).
 
 ## Transfers
 

@@ -19,7 +19,7 @@
 //!
 //! A hidden device ([`Discovery::set_hidden`]) only listens. It sends no datagram and makes none of
 //! those secure connections, whatever arrives, because each would tell its name or identity to
-//! whoever provoked it. Every datagram leaves through one gate ([`Gate`]) that checks this.
+//! whoever provoked it. Every datagram leaves through one gate that checks this.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};

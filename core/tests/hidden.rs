@@ -401,15 +401,15 @@ impl TestReceiver {
     }
 }
 
-fn only(peer: &Identity) -> Option<HashSet<Fingerprint>> {
-    Some(HashSet::from([peer.fingerprint()]))
+fn only(peer: &Identity) -> HashSet<Fingerprint> {
+    HashSet::from([peer.fingerprint()])
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stranger_gets_a_throwaway_handshake_and_not_one_byte_more() {
     let friend = identity();
     let stranger = identity();
-    let rx = TestReceiver::start(only(&friend)).await;
+    let rx = TestReceiver::start(Some(only(&friend))).await;
 
     for (what, claim) in [
         ("a proven stranger", Claim::Own(&stranger)),
@@ -452,7 +452,7 @@ async fn certificates_do_not_link_two_connections() {
     let other = TestReceiver::start(None).await;
     // Seen once in view, then twice while hidden.
     let mut seen = vec![look(rx.addr(), Claim::Own(&stranger)).await.certificate];
-    rx.receiver.set_visible_to(only(&identity()));
+    rx.receiver.set_visible_to(Some(only(&identity())));
     for _ in 0..8 {
         seen.push(look(rx.addr(), Claim::Own(&stranger)).await.certificate);
     }
@@ -485,7 +485,7 @@ async fn certificates_do_not_link_two_connections() {
 async fn scans_and_requests_of_strangers_find_nothing() {
     let friend = identity();
     let stranger = identity();
-    let rx = TestReceiver::start(only(&friend)).await;
+    let rx = TestReceiver::start(Some(only(&friend))).await;
     assert!(connect(&stranger, rx.addr(), None).await.is_err());
     assert_eq!(scan(&stranger, vec![rx.addr()], WAIT, 1).await, []);
     let hits = scan(&friend, vec![rx.addr()], WAIT, 1).await;
@@ -510,7 +510,7 @@ async fn hiding_cuts_off_strangers_already_connected() {
     let mut ours = connect(&friend, rx.addr(), None).await.unwrap();
     theirs.info().await.unwrap();
     ours.info().await.unwrap();
-    rx.receiver.set_visible_to(only(&friend));
+    rx.receiver.set_visible_to(Some(only(&friend)));
     // Not even an error that would say the device is still here.
     let refused = theirs.info().await;
     assert!(
@@ -551,7 +551,7 @@ fn send(
 #[tokio::test(flavor = "multi_thread")]
 async fn a_trusted_device_can_send_to_a_hidden_one() {
     let friend = identity();
-    let mut rx = TestReceiver::start(only(&friend)).await;
+    let mut rx = TestReceiver::start(Some(only(&friend))).await;
     let to = Recipient::Verified(rx.identity.fingerprint());
     let (sending, _events, _src) = send(&friend, rx.addr(), to);
     rx.next_offer().await.accept();
@@ -562,7 +562,7 @@ async fn a_trusted_device_can_send_to_a_hidden_one() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stranger_cannot_send_to_a_hidden_device() {
-    let mut rx = TestReceiver::start(only(&identity())).await;
+    let mut rx = TestReceiver::start(Some(only(&identity()))).await;
     let to = Recipient::Verified(rx.identity.fingerprint());
     let started = Instant::now();
     let (sending, _events, _src) = send(&identity(), rx.addr(), to);
