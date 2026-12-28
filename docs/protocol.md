@@ -95,6 +95,7 @@ device" error instead of hanging. There is no fallback to the 0.1 exchange
 | `PUT /api/v1/transfers/{id}/files/{fileId}?token=...` | Upload one file's bytes |
 | `POST /api/v1/transfers/{id}/files/{fileId}/complete` | Send the file's SHA-256 |
 | `POST /api/v1/transfers/{id}/batch` | Upload many small files at once ([batches](#batches-of-small-files), v0.4.0) |
+| `POST /api/v1/transfers/{id}/same` | Find out which files need not be sent ([files that are already there](#files-that-are-already-there), v0.6.0) |
 | `HEAD /api/v1/transfers/{id}/files/{fileId}?token=...` | Bytes received so far ([resume](#resume), v0.2) |
 | `DELETE /api/v1/transfers/{id}` | Cancel from either side |
 
@@ -102,14 +103,14 @@ Error responses carry `{ "error": "<short English text>" }`. The sender reads at
 and removes control characters before showing it.
 
 A JSON request body must arrive completely within 15 seconds (`408` otherwise). Bodies are limited
-to 4 MiB for an offer and 4 KiB for everything else (`413`).
+to 4 MiB for an offer, 32 KiB for `same` and 4 KiB for everything else (`413`).
 
 ### Info and features
 
 `GET /api/v1/info` answers with the device's name and type, `v`, `suite`, `fingerprint`,
 `version` (app version) and, from v0.2, `features`: a list of optional protocol features the
-device supports: `"resume"` (v0.2), `"verify"` (v0.2.1), `"batch"` and `"text"` (both v0.4.0). A missing
-list means none (v0.1).
+device supports: `"resume"` (v0.2), `"verify"` (v0.2.1), `"batch"` and `"text"` (both v0.4.0),
+`"skip"` (v0.6.0). A missing list means none (v0.1).
 Unknown features and unknown JSON fields are ignored, which is what lets v0.1 and v0.2 devices
 talk to each other.
 
@@ -143,10 +144,11 @@ with newer receivers.
 {
   "sender": { "name": "Sarvez's PC", "type": "desktop" },
   "files": [
-    { "id": "1", "name": "holiday.mp4", "size": 734003200, "type": "video/mp4", "path": "Trip/" }
+    { "id": "1", "name": "holiday.mp4", "size": 734003200, "type": "video/mp4", "path": "Trip/",
+      "modified": 1782907200000 }
   ],
   "pin": "123456",
-  "features": ["resume", "batch"]
+  "features": ["resume", "batch", "skip"]
 }
 ```
 
@@ -179,6 +181,8 @@ with newer receivers.
   `A.TXT`, or `é` as one or as two code points, clash), if a file has the same name as a folder of
   another entry, or if the sizes add up to more than 2^64 - 1. Such offers are refused rather
   than renamed, since no real folder contains them.
+- `modified` (v0.6.0, optional) is when the file was last changed on the sending device, a whole
+  number of milliseconds since 1970-01-01 UTC. See [dates](#dates-and-where-a-file-comes-from).
 - Before asking its user, the receiver checks the free space on the save folder's volume (and
   recreates the folder if it went missing). It needs the total size plus 64 KiB per file plus
   32 MiB to spare. If that is missing it shows its user the offer with a note that it does not fit,
@@ -187,13 +191,16 @@ with newer receivers.
   told any device how much space is free.)
 - `pin` is present only if the receiver requires one.
 - `features` (v0.2, optional) lists what the sender supports; `"resume"` asks the receiver to keep
-  interrupted uploads, and `"batch"` whether it takes [batches of small files](#batches-of-small-files).
+  interrupted uploads, and `"batch"` whether it takes [batches of small files](#batches-of-small-files),
+  and `"skip"` (v0.6.0) says that the sender can leave out
+  [files that are already there](#files-that-are-already-there).
 
 The receiver asks its user, who has 120 seconds to answer. Responses:
 
-- `200` with `{ "session": "<id>", "tokens": { "1": "<token>" }, "features": ["resume", "batch"] }` once
+- `200` with `{ "session": "<id>", "tokens": { "1": "<token>" }, "features": ["resume", "batch", "skip"] }` once
   the user taps Accept. `features` (v0.2, optional) lists the features the receiver will use for
-  this session: those the sender offered that it also supports.
+  this session: those the sender offered that it also supports. `have` (v0.6.0, optional) lists the
+  ids of [files that may be there already](#files-that-are-already-there).
 - `403` if declined or unanswered, or at once, before the offer is read, if the receiver only
   accepts trusted devices and the sender is not one of them; `401` for a missing or wrong PIN, `429` after 5 wrong PINs
   from one address (for 60 seconds) or after 20 wrong PINs from all addresses within a minute
@@ -273,6 +280,36 @@ name (atomic, and fails if the name exists) followed by removing the part name; 
 without hard links (FAT32, exFAT, Android shared storage) the receiver reserves the name with an
 exclusive create and renames over that empty placeholder. `422` if not, and the partial file
 is deleted. When every file has been saved or has failed, the session ends.
+
+**The same file again** (v0.6.0). Before the receiver moves a file into place, it looks for the
+very same one: a regular file in the same folder, under the same name or one of its numbered
+variants (up to 32 names, ending at the first that is not taken), with the same size and SHA-256.
+If there is one, the part file is deleted and that file counts as the saved one, so that sending a
+folder twice does not leave two copies of everything. It is not touched and keeps its own date.
+Links are not followed and do not count, nor do files that OneDrive and the like keep only online,
+since reading one would download it. The receiver reads at most 1 GiB for one file and for at most
+30 seconds; what it cannot find out in that time is saved under a free name as before. So the
+answer stays well inside the 60 seconds the sender waits. `204` does not say that a file was there
+already.
+
+How long the answer takes could tell a sender whether a file of that name and size exists. To a
+sender the receiver's user has not verified, it therefore always comes after the same time for the
+same size: 2 ms and a second for each 100 MiB, during which the search has to be done, and only for
+files of up to 256 MiB. This applies to files in [batches](#batches-of-small-files) as well.
+
+### Dates and where a file comes from
+
+From v0.6.0 a file keeps the date it was last changed. The receiver takes `modified` from the offer
+unless it is before 1980 (which not every file system can store) or more than 24 hours ahead of its
+own clock. A date it does not take, or cannot set, is no reason to refuse the file, which then has
+the time it arrived. The date is set right before the file gets its final name: a part file always
+has the time of its last write, because [leftover part files](#leftover-partial-files) are found by
+that. Dates before v0.6.0, in either direction, are simply not kept.
+
+On Windows, a file from a sender that the receiver's user has not verified gets the Mark of the Web
+(a `Zone.Identifier` stream with `ZoneId=3`) before its final name, so that Windows checks a program
+before it runs and Office opens a document in Protected View. File systems without streams (FAT32,
+exFAT) cannot keep it. The sender is not told.
 
 ### Cancel
 
@@ -437,6 +474,59 @@ upload that failed.
 batches and the others with the large files, each going over to the other kind when its own runs
 out. That way the small files, which wait mostly for answers and disks, go along while the large
 ones fill the network. A sender may give up on a batch that makes no progress for 60 seconds.
+
+### Files that are already there
+
+From v0.6.0, a sender does not have to send what the receiver already has, for example when a folder
+is sent again after a few files were added. It is negotiated like resume and independent of it and
+of batches: `"skip"` in the offer's `features` and in the answer's. Without it on either side
+everything is sent, and the receiver still leaves out [second copies](#complete).
+
+1. When its user has accepted, the receiver looks which of the offered files it may have: a regular
+   file in the right folder under the same name (or one of the numbered variants, as in
+   [complete](#complete)) with the same size. It goes by names and sizes alone, follows no links,
+   and looks for at most 2 seconds. It lists the ids in the answer as `have`.
+2. The sender reads those files and sends their hashes, while its other connections send the
+   rest:
+
+   ```
+   POST /api/v1/transfers/{id}/same
+   { "files": [ { "id": "1", "sha256": "<64 hex chars>" } ] }
+   ```
+
+3. The receiver reads its own files and answers `200` with the ids of those that are the same:
+
+   ```json
+   { "same": ["1"] }
+   ```
+
+   These files are done, as if they had been sent and completed. Every other file is still wanted,
+   and the sender sends it as usual.
+
+**Only for verified senders.** `have` tells what is in the receiver's save folder. It is only there if
+the receiver's user has verified the sender (a trusted device). For anyone else the receiver does not
+even look: the answer has the same `features`, no `have`, and comes as soon as it would otherwise.
+`same` then answers `{ "same": [] }`. So a sender cannot tell whether it is not trusted or the files
+are not there.
+
+**Limits.** A request has 1 to 128 different files of the offer (`400` otherwise), and the sender puts
+in no more than 1 GiB of files unless it is a single one. The receiver looks at the content only of
+files it listed in `have`, and once each: after that, whatever came of it, the file counts as not
+there. A sender can thus make it read no more than it offered and its user accepted, plus up to 1
+GiB per request for numbered variants. The sender reads each file once as well, whatever the receiver
+claims and however often the connection drops, ignores ids it did not ask about, and gives up on an
+answer after 30 seconds and one second per 50 MiB. If the answer makes no sense, it sends the files.
+
+Other answers: `403` if the session belongs to another device, `404` for a file that was not offered
+or if `"skip"` was not agreed on, `410` once the session is cancelled (which also stops the reading),
+and `409` if another request is still at one of the files after the time that the sender would wait.
+
+**Interruptions.** The request can be repeated, with the pauses and the limit of [Resume](#resume). The
+receiver goes on reading when a connection drops. A repeated request waits for that and gets the
+answer that was lost; this also works for the resume window after the session has finished. If the
+sender makes a new offer instead, it is not told that the receiver is busy.
+
+The free space that an offer needs is worked out as if everything had to be sent.
 
 ### Leftover partial files
 
