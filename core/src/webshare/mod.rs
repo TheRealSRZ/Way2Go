@@ -675,6 +675,7 @@ mod tests {
                     name: "a.txt".into(),
                     folder: Some((*folder).to_owned()),
                     size: 1,
+                    modified: None,
                 })
                 .collect();
             archive_name(&files::prepare(files).unwrap())

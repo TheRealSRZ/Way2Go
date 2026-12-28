@@ -269,6 +269,7 @@ mod tests {
             name: "a.txt".into(),
             folder: folder.map(Into::into),
             size: 5,
+            modified: None,
         }])
         .unwrap()
         .remove(0)

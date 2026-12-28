@@ -351,6 +351,7 @@ fn offer_many(files: &[(&str, Option<&str>, u64)]) -> OfferRequest {
                 size: *size,
                 mime: None,
                 path: path.map(str::to_owned),
+                modified: None,
             })
             .collect(),
         text: None,
@@ -1467,7 +1468,7 @@ async fn info_advertises_features() {
         .info()
         .await
         .unwrap();
-    assert_eq!(info.features, ["verify", "text", "resume", "batch"]);
+    assert_eq!(info.features, ["verify", "text", "resume", "batch", "skip"]);
 }
 
 /// Waits until nothing is left in `dir`: partial files are deleted by the upload handler once it

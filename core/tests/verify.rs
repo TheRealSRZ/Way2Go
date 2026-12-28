@@ -148,6 +148,7 @@ fn offer(name: &str) -> OfferRequest {
             size: 1,
             mime: None,
             path: None,
+            modified: None,
         }],
         text: None,
         pin: None,

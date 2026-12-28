@@ -1,5 +1,6 @@
 //! The sending side: connects to a receiver, offers files and uploads them.
 
+use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,10 +27,11 @@ use tokio_rustls::TlsConnector;
 use tokio_util::sync::CancellationToken;
 
 use super::MAX_PARALLEL_UPLOADS;
+use super::place::modified_ms;
 use super::protocol::{
-    CompleteRequest, ErrorBody, FEATURE_BATCH, FEATURE_RESUME, FEATURE_VERIFY, FileOffer,
-    InfoResponse, OfferRequest, OfferResponse, UPLOAD_COMPLETE, UPLOAD_OFFSET, VerifyRequest,
-    has_feature,
+    CompleteRequest, ErrorBody, FEATURE_BATCH, FEATURE_RESUME, FEATURE_SKIP, FEATURE_VERIFY,
+    FileOffer, InfoResponse, OfferRequest, OfferResponse, UPLOAD_COMPLETE, UPLOAD_OFFSET,
+    VerifyRequest, has_feature,
 };
 use crate::channel::{Authenticated, authenticate_client};
 use crate::device::{DeviceInfo, clean_name, clean_text};
@@ -38,6 +40,7 @@ use crate::identity::{Fingerprint, Identity};
 use crate::tls::{SERVER_NAME, client_config, server_name};
 
 mod batch;
+mod same;
 
 use batch::{Queue, Queued, Work};
 
@@ -280,7 +283,7 @@ impl Connection {
             hash_prefix(file, step, hash).await?;
             left -= step;
             if left > 0 && last_request.elapsed() >= KEEPALIVE_PING {
-                self.info().await?;
+                self.ping().await?;
                 last_request = Instant::now();
             }
         }
@@ -615,6 +618,9 @@ pub struct OutgoingFile {
     pub folder: Option<String>,
     /// Size in bytes.
     pub size: u64,
+    /// When it was last changed, in Unix milliseconds, if known. The receiver gives its copy the
+    /// same date.
+    pub modified: Option<i64>,
 }
 
 /// Expands files and folders into the list of files to send. A folder keeps its name and
@@ -632,6 +638,7 @@ pub fn collect_files(paths: &[PathBuf]) -> Result<Vec<OutgoingFile>> {
                 name,
                 folder: None,
                 size: meta.len(),
+                modified: modified_ms(&meta),
             });
         }
     }
@@ -653,6 +660,7 @@ fn walk(dir: &Path, folder: &str, out: &mut Vec<OutgoingFile>) -> Result<()> {
                 name,
                 folder: Some(folder.to_owned()),
                 size: meta.len(),
+                modified: modified_ms(&meta),
             });
         }
     }
@@ -683,6 +691,8 @@ pub struct SendOptions {
     pub stall_timeout: Duration,
     /// Send small files many at a time to receivers that support it. On by default.
     pub batch: bool,
+    /// Do not send files that the receiver has already, if it says which. On by default.
+    pub skip: bool,
 }
 
 impl SendOptions {
@@ -696,6 +706,7 @@ impl SendOptions {
             retries: DEFAULT_RETRIES,
             stall_timeout: STALL_TIMEOUT,
             batch: true,
+            skip: true,
         }
     }
 }
@@ -885,6 +896,7 @@ pub async fn send_files(
                 size: f.size,
                 mime: None,
                 path: f.folder.clone(),
+                modified: f.modified,
             })
             .collect(),
         text: None,
@@ -892,6 +904,7 @@ pub async fn send_files(
         features: [
             (options.retries > 0, FEATURE_RESUME),
             (options.batch, FEATURE_BATCH),
+            (options.skip, FEATURE_SKIP),
         ]
         .into_iter()
         .filter(|(on, _)| *on)
@@ -907,7 +920,7 @@ pub async fn send_files(
         session: session.clone(),
     });
 
-    let queue = queued(files, &offer, &accepted, options.batch)?;
+    let queue = queued(files, &offer, &accepted, &options)?;
     let workers = options
         .parallel
         .clamp(1, MAX_PARALLEL_UPLOADS)
@@ -953,26 +966,35 @@ pub async fn send_files(
     Ok(peer)
 }
 
-/// The accepted files with their tokens, ready to be sent. `batch` is whether this side wants
-/// small files to travel together.
+/// The accepted files with their tokens, ready to be sent.
 fn queued(
     files: Vec<OutgoingFile>,
     offer: &OfferRequest,
     accepted: &OfferResponse,
-    batch: bool,
+    options: &SendOptions,
 ) -> Result<Queue> {
-    let mut queue = Queue::new(batch && has_feature(&accepted.features, FEATURE_BATCH));
+    let mut queue = Queue::new(options.batch && has_feature(&accepted.features, FEATURE_BATCH));
+    let maybe: HashSet<&str> = if options.skip && has_feature(&accepted.features, FEATURE_SKIP) {
+        accepted.have.iter().map(String::as_str).collect()
+    } else {
+        HashSet::new()
+    };
     for (file, offered) in files.into_iter().zip(&offer.files) {
         let token = accepted
             .tokens
             .get(&offered.id)
             .ok_or_else(|| Error::Protocol("receiver sent no token for a file".into()))?
             .clone();
-        queue.push(Queued {
+        let file = Queued {
             id: offered.id.clone(),
             file,
             token,
-        });
+        };
+        if maybe.contains(offered.id.as_str()) {
+            queue.push_maybe(file);
+        } else {
+            queue.push(file);
+        }
     }
     Ok(queue)
 }
@@ -1020,18 +1042,19 @@ impl Upload {
             match next {
                 Some(Work::File(Queued { id, file, token })) => {
                     self.send_file(&mut conn, &id, &file, &token).await?;
-                    self.file_sent(id);
+                    self.file_sent(id, false);
                 }
                 Some(Work::Batch(files)) => self.send_batch(&mut conn, files).await?,
+                Some(Work::Same(files)) => self.send_same(&mut conn, files).await?,
                 None => return Ok(()),
             }
         }
     }
 
-    fn file_sent(&self, file_id: String) {
+    fn file_sent(&self, file_id: String, already_there: bool) {
         let _ = self.events.send(SendEvent::FileSent {
             file_id,
-            already_there: false,
+            already_there,
         });
     }
 

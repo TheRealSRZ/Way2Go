@@ -793,6 +793,7 @@ async fn nasty_names_stay_harmless() {
             name: (*name).into(),
             folder: folder.map(Into::into),
             size: 4,
+            modified: None,
         })
         .collect();
     let s = share_files(dir, files, |_| {}).await;

@@ -26,13 +26,12 @@ use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 
-use super::paths::{
-    SafePath, check_collisions, create_dirs, create_unique, persist_no_replace, remove_stale_parts,
-};
+use super::paths::{SafePath, check_collisions, create_dirs, create_unique, remove_stale_parts};
+use super::place::{Received, Saved};
 use super::protocol::{
-    CompleteRequest, ErrorBody, FEATURE_BATCH, FEATURE_RESUME, FEATURE_TEXT, FEATURE_VERIFY,
-    FileOffer, InfoResponse, MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER, OfferRequest, OfferResponse,
-    OfferText, UPLOAD_COMPLETE, UPLOAD_OFFSET, VerifyRequest, has_feature,
+    CompleteRequest, ErrorBody, FEATURE_BATCH, FEATURE_RESUME, FEATURE_SKIP, FEATURE_TEXT,
+    FEATURE_VERIFY, FileOffer, InfoResponse, MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER, OfferRequest,
+    OfferResponse, OfferText, UPLOAD_COMPLETE, UPLOAD_OFFSET, VerifyRequest, has_feature,
 };
 use crate::channel::{AUTH_TIMEOUT, Authenticated, SUITE, authenticate_server_within};
 use crate::device::{DeviceInfo, clean_name};
@@ -41,6 +40,7 @@ use crate::identity::{Fingerprint, Identity};
 use crate::tls::{SessionCertificate, server_config};
 
 mod batch;
+mod same;
 
 /// Default for [`ReceiverConfig::handshake_timeout`]. A phone's post-quantum handshake over a
 /// busy hotspot takes well under a second; ten is generous and still frees a slot held by a
@@ -154,6 +154,9 @@ pub struct ReceiverConfig {
     pub resume_window: Duration,
     /// Offer to take many small files in one request to senders that support it. On by default.
     pub batch: bool,
+    /// Tell senders the user has verified ([`IncomingOffer::accept_trusted`]) which files need not
+    /// be sent because they are here already. On by default.
+    pub skip: bool,
 }
 
 impl ReceiverConfig {
@@ -176,6 +179,7 @@ impl ReceiverConfig {
             resume: true,
             resume_window: RESUME_WINDOW,
             batch: true,
+            skip: true,
         }
     }
 }
@@ -535,20 +539,20 @@ struct Session {
     /// The save folder when the offer arrived, so a settings change mid-transfer does not
     /// split one transfer across two folders.
     save_dir: PathBuf,
-    /// Both sides support resume: interrupted uploads are kept for `resume_window`.
-    resumable: bool,
     resume_window: Duration,
-    /// Both sides support batches of small files.
-    batch: bool,
+    agreed: Agreed,
+    /// The user has verified this sender.
+    trusted: bool,
     last_activity: Instant,
     cancel: CancellationToken,
     files: HashMap<String, FileSlot>,
     /// Files that are neither saved nor failed. Counted, because looking through all of them
     /// after each one takes ever longer the more there are.
     open_files: usize,
-    /// A batch broke off and the sender has not been heard since. The files of a batch do not turn
-    /// [`FileState::Interrupted`], so this is what tells that the sender may have given up.
-    batch_broken: bool,
+    /// The connection dropped during a request that leaves no file [`FileState::Interrupted`], such
+    /// as a batch, and the sender has not been heard since. This is what tells that it may have
+    /// given up.
+    sender_lost: bool,
 }
 
 impl Session {
@@ -562,7 +566,7 @@ impl Session {
 
     /// How long this session may sit idle before it is dropped.
     fn idle_limit(&self) -> Duration {
-        if self.resumable {
+        if self.agreed.resumable {
             self.resume_window
         } else {
             SESSION_IDLE_TIMEOUT
@@ -585,6 +589,8 @@ struct FileSlot {
     path: SafePath,
     token: String,
     state: FileState,
+    /// The sender was told that this file may be here already, and has not asked about it yet.
+    have: bool,
 }
 
 enum FileState {
@@ -767,7 +773,7 @@ impl State {
             let done = session.open_files == 0;
             if done {
                 let session = inner.session.take().expect("checked above");
-                inner.finished = session.resumable.then(|| Finished {
+                inner.finished = session.agreed.resumable.then(|| Finished {
                     peer: session.peer,
                     at: Instant::now(),
                     window: session.resume_window,
@@ -802,12 +808,12 @@ impl State {
     }
 
     /// Reports a file as received and marks it saved.
-    fn file_saved(&self, session_id: &str, file_id: &str, path: PathBuf, sha256: [u8; 32]) {
+    fn file_saved(&self, session_id: &str, file_id: &str, saved: Saved, sha256: [u8; 32]) {
         self.emit(ReceiverEvent::FileReceived {
             session: session_id.to_owned(),
             file_id: file_id.to_owned(),
-            path,
-            already_there: false,
+            path: saved.path,
+            already_there: saved.already_there,
         });
         self.settle(session_id, file_id, FileState::Done { sha256 });
     }
@@ -1103,6 +1109,10 @@ async fn route(state: &Arc<State>, client: &Client, req: Request<Incoming>) -> R
             let session = (*session).to_owned();
             batch::batch(state, peer, &session, req).await
         }
+        (Method::POST, ["transfers", session, "same"]) => {
+            let session = (*session).to_owned();
+            same::same(state, peer, &session, req.into_body()).await
+        }
         (Method::DELETE, ["transfers", session]) => {
             if state.cancel_session(session, Some(peer.peer_fingerprint), true) {
                 no_content()
@@ -1168,6 +1178,9 @@ fn features(config: &ReceiverConfig) -> Vec<String> {
     }
     if config.batch {
         features.push(FEATURE_BATCH.to_owned());
+    }
+    if config.skip {
+        features.push(FEATURE_SKIP.to_owned());
     }
     features
 }
@@ -1507,6 +1520,7 @@ fn deliver_text(state: &State, client: &Client, session: String, text: OfferText
             session: session.clone(),
             tokens: HashMap::new(),
             features: Vec::new(),
+            have: Vec::new(),
         },
     );
     state.emit(ReceiverEvent::TextReceived { session, text });
@@ -1534,8 +1548,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
         Ok(checked) => checked,
         Err(reply) => return reply,
     };
-    let resumable = config.resume && has_feature(&request.features, FEATURE_RESUME);
-    let batch = config.batch && has_feature(&request.features, FEATURE_BATCH);
+    let agreed = Agreed::new(&config, &request.features);
     state.expire_idle_session();
     state.expire_prompt();
 
@@ -1574,7 +1587,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
         }
         return error(StatusCode::GONE, "cancelled");
     }
-    let _trusted = match outcome {
+    let trusted = match outcome {
         Ok(Ok(_)) if !enough_space => {
             return error(
                 StatusCode::INSUFFICIENT_STORAGE,
@@ -1595,7 +1608,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
     if let Some(text) = text {
         return deliver_text(state, client, id.clone(), text);
     }
-    let tokens = match start_session(state, &id, client, &config, files, (resumable, batch)) {
+    let tokens = match start_session(state, &id, client, &config, files, (agreed, trusted)) {
         Ok(tokens) => tokens,
         Err(reply) => {
             state.emit(ReceiverEvent::Cancelled {
@@ -1605,18 +1618,57 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
             return reply;
         }
     };
+    // Someone the user has not verified gets the answer an empty save folder would give, and as
+    // soon: nothing is even looked at.
+    let have = if agreed.skip && trusted {
+        same::note_existing(state, &id, &config.protected_dirs).await
+    } else {
+        Vec::new()
+    };
     json(
         StatusCode::OK,
         &OfferResponse {
             session: id.clone(),
             tokens,
-            features: [(resumable, FEATURE_RESUME), (batch, FEATURE_BATCH)]
-                .into_iter()
-                .filter(|(used, _)| *used)
-                .map(|(_, feature)| feature.to_owned())
-                .collect(),
+            features: agreed.features(),
+            have,
         },
     )
+}
+
+/// Features that both sides support, and that a session therefore uses.
+#[derive(Clone, Copy)]
+struct Agreed {
+    /// Interrupted uploads are kept for the resume window.
+    resumable: bool,
+    /// Small files may arrive in batches.
+    batch: bool,
+    /// Files that are here already may be left out.
+    skip: bool,
+}
+
+impl Agreed {
+    /// `offered` is what the sender supports.
+    fn new(config: &ReceiverConfig, offered: &[String]) -> Self {
+        Self {
+            resumable: config.resume && has_feature(offered, FEATURE_RESUME),
+            batch: config.batch && has_feature(offered, FEATURE_BATCH),
+            skip: config.skip && has_feature(offered, FEATURE_SKIP),
+        }
+    }
+
+    /// Their names, for the answer to the offer.
+    fn features(self) -> Vec<String> {
+        [
+            (self.resumable, FEATURE_RESUME),
+            (self.batch, FEATURE_BATCH),
+            (self.skip, FEATURE_SKIP),
+        ]
+        .into_iter()
+        .filter(|(used, _)| *used)
+        .map(|(_, feature)| feature.to_owned())
+        .collect()
+    }
 }
 
 /// Registers the session the user just accepted and returns its upload tokens. Only now is a
@@ -1628,7 +1680,7 @@ fn start_session(
     client: &Client,
     config: &ReceiverConfig,
     files: Vec<(FileOffer, SafePath)>,
-    (resumable, batch): (bool, bool),
+    (agreed, trusted): (Agreed, bool),
 ) -> std::result::Result<HashMap<String, String>, Reply> {
     let peer = client.peer.peer_fingerprint;
     let files: HashMap<String, FileSlot> = files
@@ -1641,6 +1693,7 @@ fn start_session(
                     path,
                     token: random_hex(),
                     state: FileState::Pending,
+                    have: false,
                 },
             )
         })
@@ -1663,13 +1716,13 @@ fn start_session(
             id: id.to_owned(),
             peer,
             save_dir: config.save_dir.clone(),
-            resumable,
             resume_window: config.resume_window,
-            batch,
+            agreed,
+            trusted,
             last_activity: Instant::now(),
             cancel: CancellationToken::new(),
             open_files: files.len(),
-            batch_broken: false,
+            sender_lost: false,
             files,
         })
     };
@@ -1688,10 +1741,10 @@ fn start_session(
 /// the old session, and anyone may take over once it has been idle for [`SESSION_IDLE_TIMEOUT`].
 /// Other sessions keep the receiver busy as in v0.1.
 fn may_replace(current: &Session, peer: Fingerprint) -> bool {
-    current.resumable
+    current.agreed.resumable
         && !current.busy()
         && ((current.peer == peer
-            && (current.batch_broken
+            && (current.sender_lost
                 || current
                     .files
                     .values()
@@ -1735,7 +1788,7 @@ fn with_slot<T>(
         return Err(error(StatusCode::NOT_FOUND, "no such file"));
     }
     session.last_activity = Instant::now();
-    session.batch_broken = false;
+    session.sender_lost = false;
     f(session, file_id)
 }
 
@@ -1797,7 +1850,7 @@ async fn upload(
     body: Incoming,
 ) -> Reply {
     let claimed = with_slot(state, peer, session_id, file_id, |session, file_id| {
-        let resumable = session.resumable;
+        let resumable = session.agreed.resumable;
         let slot = session
             .files
             .get_mut(file_id)
@@ -1889,21 +1942,6 @@ fn create_part(
 ) -> Result<(PathBuf, std::fs::File)> {
     let dir = create_dirs(save_dir, &path.dirs, protected)?;
     create_unique(&dir, &path.name, PART_SUFFIX)
-}
-
-/// Gives a checked partial file its real name, or deletes it if that fails. The folders are
-/// checked again, since another program may have put a link in their place meanwhile.
-fn move_into_place(
-    part: &Path,
-    save_dir: &Path,
-    path: &SafePath,
-    protected: &[PathBuf],
-) -> Result<PathBuf> {
-    create_dirs(save_dir, &path.dirs, protected)
-        .and_then(|dir| persist_no_replace(part, &dir, &path.name))
-        .inspect_err(|_| {
-            let _ = std::fs::remove_file(part);
-        })
 }
 
 /// Creates the folders and a new partial file for a fresh upload.
@@ -2228,7 +2266,7 @@ async fn received(
     let deadline = Instant::now() + SUPERSEDE_WAIT;
     loop {
         let check = with_slot(state, peer, session_id, file_id, |session, file_id| {
-            let resumable = session.resumable;
+            let resumable = session.agreed.resumable;
             let slot = session
                 .files
                 .get_mut(file_id)
@@ -2280,30 +2318,30 @@ async fn received(
 /// What `complete` found under the lock.
 enum Saving {
     /// Check the hash and move the file into place.
-    Move {
-        part: PathBuf,
-        sha256: [u8; 32],
-        path: SafePath,
-        save_dir: PathBuf,
-    },
+    Move { part: PathBuf, file: Received },
     /// Already saved, with this hash: a repeated `complete` whose first answer was lost.
     Saved([u8; 32]),
 }
 
 async fn complete(
-    state: &State,
+    state: &Arc<State>,
     peer: &Authenticated,
     session_id: &str,
     file_id: &str,
     body: Incoming,
 ) -> Reply {
-    let time = state.config().body_timeout;
-    let request: CompleteRequest = match read_json(body, MAX_SMALL_BODY, time).await {
+    let ReceiverConfig {
+        body_timeout,
+        protected_dirs,
+        ..
+    } = state.config();
+    let request: CompleteRequest = match read_json(body, MAX_SMALL_BODY, body_timeout).await {
         Ok(r) => r,
         Err(reply) => return reply,
     };
     let found = with_slot(state, peer, session_id, file_id, |session, file_id| {
-        let save_dir = session.save_dir.clone();
+        let (save_dir, cancel) = (session.save_dir.clone(), session.cancel.clone());
+        let trusted = session.trusted;
         let slot = session
             .files
             .get_mut(file_id)
@@ -2312,9 +2350,16 @@ async fn complete(
         match std::mem::replace(&mut slot.state, FileState::Busy { stop }) {
             FileState::Uploaded { part, sha256 } => Ok(Saving::Move {
                 part,
-                sha256,
-                path: slot.path.clone(),
-                save_dir,
+                file: Received {
+                    save_dir,
+                    path: slot.path.clone(),
+                    protected: protected_dirs,
+                    size: slot.offer.size,
+                    sha256,
+                    modified: slot.offer.modified,
+                    trusted,
+                    cancel,
+                },
             }),
             other => {
                 let saved = match &other {
@@ -2328,13 +2373,8 @@ async fn complete(
             }
         }
     });
-    let (part, sha256, path, save_dir) = match found {
-        Ok(Saving::Move {
-            part,
-            sha256,
-            path,
-            save_dir,
-        }) => (part, sha256, path, save_dir),
+    let (part, file) = match found {
+        Ok(Saving::Move { part, file }) => (part, file),
         Ok(Saving::Saved(sha256)) => return repeated_complete(sha256, &request),
         Err(reply) => {
             return match finished_file(state, peer, session_id, file_id, None) {
@@ -2344,26 +2384,45 @@ async fn complete(
         }
     };
 
-    if !equal_secret_bytes(&sha256, &request.sha256) {
+    if !equal_secret_bytes(&file.sha256, &request.sha256) {
         let _ = tokio::fs::remove_file(&part).await;
         state.fail_file(session_id, file_id, &Error::HashMismatch);
         return error(StatusCode::UNPROCESSABLE_ENTITY, "hash mismatch");
     }
+    // On its own task, like an upload: looking for a copy of a large file takes a while, and if the
+    // connection drops meanwhile, the file must not stay marked busy.
+    tokio::spawn(save_upload(
+        state.clone(),
+        session_id.to_owned(),
+        file_id.to_owned(),
+        part,
+        file,
+    ))
+    .await
+    .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "could not be saved"))
+}
 
-    let protected = state.config().protected_dirs;
-    let moved =
-        tokio::task::spawn_blocking(move || move_into_place(&part, &save_dir, &path, &protected))
-            .await
-            .map_err(|_| Error::Cancelled)
-            .and_then(|r| r);
-
-    match moved {
-        Ok(target) => {
-            state.file_saved(session_id, file_id, target, sha256);
+/// Moves an uploaded file into place and records the outcome.
+async fn save_upload(
+    state: Arc<State>,
+    session_id: String,
+    file_id: String,
+    part: PathBuf,
+    file: Received,
+) -> Reply {
+    let (sha256, cancel) = (file.sha256, file.cancel.clone());
+    let saved = tokio::task::spawn_blocking(move || file.save(&part, None))
+        .await
+        .map_err(|_| Error::Protocol("the file could not be saved".into()))
+        .and_then(|r| r);
+    match saved {
+        Ok(saved) => {
+            state.file_saved(&session_id, &file_id, saved, sha256);
             no_content()
         }
+        Err(_) if cancel.is_cancelled() => error(StatusCode::GONE, "cancelled"),
         Err(e) => {
-            state.fail_file(session_id, file_id, &e);
+            state.fail_file(&session_id, &file_id, &e);
             error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
         }
     }

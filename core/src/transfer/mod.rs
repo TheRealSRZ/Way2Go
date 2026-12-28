@@ -23,6 +23,9 @@
 //! (`POST .../batch`), so a folder of small files does not wait for the network once or twice per
 //! file. Each is still checked, saved and reported on its own.
 //!
+//! A file keeps its date. One that is there already is not saved twice, and a sender the
+//! receiver's user has verified need not even send it (`POST .../same`).
+//!
 //! Text goes along with the offer itself, once it is known who gets it ([`send_text`]). The user is
 //! asked as for files; after Accept nothing more follows.
 //!
@@ -30,6 +33,7 @@
 
 mod client;
 pub mod paths;
+mod place;
 pub mod protocol;
 pub mod risk;
 pub(crate) mod server;

@@ -552,6 +552,7 @@ impl Raw {
             size: size as u64,
             mime: None,
             path: path.map(str::to_owned),
+            modified: None,
         });
         let request = OfferRequest {
             text: None,

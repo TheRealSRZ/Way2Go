@@ -23,14 +23,15 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use super::super::paths::SafePath;
+use super::super::place::{Received, Saved};
 use super::super::protocol::{
     BatchResponse, BatchResult, MAX_BATCH_BODY, MAX_BATCH_FILE, MAX_BATCH_FILES, MAX_FILE_ID_LEN,
     MAX_TOKEN_LEN,
 };
 use super::{
     FileState, ReceiverEvent, Reply, State, UPLOAD_IDLE_TIMEOUT, count_header, create_part,
-    discard_small_body, equal_secret, equal_secret_bytes, error, failure_status, json,
-    move_into_place, own_session, with_slot,
+    discard_small_body, equal_secret, equal_secret_bytes, error, failure_status, json, own_session,
+    with_slot,
 };
 use crate::channel::Authenticated;
 use crate::error::{Error, Result};
@@ -78,7 +79,7 @@ fn open(
     let protected = state.config().protected_dirs;
     let mut inner = state.lock();
     let session = own_session(&mut inner, peer, session_id)?;
-    if !session.batch {
+    if !session.agreed.batch {
         return Err(error(StatusCode::NOT_FOUND, "batches were not agreed on"));
     }
     session.last_activity = Instant::now();
@@ -88,7 +89,8 @@ fn open(
         session_id: session.id.clone(),
         save_dir: session.save_dir.clone(),
         protected,
-        resumable: session.resumable,
+        resumable: session.agreed.resumable,
+        trusted: session.trusted,
         cancel: session.cancel.clone(),
         stop: CancellationToken::new(),
     };
@@ -103,6 +105,7 @@ struct Job {
     save_dir: PathBuf,
     protected: Vec<PathBuf>,
     resumable: bool,
+    trusted: bool,
     /// The session's cancel token.
     cancel: CancellationToken,
     /// Interrupts this batch: the sender is asking about one of its files on a new connection.
@@ -142,6 +145,8 @@ struct Claim {
     file_id: String,
     path: SafePath,
     size: u64,
+    /// The date the sender gives.
+    modified: Option<i64>,
     open: bool,
 }
 
@@ -276,7 +281,7 @@ fn broken(job: &Job, end: &End, claim: Option<&Claim>) {
         let mut inner = job.state.lock();
         let session = inner.session.as_mut().filter(|s| s.id == job.session_id);
         let Some(session) = session else { return };
-        session.batch_broken = true;
+        session.sender_lost = true;
         // Files that arrived whole may still be on their way to the disk. They must not make the
         // receiver look busy to a sender that starts over.
         job.stop.cancel();
@@ -323,6 +328,7 @@ fn claim(job: &Arc<Job>, file_id: &str, token: &str) -> std::result::Result<Next
                         file_id: file_id.to_owned(),
                         path: slot.path.clone(),
                         size,
+                        modified: slot.offer.modified,
                         open: true,
                     })
                 }
@@ -341,9 +347,9 @@ fn save(mut claim: Claim, data: &[u8], sent: [u8; 32]) -> Result<()> {
     let outcome = write(&claim, data, sent);
     // The session may have been cancelled meanwhile. Then these find nothing to change.
     match &outcome {
-        Ok(target) => {
+        Ok(saved) => {
             job.state
-                .file_saved(&job.session_id, &claim.file_id, target.clone(), sent);
+                .file_saved(&job.session_id, &claim.file_id, saved.clone(), sent);
         }
         Err(Error::Cancelled) => {}
         Err(e) => job.state.fail_file(&job.session_id, &claim.file_id, e),
@@ -352,7 +358,7 @@ fn save(mut claim: Claim, data: &[u8], sent: [u8; 32]) -> Result<()> {
     outcome.map(drop)
 }
 
-fn write(claim: &Claim, data: &[u8], sent: [u8; 32]) -> Result<PathBuf> {
+fn write(claim: &Claim, data: &[u8], sent: [u8; 32]) -> Result<Saved> {
     let job = &claim.job;
     let found = digest::digest(&digest::SHA256, data);
     if !equal_secret_bytes(found.as_ref(), &sent) {
@@ -373,13 +379,23 @@ fn write(claim: &Claim, data: &[u8], sent: [u8; 32]) -> Result<PathBuf> {
         .and_then(|()| file.sync_all())
         .map_err(Error::from)
         .and_then(|()| cancelled());
-    // Closed before the file is renamed or deleted.
-    drop(file);
     if let Err(e) = written {
+        // Closed before it is deleted.
+        drop(file);
         let _ = std::fs::remove_file(&part);
         return Err(e);
     }
-    move_into_place(&part, &job.save_dir, &claim.path, &job.protected)
+    let received = Received {
+        save_dir: job.save_dir.clone(),
+        path: claim.path.clone(),
+        protected: job.protected.clone(),
+        size: claim.size,
+        sha256: sent,
+        modified: claim.modified,
+        trusted: job.trusted,
+        cancel: job.cancel.clone(),
+    };
+    received.save(&part, Some(file))
 }
 
 /// Takes a batch's body apart. Every length is checked before anything is allocated for it.
