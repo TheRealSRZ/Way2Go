@@ -169,6 +169,21 @@ fn tree(root: &Path) -> Vec<String> {
     out
 }
 
+/// The same once no part is left: those of strangers are deleted only after the answer.
+async fn settled_tree(root: &Path) -> Vec<String> {
+    let settled = async {
+        loop {
+            let files = tree(root);
+            if !files.iter().any(|f| f.ends_with(".way2go-part")) {
+                return files;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let settled = timeout(WAIT, settled).await;
+    settled.expect("a partial file was left behind")
+}
+
 fn set_date(path: &Path, date: SystemTime) {
     let file = File::options().write(true).open(path).unwrap();
     file.set_modified(date).unwrap();
@@ -196,6 +211,8 @@ struct Sent {
     /// Files that had bytes on the way.
     progress: Vec<String>,
     reconnects: usize,
+    /// What came right after each reconnect, if it was progress: the file and how much of it.
+    resumed: Vec<(String, u64)>,
 }
 
 struct Phone {
@@ -239,8 +256,11 @@ impl Phone {
             files: HashMap::new(),
             progress: Vec::new(),
             reconnects: 0,
+            resumed: Vec::new(),
         };
+        let mut reconnected = false;
         while let Ok(event) = events.try_recv() {
+            let after_reconnect = std::mem::replace(&mut reconnected, false);
             match event {
                 SendEvent::FileSent {
                     file_id,
@@ -249,8 +269,18 @@ impl Phone {
                     let before = sent.files.insert(file_id, already_there);
                     assert!(before.is_none(), "reported twice");
                 }
-                SendEvent::Progress { file_id, .. } => sent.progress.push(file_id),
-                SendEvent::Reconnecting { .. } => sent.reconnects += 1,
+                SendEvent::Progress {
+                    file_id, sent: at, ..
+                } => {
+                    if after_reconnect {
+                        sent.resumed.push((file_id.clone(), at));
+                    }
+                    sent.progress.push(file_id);
+                }
+                SendEvent::Reconnecting { .. } => {
+                    sent.reconnects += 1;
+                    reconnected = true;
+                }
                 _ => {}
             }
         }
@@ -375,7 +405,7 @@ async fn dates_are_kept_in_batches_and_single_uploads() {
             .await;
         sent.result.unwrap();
         pc.log().await;
-        assert_eq!(tree(pc.dir.path()), names);
+        assert_eq!(settled_tree(pc.dir.path()).await, names);
         for (n, name) in (0..).zip(&names) {
             let date = date(&pc.path(name));
             assert!(
@@ -505,7 +535,7 @@ async fn the_same_file_again_makes_no_second_copy() {
             let log = pc.log().await;
             assert_eq!(log.saved.len(), 3);
             assert!(log.saved.values().all(|there| *there), "{log:?}");
-            assert_eq!(tree(pc.dir.path()), before);
+            assert_eq!(settled_tree(pc.dir.path()).await, before);
             for name in names {
                 let date = date(&pc.path(&format!("Trip/{name}")));
                 assert!(same_date(date, unix_ms(DATE)), "{name} was touched");
@@ -528,7 +558,8 @@ async fn the_same_name_with_other_content_is_still_numbered() {
             sent.result.unwrap();
             let log = pc.log().await;
             assert_eq!(log.saved["Trip/a (1).bin"], there, "{log:?}");
-            assert_eq!(tree(pc.dir.path()), ["Trip/a (1).bin", "Trip/a.bin"]);
+            let expected = ["Trip/a (1).bin", "Trip/a.bin"];
+            assert_eq!(settled_tree(pc.dir.path()).await, expected);
             let read = |name| std::fs::read(pc.path(name)).unwrap();
             assert_eq!(read("Trip/a.bin"), data(size, 1));
             assert_eq!(read("Trip/a (1).bin"), data(size, 2));
@@ -557,7 +588,7 @@ async fn a_link_to_the_same_content_does_not_count() {
         let log = pc.log().await;
         assert!(log.saved.values().all(|there| !there), "{log:?}");
         let expected = ["a (1).bin", "a.bin", "b (1).bin", "b.bin"];
-        assert_eq!(tree(pc.dir.path()), expected);
+        assert_eq!(settled_tree(pc.dir.path()).await, expected);
         for name in ["a (1).bin", "b (1).bin"] {
             assert!(pc.path(name).symlink_metadata().unwrap().is_file());
         }
@@ -1037,6 +1068,149 @@ async fn a_sender_that_died_meanwhile_may_start_over() {
     assert!(pc.log().await.finished);
 }
 
+/// The sender dies while it reads its own files, before it has asked anything: the same device may
+/// start over at once, and others still find this one busy.
+#[tokio::test]
+async fn a_sender_that_died_before_asking_may_start_over() {
+    let mut pc = Pc::start(true, |_, _| {}).await;
+    pc.put("a.bin", &data(3000, 1));
+    let raw = Raw::offer(&pc, vec![offered("a", 3000)], FEATURES).await;
+    assert_eq!(raw.offer.have, ["a"]);
+    let identity = raw.identity.clone();
+    let again = OfferRequest {
+        sender: DeviceInfo::new("Raw", DeviceType::Desktop),
+        files: vec![offered("b", 5)],
+        text: None,
+        pin: None,
+        features: FEATURES.iter().map(|&f| f.to_owned()).collect(),
+    };
+    // Not while it still has a connection.
+    let mut second = connect(&identity, pc.addr(), None).await.unwrap();
+    let refused = second.offer(&again).await;
+    assert!(matches!(refused, Err(Error::Busy)), "{refused:?}");
+    drop((raw, second));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let stranger = Identity::generate().unwrap();
+    let mut other = connect(&stranger, pc.addr(), None).await.unwrap();
+    let refused = other.offer(&again).await;
+    assert!(matches!(refused, Err(Error::Busy)), "{refused:?}");
+
+    let mut raw = Raw::offer_as(identity, &pc, vec![offered("b", 5)], FEATURES).await;
+    assert!(!pc.log().await.finished);
+    raw.upload("b", &data(5, 1)).await.unwrap();
+    assert!(pc.log().await.finished);
+}
+
+/// A sender that reads for longer than the receiver waits asks about its file meanwhile, and that
+/// keeps the transfer. Only asking who this is does not.
+#[tokio::test]
+async fn asking_about_a_file_keeps_the_transfer_and_info_does_not() {
+    let limit = Duration::from_secs(2);
+    let mut pc = Pc::start(true, |c, _| c.resume_window = limit).await;
+    pc.put("a.bin", &data(3000, 1));
+    let mut raw = Raw::offer(&pc, vec![offered("a", 3000)], FEATURES).await;
+    let (session, token) = (raw.offer.session.clone(), raw.offer.tokens["a"].clone());
+    for _ in 0..8 {
+        tokio::time::sleep(limit / 4).await;
+        let status = raw.conn.upload_status(&session, "a", &token).await;
+        assert_eq!(status.unwrap().bytes, 0);
+    }
+    for _ in 0..6 {
+        tokio::time::sleep(limit / 4).await;
+        raw.conn.info().await.unwrap();
+    }
+    let log = pc.log().await;
+    assert!(!log.finished && log.saved.is_empty(), "{log:?}");
+    let result = raw.conn.upload_status(&session, "a", &token).await;
+    assert!(result.is_err(), "{result:?}");
+}
+
+/// The same with the real sender, which takes 11 seconds to read its file.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_slow_reader_keeps_its_transfer() {
+    use std::io::Write;
+
+    const PIECE: usize = 16 << 20;
+    let mut pc = Pc::start(true, |c, _| c.resume_window = Duration::from_secs(8)).await;
+    let size = 3 * PIECE as u64;
+    let there = File::create(pc.path("a.bin")).unwrap();
+    there.set_len(size).unwrap();
+    let src = tempfile::tempdir().unwrap();
+    let source = src.path().join("a.bin");
+    let made = std::process::Command::new("mkfifo").arg(&source).status();
+    assert!(made.unwrap().success());
+    let file = OutgoingFile {
+        source: source.clone(),
+        name: "a.bin".into(),
+        folder: None,
+        size,
+        modified: None,
+    };
+    std::thread::spawn(move || {
+        let mut pipe = File::options().write(true).open(source).unwrap();
+        for piece in 0..3 {
+            if piece > 0 {
+                std::thread::sleep(Duration::from_millis(5500));
+            }
+            // It may have given up, which the test finds out by itself.
+            let _ = pipe.write_all(&vec![0; PIECE]);
+        }
+    });
+    let sent = Phone::new()
+        .send(pc.addr(), pc.fingerprint, vec![file], |_| {})
+        .await;
+    sent.result.unwrap();
+    assert_eq!((sent.files["1"], sent.reconnects), (true, 0));
+    assert!(pc.log().await.finished);
+}
+
+/// Two files of one offer with the same content stay two files, whichever comes first, also when
+/// one is offered under the name that the other gets because its own is taken.
+#[tokio::test]
+async fn files_of_one_offer_never_become_one() {
+    let content = data(3000, 1);
+    let numbered = |id: &str, name: &str| FileOffer {
+        name: name.to_owned(),
+        ..offered(id, 3000)
+    };
+    let files = || vec![numbered("a", "a.bin"), numbered("b", "a (1).bin")];
+    let first_a = ["a (1) (1).bin", "a (1).bin", "a.bin"];
+    let first_b = ["a (1).bin", "a (2).bin", "a.bin"];
+    for (trusted, batch) in [(true, true), (true, false), (false, true), (false, false)] {
+        for (order, expected) in [(["a", "b"], first_a), (["b", "a"], first_b)] {
+            let mut pc = Pc::start(trusted, |_, _| {}).await;
+            pc.put("a.bin", &data(3000, 2));
+            let mut raw = Raw::offer(&pc, files(), FEATURES).await;
+            for id in order {
+                if batch {
+                    let status = raw.upload_batch(id, &content).await;
+                    assert_eq!(status.unwrap(), 204);
+                } else {
+                    raw.upload(id, &content).await.unwrap();
+                }
+            }
+            let log = pc.log().await;
+            assert_eq!(log.saved.len(), 2, "{log:?}");
+            assert!(log.saved.values().all(|there| !there), "{log:?}");
+            assert_eq!(settled_tree(pc.dir.path()).await, expected);
+        }
+    }
+
+    // Nor does a file that is there count for both.
+    let mut pc = Pc::start(true, |_, _| {}).await;
+    pc.put("a.bin", &data(3000, 2));
+    pc.put("a (1).bin", &content);
+    let mut raw = Raw::offer(&pc, files(), FEATURES).await;
+    let hash = sha(&content);
+    let same = raw.same(&[("a", hash), ("b", hash)]).await.unwrap();
+    assert_eq!(same, ["b"]);
+    raw.upload("a", &content).await.unwrap();
+    assert!(pc.log().await.finished);
+    assert_eq!(tree(pc.dir.path()), first_b);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Bad connections
 // ---------------------------------------------------------------------------------------------
@@ -1124,6 +1298,46 @@ async fn a_connection_that_drops_while_asking_costs_nothing() {
         assert_eq!(tree(pc.dir.path()).len(), 100);
         if first {
             whole = count.load(Ordering::SeqCst);
+        }
+    }
+}
+
+/// The app shows the first file as reconnecting. If that file is not there after all it goes back in
+/// the queue, and the app must not show this until its turn comes.
+#[tokio::test]
+async fn a_file_is_not_left_reconnecting_when_it_turns_out_to_be_missing() {
+    let named: Vec<_> = (0..100)
+        .map(|i| (format!("{i:03}"), data(5000, i)))
+        .collect();
+    let files: Vec<_> = named
+        .iter()
+        .map(|(n, d)| (n.as_str(), d.as_slice()))
+        .collect();
+    let (_src, files) = trip(&files);
+    // The first time only to see how much goes to the receiver up to the end of the question.
+    let mut asked = u64::MAX;
+    for there in [true, false] {
+        let mut pc = Pc::start(true, |_, _| {}).await;
+        for (i, (name, content)) in named.iter().enumerate() {
+            let other = data(5000, i + 1);
+            pc.put(
+                &format!("Trip/{name}"),
+                if there { content } else { &other },
+            );
+        }
+        let (addr, count) = relay(pc.addr(), asked - 2000, false).await;
+        let sent = Phone::new()
+            .send(addr, pc.fingerprint, files.clone(), |_| {})
+            .await;
+        sent.result.unwrap();
+        assert!(pc.log().await.finished);
+        if there {
+            assert_eq!(sent.reconnects, 0);
+            asked = count.load(Ordering::SeqCst);
+        } else {
+            assert_eq!(sent.reconnects, 1);
+            assert_eq!(sent.resumed.len(), 1);
+            assert_eq!(sent.resumed[0].1, 0, "{:?}", sent.resumed);
         }
     }
 }

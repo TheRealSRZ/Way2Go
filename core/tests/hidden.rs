@@ -19,7 +19,9 @@ use tokio_util::sync::CancellationToken;
 use way2go_core::discovery::{Hello, MULTICAST_GROUP};
 use way2go_core::scan::scan;
 use way2go_core::tls;
-use way2go_core::transfer::{IncomingOffer, collect_files, connect};
+use way2go_core::transfer::{
+    Connection, FileOffer, IncomingOffer, OfferRequest, OfferResponse, collect_files, connect,
+};
 use way2go_core::{
     Authenticated, CodeConfirmation, DeviceInfo, DeviceType, Discovery, DiscoveryConfig,
     DiscoveryEvent, Error, Fingerprint, Identity, Receiver, ReceiverConfig, ReceiverEvent,
@@ -445,6 +447,45 @@ async fn a_stranger_gets_a_throwaway_handshake_and_not_one_byte_more() {
     assert!(sight.after_handshake > 4096);
 }
 
+/// What a Way2Go 0.1 device, which spoke another protocol, gets to read after its hello.
+async fn answer_to_0_1(addr: SocketAddr) -> Vec<u8> {
+    let mut config = (*tls::client_config().unwrap()).clone();
+    config.alpn_protocols = vec![b"way2go/1".to_vec()];
+    let mut stream = TlsConnector::from(Arc::new(config))
+        .connect(tls::server_name(), TcpStream::connect(addr).await.unwrap())
+        .await
+        .unwrap();
+    let me = Identity::generate().unwrap();
+    let hello = serde_json::json!({
+        "suite": "w2g-pq1",
+        "identity": me.public(),
+        "signature": me.sign("way2go/channel-binding/v1/client", &[0; 32]).unwrap(),
+    });
+    let hello = hello.to_string().into_bytes();
+    let len = u32::try_from(hello.len()).unwrap();
+    stream.write_all(&len.to_be_bytes()).await.unwrap();
+    stream.write_all(&hello).await.unwrap();
+    stream.flush().await.unwrap();
+    // Below TLS, so that not even an alert goes unseen.
+    let mut tcp = stream.into_inner().0;
+    let mut answer = Vec::new();
+    timeout(WAIT, tcp.read_to_end(&mut answer))
+        .await
+        .expect("the connection stayed open")
+        .ok();
+    answer
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_0_1_device_is_told_to_update_only_by_a_device_in_view() {
+    let rx = TestReceiver::start(None).await;
+    assert!(answer_to_0_1(rx.addr()).await.len() > 100);
+    for visible_to in [HashSet::new(), only(&identity())] {
+        rx.receiver.set_visible_to(Some(visible_to));
+        assert_eq!(answer_to_0_1(rx.addr()).await, Vec::<u8>::new());
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn certificates_do_not_link_two_connections() {
     let stranger = identity();
@@ -630,4 +671,135 @@ async fn declining_a_stranger_while_hidden_ends_it() {
     offer.decline();
     assert!(matches!(sending.await.unwrap(), Err(Error::Declined)));
     assert_eq!(scan(&stranger, vec![rx.addr()], WAIT, 1).await, []);
+}
+
+// ---- After the end ----
+
+fn offer_of(files: &[&str]) -> OfferRequest {
+    let files = files.iter().map(|id| FileOffer {
+        id: (*id).to_owned(),
+        name: format!("{id}.bin"),
+        size: 5,
+        mime: None,
+        path: None,
+        modified: None,
+    });
+    OfferRequest {
+        sender: DeviceInfo::new("Raw", DeviceType::Desktop),
+        files: files.collect(),
+        text: None,
+        pin: None,
+        features: vec!["resume".into(), "batch".into()],
+    }
+}
+
+/// A stranger whose offer of these files is accepted, and then the device hides.
+async fn accepted(
+    rx: &mut TestReceiver,
+    stranger: &Identity,
+    files: &[&str],
+) -> (Connection, OfferResponse) {
+    rx.receiver.set_visible_to(None);
+    let mut conn = connect(stranger, rx.addr(), None).await.unwrap();
+    let request = offer_of(files);
+    let (offer, ()) = tokio::join!(conn.offer(&request), async {
+        rx.next_offer().await.accept();
+    });
+    rx.receiver.set_visible_to(Some(HashSet::new()));
+    (conn, offer.unwrap())
+}
+
+/// A stranger that is not cut off yet, but wants more than the end of what it had.
+async fn finds_nobody(rx: &TestReceiver, stranger: &Identity) {
+    let to = rx.addr();
+    assert_eq!(scan(stranger, vec![to], WAIT, 1).await, []);
+    let mut conn = connect(stranger, to, None).await.unwrap();
+    let refused = conn.offer(&offer_of(&["again"])).await;
+    let cut_off = matches!(refused, Err(Error::Http(_) | Error::Io(_)));
+    assert!(cut_off, "{refused:?}");
+    let mut conn = connect(stranger, to, None).await.unwrap();
+    let refused = conn.verify(&device()).await;
+    let cut_off = matches!(refused, Err(Error::Http(_) | Error::Io(_)));
+    assert!(cut_off, "{refused:?}");
+}
+
+/// The answer to the last request was lost, so the sender asks again on a new connection.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stranger_still_learns_that_its_transfer_finished() {
+    let stranger = identity();
+    let mut rx = TestReceiver::start(None).await;
+    let (mut conn, offer) = accepted(&mut rx, &stranger, &["a"]).await;
+    let (session, token) = (&offer.session, &offer.tokens["a"]);
+    let src = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(src.path(), b"hello").unwrap();
+    let sha256 = conn
+        .upload(session, "a", token, src.path(), 5, Arc::new(|_| {}))
+        .await
+        .unwrap();
+    conn.complete(session, "a", sha256).await.unwrap();
+    rx.finished().await;
+    drop(conn);
+
+    let mut again = connect(&stranger, rx.addr(), None).await.unwrap();
+    again.complete(session, "a", sha256).await.unwrap();
+    let status = again.upload_status(session, "a", token).await.unwrap();
+    assert!(status.complete);
+    finds_nobody(&rx, &stranger).await;
+    // Nobody else gets as much as a connection.
+    assert!(connect(&identity(), rx.addr(), None).await.is_err());
+    while let Ok(event) = rx.events.try_recv() {
+        assert!(!matches!(event, ReceiverEvent::Offer(_)), "{event:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stranger_still_learns_that_its_transfer_was_cancelled() {
+    let stranger = identity();
+    let mut rx = TestReceiver::start(None).await;
+    let (mut conn, offer) = accepted(&mut rx, &stranger, &["a"]).await;
+    let (session, token) = (&offer.session, &offer.tokens["a"]);
+    assert!(rx.receiver.cancel(session));
+    // On the connection it had, and on a new one.
+    let mut again = connect(&stranger, rx.addr(), None).await.unwrap();
+    for conn in [&mut conn, &mut again] {
+        let result = conn.upload_status(session, "a", token).await;
+        assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+    }
+    finds_nobody(&rx, &stranger).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_few_strangers_are_remembered() {
+    let mut rx = TestReceiver::start(None).await;
+    let strangers: Vec<_> = (0..9).map(|_| identity()).collect();
+    for stranger in &strangers {
+        let (_conn, offer) = accepted(&mut rx, stranger, &["a"]).await;
+        assert!(rx.receiver.cancel(&offer.session));
+    }
+    assert!(connect(&strangers[0], rx.addr(), None).await.is_err());
+    for stranger in &strangers[1..] {
+        connect(stranger, rx.addr(), None).await.unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn declining_during_a_code_comparison_while_hidden_says_so() {
+    let stranger = identity();
+    let mut rx = TestReceiver::start(None).await;
+    let confirmation = CodeConfirmation::new();
+    let to = Recipient::Unverified {
+        listed: None,
+        confirmation: confirmation.clone(),
+    };
+    let (sending, _events, _src) = send(&stranger, rx.addr(), to);
+    let ReceiverEvent::Verifying { session, .. } = rx.next().await else {
+        panic!("no code comparison");
+    };
+    rx.receiver.set_visible_to(Some(HashSet::new()));
+    assert!(rx.receiver.decline(&session));
+    // Whether its user confirms or not.
+    confirmation.confirm();
+    let result = timeout(WAIT, sending).await.unwrap().unwrap();
+    assert!(matches!(result, Err(Error::Declined)), "{result:?}");
+    finds_nobody(&rx, &stranger).await;
 }
