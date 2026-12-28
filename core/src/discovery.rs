@@ -666,9 +666,12 @@ impl Worker {
                 Some(old) if old.ed25519 != peer.ed25519 => {
                     // Not while hidden: a check tells the claimant who is asking, and anyone can
                     // provoke one with two hellos.
-                    if !hidden {
-                        let listed = old.clone();
-                        drop(peers);
+                    let listed = old.clone();
+                    drop(peers);
+                    // Asked again, since a reply may have gone out in between, and held, so that
+                    // hiding stops this check too if it comes a moment later.
+                    let hidden = self.gate.lock();
+                    if !*hidden {
                         self.verifier.check(listed, peer, now);
                     }
                     return;
