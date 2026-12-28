@@ -21,7 +21,11 @@ class FakeBackend implements Way2GoBackend {
   /// Every call of [setHidden], in order.
   final hiddenCalls = <({bool on, List<String>? visibleTo})>[];
 
-  /// What [setHidden] throws, for each call that must fail.
+  /// Whom this device answers now: everyone if null, as the real core has it.
+  List<String>? answers;
+
+  /// What [setHidden] throws, for each call that must fail. As the real core does, it hides from
+  /// everyone all the same if it was to hide.
   Object? Function(bool on, List<String>? visibleTo)? hiddenError;
   final cancelledSends = <int>[];
   final confirmedSends = <int>[];
@@ -128,7 +132,11 @@ class FakeBackend implements Way2GoBackend {
   @override
   void setHidden({required bool on, List<String>? visibleTo}) {
     final error = hiddenError?.call(on, visibleTo);
-    if (error != null) throw error;
+    if (error != null) {
+      if (on) answers = const [];
+      throw error;
+    }
+    answers = on ? visibleTo : null;
     hiddenCalls.add((on: on, visibleTo: visibleTo));
   }
 

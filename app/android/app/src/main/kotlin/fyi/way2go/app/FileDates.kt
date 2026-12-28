@@ -3,6 +3,7 @@ package fyi.way2go.app
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -25,8 +26,14 @@ object FileDates {
     /** 1 January 1980. Anything before it is a date that was never set. */
     private const val EARLIEST_MS = 315_532_800_000L
 
-    /** The longest to spend on the dates of picked files: the user is waiting to send them. */
-    private const val MAX_PICKED_MS = 10_000L
+    /**
+     * The longest to spend on the dates of picked files: the user is waiting to send them. Less than
+     * `AndroidPlatform.keepFileDates` waits, so that no date changes once a file is being sent.
+     */
+    private const val MAX_PICKED_MS = 8_000L
+
+    /** The longest to wait for the date of one file. */
+    private const val MAX_ITEM_MS = 3_000L
 
     /**
      * Where providers keep the date, and what turns it into milliseconds: when a document was
@@ -42,9 +49,18 @@ object FileDates {
 
     private val worker = Executors.newSingleThreadExecutor()
 
-    /** Gives `copy` the date of `original`, if its provider knows one. Not on the main thread. */
-    fun keep(resolver: ContentResolver, original: Uri, copy: File) {
-        val date = dateOf(resolver, original) ?: return
+    /**
+     * Gives `copy` the date of `original`, if its provider knows one and says so within `limitMs`.
+     * Not on the main thread.
+     */
+    fun keep(
+        resolver: ContentResolver,
+        original: Uri,
+        copy: File,
+        questions: ProviderQuestions,
+        limitMs: Long = MAX_ITEM_MS,
+    ) {
+        val date = questions.ask(limitMs) { dateOf(resolver, original, it) } ?: return
         try {
             copy.setLastModified(date)
         } catch (_: RuntimeException) {
@@ -61,13 +77,15 @@ object FileDates {
     fun keepPicked(context: Context, originals: Map<String, String>, done: () -> Unit) {
         val app = context.applicationContext
         worker.execute {
+            val questions = ProviderQuestions()
             val end = SystemClock.elapsedRealtime() + MAX_PICKED_MS
             for ((path, original) in originals) {
-                if (SystemClock.elapsedRealtime() > end) break
+                val left = end - SystemClock.elapsedRealtime()
+                if (left <= 0) break
                 val copy = pickedCopy(app, path) ?: continue
                 val uri = Uri.parse(original)
                 if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
-                    keep(app.contentResolver, uri, copy)
+                    keep(app.contentResolver, uri, copy, questions, minOf(left, MAX_ITEM_MS))
                 }
             }
             Handler(Looper.getMainLooper()).post(done)
@@ -83,16 +101,25 @@ object FileDates {
     }
 
     /** When `item` was last changed, in milliseconds since 1970, or null if that is not known. */
-    private fun dateOf(resolver: ContentResolver, item: Uri): Long? =
-        COLUMNS.firstNotNullOfOrNull { (column, unit) -> query(resolver, item, column, unit) }
+    private fun dateOf(resolver: ContentResolver, item: Uri, signal: CancellationSignal): Long? =
+        COLUMNS.firstNotNullOfOrNull { (column, unit) ->
+            query(resolver, item, column, unit, signal)
+        }
 
     /**
      * One column at a time: many providers refuse the whole question if it names a column they do not
      * have, and others leave that column out.
      */
-    private fun query(resolver: ContentResolver, item: Uri, column: String, unit: Long): Long? {
+    private fun query(
+        resolver: ContentResolver,
+        item: Uri,
+        column: String,
+        unit: Long,
+        signal: CancellationSignal,
+    ): Long? {
+        signal.throwIfCanceled()
         val value = try {
-            resolver.query(item, arrayOf(column), null, null, null)?.use { row ->
+            resolver.query(item, arrayOf(column), null, null, null, signal)?.use { row ->
                 val at = row.getColumnIndex(column)
                 if (at < 0 || !row.moveToFirst() || row.isNull(at)) null else row.getLong(at)
             }

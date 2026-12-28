@@ -58,12 +58,35 @@ class ReceiveRoute {
 final receiveRouteProvider = Provider<ReceiveRoute>((ref) => ReceiveRoute());
 
 /// The incoming offer prompt, then the transfer's progress.
-class ReceiveScreen extends ConsumerWidget {
+class ReceiveScreen extends ConsumerStatefulWidget {
   const ReceiveScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(incomingProvider);
+  ConsumerState<ReceiveScreen> createState() => _ReceiveScreenState();
+}
+
+class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
+  /// The transfer that ended on this page, while another one that nobody was asked about runs. That
+  /// one shows on the home screen: if it took over this page, "Done" would turn into "Cancel
+  /// transfer" just as the user taps it.
+  IncomingTransfer? _ended;
+
+  void _changed(IncomingTransfer? previous, IncomingTransfer? next) {
+    if (next == null || next.isPrompt) {
+      if (_ended != null) setState(() => _ended = null);
+    } else if (_ended == null &&
+        previous != null &&
+        previous.session != next.session &&
+        previous.isOver &&
+        next.autoAccepted) {
+      setState(() => _ended = previous);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<IncomingTransfer?>(incomingProvider, _changed);
+    final t = _ended ?? ref.watch(incomingProvider);
     if (t == null) {
       return Scaffold(appBar: AppBar(), body: const SizedBox.shrink());
     }
@@ -74,6 +97,11 @@ class ReceiveScreen extends ConsumerWidget {
     final trusted = ref.watch(trustedProvider)[t.fingerprint];
 
     void close() {
+      if (_ended != null) {
+        // The other one goes on, or waits on the home screen until it was seen.
+        Navigator.of(context).pop();
+        return;
+      }
       notifier.dismiss();
       // Stays open for a transfer that was waiting for its sender behind this one.
       if (ref.read(incomingProvider) == null) Navigator.of(context).pop();
@@ -275,6 +303,9 @@ String incomingHeadline(AppLocalizations l10n, IncomingTransfer t) {
       t.failed.length,
     ),
     IncomingStatus.cancelled when t.cancelledByPeer => l10n.cancelledBySender(
+      t.senderName,
+    ),
+    IncomingStatus.cancelled when t.isNews => l10n.noticeStoppedEarly(
       t.senderName,
     ),
     IncomingStatus.cancelled => l10n.transferCancelled,

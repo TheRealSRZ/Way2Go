@@ -48,6 +48,7 @@ class IncomingTransfer {
     this.skippedBytes = 0,
     this.autoAccepted = false,
     this.cancelledByPeer = false,
+    this.endedHere = false,
     this.paused,
     RateMeter? meter,
   }) : meter = meter ?? RateMeter();
@@ -99,6 +100,10 @@ class IncomingTransfer {
   /// For [IncomingStatus.cancelled]: whether the sender cancelled.
   final bool cancelledByPeer;
 
+  /// Whether it is this user who ends it: they cancelled or declined it, or another transfer was
+  /// accepted in its place.
+  final bool endedHere;
+
   /// The earlier transfer that was waiting for its sender to reconnect when this one arrived.
   /// Accepting this one ends it.
   final IncomingTransfer? paused;
@@ -110,12 +115,16 @@ class IncomingTransfer {
   bool get isPrompt =>
       status == IncomingStatus.verifying || status == IncomingStatus.asking;
 
+  /// Whether this came to an end, however it did.
+  bool get isOver =>
+      status == IncomingStatus.finished || status == IncomingStatus.cancelled;
+
   /// Whether this came to an end without the user having been asked or told on screen: it was
-  /// accepted automatically, and ended by itself.
+  /// accepted automatically, and they did not end it.
   bool get isNews =>
       autoAccepted &&
       (status == IncomingStatus.finished ||
-          status == IncomingStatus.cancelled && cancelledByPeer);
+          status == IncomingStatus.cancelled && !endedHere);
 
   /// The accepted transfer that is still under way: this one, the [paused] one, or none.
   IncomingTransfer? get running =>
@@ -144,6 +153,7 @@ class IncomingTransfer {
     int? skippedBytes,
     bool? autoAccepted,
     bool? cancelledByPeer,
+    bool? endedHere,
     IncomingTransfer? paused,
   }) => IncomingTransfer(
     session: session,
@@ -165,6 +175,7 @@ class IncomingTransfer {
     skippedBytes: skippedBytes ?? this.skippedBytes,
     autoAccepted: autoAccepted ?? this.autoAccepted,
     cancelledByPeer: cancelledByPeer ?? this.cancelledByPeer,
+    endedHere: endedHere ?? this.endedHere,
     paused: paused ?? this.paused,
     meter: meter,
   );
@@ -283,7 +294,7 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
       return false;
     }
     // The settings are not the user's own until they had a look at them.
-    if (ref.read(startupNoticeProvider) == StartupNotice.settingsLost) {
+    if (ref.read(startupNoticeProvider)?.settingsUnread ?? false) {
       return false;
     }
     // Text opens by itself once it is accepted, and a file that can run code is for the user to
@@ -316,10 +327,15 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
       return offer;
     }
     return accepted
-        ? offer.copyWith(status: IncomingStatus.receiving, autoAccepted: true)
+        ? offer.copyWith(
+            status: IncomingStatus.receiving,
+            autoAccepted: true,
+            paused: offer.paused?.copyWith(endedHere: true),
+          )
         // The sender gave up already.
         : offer.copyWith(
             status: IncomingStatus.cancelled,
+            autoAccepted: true,
             cancelledByPeer: true,
           );
   }
@@ -462,7 +478,10 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
               .isTrusted(current.fingerprint),
         );
     if (accepted) {
-      state = current.copyWith(status: IncomingStatus.receiving);
+      state = current.copyWith(
+        status: IncomingStatus.receiving,
+        paused: current.paused?.copyWith(endedHere: true),
+      );
     } else {
       // The sender gave up or the offer timed out.
       state = current.copyWith(
@@ -479,7 +498,7 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
       return;
     }
     ref.read(backendProvider).respondToOffer(session, accept: false);
-    state = current.copyWith(status: IncomingStatus.cancelled);
+    state = current.copyWith(status: IncomingStatus.cancelled, endedHere: true);
   }
 
   /// Stops a transfer in progress and deletes its partial files.
@@ -488,7 +507,7 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
     final current = state;
     if (current == null) return;
     ref.read(backendProvider).cancelIncoming(current.session);
-    state = current.copyWith(status: IncomingStatus.cancelled);
+    state = current.copyWith(status: IncomingStatus.cancelled, endedHere: true);
   }
 
   /// Declines or cancels everything, for when receiving is turned off.
@@ -505,7 +524,10 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
     if (paused != null && paused.status == IncomingStatus.receiving) {
       ref.read(backendProvider).cancelIncoming(paused.session);
       state = state?.copyWith(
-        paused: paused.copyWith(status: IncomingStatus.cancelled),
+        paused: paused.copyWith(
+          status: IncomingStatus.cancelled,
+          endedHere: true,
+        ),
       );
     }
   }
@@ -513,9 +535,7 @@ class IncomingNotifier extends Notifier<IncomingTransfer?> {
   /// Clears a finished or cancelled transfer. One that was paused for it takes its place.
   void dismiss() {
     final current = state;
-    if (current != null &&
-        (current.status == IncomingStatus.finished ||
-            current.status == IncomingStatus.cancelled)) {
+    if (current != null && current.isOver) {
       state = current.running;
     }
   }

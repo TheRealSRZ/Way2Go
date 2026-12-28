@@ -4,6 +4,8 @@ import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'platform.dart';
+
 /// Deletes the temporary copies among `paths`, once their transfer needs them no more.
 typedef DiscardPickedCopies = void Function(List<String> paths);
 
@@ -23,6 +25,18 @@ Map<String, String> pickedOriginals(List<PlatformFile> files) => {
       if ((f.path, f.safHandle) case (final path?, final original?))
         path: '${original.uri}',
 };
+
+/// Gives each copy among `files` the date of its original. Goes on without the dates if they take too
+/// long: Android asks other apps for them, and one that never answers must not hold up the user.
+Future<void> keepPickedDates(
+  List<PlatformFile> files, {
+  Future<void> Function(Map<String, String> originals)? keep,
+}) async {
+  final originals = pickedOriginals(files);
+  if (originals.isEmpty) return;
+  await (keep ?? const AndroidPlatform().keepFileDates)(originals)
+      .timeout(const Duration(seconds: 10), onTimeout: () {});
+}
 
 /// The picker's part of the cache, with a folder of its own for each copy. The names come from the
 /// plugin (`PickerPaths.kt`).

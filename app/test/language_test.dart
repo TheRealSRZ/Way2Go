@@ -53,6 +53,7 @@ const quoted = {
   'enterAddressHelp': ['pairWithQrCode'],
   'checkNowHelp': ['checkNow'],
   'pinLostBody': ['settings'],
+  'hiddenOnlyTrusted': ['onlyTrusted', 'settings'],
   'historyOffBody': ['settings'],
   'internetOff': ['checkNow', 'settings'],
   'keepRunningBody': ['settings'],
