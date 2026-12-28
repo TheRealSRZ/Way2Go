@@ -108,9 +108,10 @@ class _ShowCodeState extends ConsumerState<_ShowCode> {
   int _selected = 0;
 
   /// While the code is on screen, whoever scans it may connect, also to a hidden device. Not while
-  /// Way2Go is in the background or its window is minimised.
+  /// another page covers this one, Way2Go is in the background or its window is minimised.
   late final HidingNotifier _hiding;
   late final AppLifecycleListener _lifecycle;
+  bool _awake = true;
   bool _shown = false;
 
   @override
@@ -119,13 +120,13 @@ class _ShowCodeState extends ConsumerState<_ShowCode> {
     _links = ref.read(backendProvider).pairingLinks();
     _hiding = ref.read(hidingProvider.notifier);
     _lifecycle = AppLifecycleListener(
-      onHide: () => _setShown(false),
-      onShow: () => _setShown(true),
+      onHide: () {
+        // At once: there may be no next frame.
+        _awake = false;
+        _setShown(false);
+      },
+      onShow: () => setState(() => _awake = true),
     );
-    // Not while the page is being built, as Riverpod wants.
-    scheduleMicrotask(() {
-      if (mounted) _setShown(true);
-    });
   }
 
   @override
@@ -145,7 +146,15 @@ class _ShowCodeState extends ConsumerState<_ShowCode> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    if (!ref.watch(settingsProvider.select((s) => s.receiving))) {
+    final receiving = ref.watch(settingsProvider.select((s) => s.receiving));
+    // Tickers stop while another page covers this one.
+    final onScreen =
+        TickerMode.valuesOf(context).enabled && receiving && _links.isNotEmpty;
+    // Not while the page is being built, as Riverpod wants.
+    scheduleMicrotask(() {
+      if (mounted) _setShown(onScreen && _awake);
+    });
+    if (!receiving) {
       return Readable(
         child: Padding(
           padding: const EdgeInsets.all(24),
