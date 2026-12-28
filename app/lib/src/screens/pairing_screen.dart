@@ -241,6 +241,9 @@ class _HiddenNote extends ConsumerWidget {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     final unsure = status == HidingStatus.unsure;
+    final onlyTrusted = ref.watch(
+      settingsProvider.select((s) => s.onlyTrusted),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Card.outlined(
@@ -264,7 +267,11 @@ class _HiddenNote extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      unsure ? l10n.hidingUnsureTitle : l10n.hiddenKeepPageOpen,
+                      unsure
+                          ? l10n.hidingUnsureTitle
+                          : onlyTrusted
+                          ? l10n.hiddenOnlyTrusted
+                          : l10n.hiddenKeepPageOpen,
                     ),
                     if (unsure)
                       Align(

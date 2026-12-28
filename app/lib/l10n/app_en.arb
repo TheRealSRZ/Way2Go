@@ -253,6 +253,7 @@
   "@hiddenBody": {
     "description": "What hiding this device means. In Settings too"
   },
+  "hiddenBodyOnlyTrusted": "Nearby devices do not see its name or fingerprint. You can still send. Only devices you trust can send to you, if they know its address.",
   "hiddenBodyNotReceiving": "Nearby devices do not see its name or fingerprint. You can still send.",
   "@hiddenBodyNotReceiving": {
     "description": "The same while receiving is off"
@@ -277,6 +278,7 @@
   "@hiddenKeepPageOpen": {
     "description": "On the page with the QR code"
   },
+  "hiddenOnlyTrusted": "This device is hidden and only accepts from trusted devices, so scanning this code works for them alone. To let another device in, turn off \"Only accept from trusted devices\" in Settings.",
   "hiddenNoScan": "Way2Go does not scan while this device is hidden, because a scan would give it away. Pair with a QR code or enter the IP address.",
   "@hiddenNoScan": {
     "description": "Shown after choosing scanNetwork"
@@ -288,6 +290,7 @@
   "@settingsLostTitle": {
     "description": "Card on the home screen"
   },
+  "settingsAndPinLostBody": "Way2Go uses its standard settings for now. Your receive PIN could not be read either. To be safe, this device is hidden and receiving is off. Check your settings, and set a new PIN before you turn receiving on.",
   "settingsLostBody": "Way2Go uses its standard settings for now. To be safe, this device stays hidden until you show it. Check your settings.",
   "lookingForDevices": "Looking for devices…",
   "noDevicesTitle": "No devices found yet",
@@ -1045,7 +1048,7 @@
       }
     }
   },
-  "autoAcceptBody": "Way2Go then saves files from {name} without asking. Anyone who uses {name} can put files on this device.\n\nWay2Go still asks about text, about programs and other files that can do harm, and when space is low.",
+  "autoAcceptBody": "Way2Go then saves files from {name} without asking. Anyone who uses {name} can put files on this device.\n\nWay2Go still asks about text, about programs, scripts and similar files, and when storage space is getting low.",
   "@autoAcceptBody": {
     "placeholders": {
       "name": {
@@ -1151,6 +1154,7 @@
   },
   "receiveFilesOn": "Other devices can find this one and offer you files",
   "receiveFilesOff": "Off. Other devices cannot find this one or send to it. You can still send.",
+  "receiveFilesHiddenOnlyTrusted": "Only devices you trust can offer you files",
   "receiveFilesHidden": "Devices you trust can offer you files. Others need your QR code",
   "@receiveFilesHidden": {
     "description": "While this device is hidden"

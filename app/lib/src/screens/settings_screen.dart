@@ -93,11 +93,9 @@ class SettingsScreen extends ConsumerWidget {
           secondary: const Icon(Icons.visibility_off_outlined),
           title: Text(l10n.hideThisDevice),
           subtitle: Text(
-            !settings.hidden
-                ? l10n.hideThisDeviceOff
-                : settings.receiving
-                ? l10n.hiddenBody
-                : l10n.hiddenBodyNotReceiving,
+            settings.hidden
+                ? hiddenExplained(l10n, settings)
+                : l10n.hideThisDeviceOff,
           ),
           value: settings.hidden,
           onChanged: (on) => changeHidden(context, ref, on: on),
@@ -115,7 +113,9 @@ class SettingsScreen extends ConsumerWidget {
             !settings.receiving
                 ? l10n.receiveFilesOff
                 : settings.hidden
-                ? l10n.receiveFilesHidden
+                ? settings.onlyTrusted
+                      ? l10n.receiveFilesHiddenOnlyTrusted
+                      : l10n.receiveFilesHidden
                 : l10n.receiveFilesOn,
           ),
           value: settings.receiving,

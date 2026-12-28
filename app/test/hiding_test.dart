@@ -16,6 +16,7 @@ import 'package:way2go/src/state/incoming.dart';
 import 'package:way2go/src/state/settings.dart';
 import 'package:way2go/src/state/trusted.dart';
 
+import 'auto_accept_test.dart' show SlowStore;
 import 'desktop_test.dart' show FakeShell;
 import 'fake_backend.dart';
 import 'helpers.dart';
@@ -70,6 +71,11 @@ class FailingStore extends MemoryJsonStore {
     if (failing) throw Exception('disk full');
     await super.write(value);
   }
+}
+
+class BrokenSecrets extends MemorySecretStore {
+  @override
+  Future<String?> read(String key) async => throw Exception('no key');
 }
 
 Future<void> openCode(WidgetTester tester, FakeBackend backend) async {
@@ -161,6 +167,19 @@ void main() {
         });
       }
 
+      test('with a PIN that cannot be read either, both are told', () async {
+        saved.writeAsStringSync('{');
+        final (settings, notice) = await loadSettings(
+          FileJsonStore(saved),
+          ReceivePinStore(BrokenSecrets()),
+          testSettings,
+        );
+        expect(settings.hidden, isTrue);
+        expect(settings.receiving, isFalse);
+        expect(notice, StartupNotice.settingsAndPinLost);
+        expect(notice!.settingsUnread, isTrue);
+      });
+
       test('a missing file is a new start', () async {
         final (settings, notice) = await loadSettings(
           FileJsonStore(saved),
@@ -243,21 +262,58 @@ void main() {
       expect(find.byKey(const Key('hidden')), findsNothing);
     });
 
-    testWidgets('says so if the core cannot, and does not pretend', (
+    testWidgets('says so if the core cannot, and shows this device again', (
       tester,
     ) async {
       final store = MemoryJsonStore();
       final backend = await pumpApp(tester, settingsStore: store);
-      backend.hiddenError = (_, _) => Exception('x');
+      // The core then answers nobody, until it is told to show this device.
+      backend.hiddenError = (on, _) => on ? Exception('x') : null;
       await tester.tap(find.byTooltip('Settings'));
       await settle(tester);
       await tapVisible(tester, find.text(en.hideThisDevice));
       await settle(tester);
+      expect(backend.hiddenCalls.single.on, isFalse);
+      expect(backend.answers, isNull);
       expect(find.text(en.hidingFailed), findsOneWidget);
       expect(find.text(en.hideThisDeviceOff), findsOneWidget);
       expect(settingsOf(tester).hidden, isFalse);
       expect(status(tester), HidingStatus.off);
       expect(store.value, isNull);
+    });
+
+    testWidgets('stays on, and unsure, if the core cannot go back either', (
+      tester,
+    ) async {
+      final store = MemoryJsonStore();
+      final backend = await pumpApp(
+        tester,
+        settingsStore: store,
+        trusted: [pixel],
+      );
+      backend.hiddenError = (_, _) => Exception('x');
+      await tester.tap(find.byTooltip('Settings'));
+      await settle(tester);
+      await tapVisible(tester, find.text(en.hideThisDevice));
+      await settle(tester);
+      expect(find.text(en.hidingUnsureTitle), findsOneWidget);
+      expect(find.text(en.hidingFailed), findsNothing);
+      expect(settingsOf(tester).hidden, isTrue);
+      expect(status(tester), HidingStatus.unsure);
+      expect((store.value! as Map)['hidden'], isTrue);
+
+      // The way out works.
+      backend.hiddenError = null;
+      await tester.pageBack();
+      await settle(tester);
+      await tester.tap(find.text(en.tryAgain));
+      await settle(tester);
+      expect(backend.answers, [phoneFingerprint]);
+      expect(status(tester), HidingStatus.hidden);
+      await tester.tap(find.text(en.showThisDevice));
+      await settle(tester);
+      expect(backend.answers, isNull);
+      expect(settingsOf(tester).hidden, isFalse);
     });
 
     testWidgets('is undone if it cannot be saved', (tester) async {
@@ -293,8 +349,10 @@ void main() {
         settings: hiddenSettings,
         settingsStore: store,
       );
-      backend.hiddenError = (_, _) => Exception('x');
+      backend.hiddenError = (on, _) => on ? null : Exception('x');
       await expectLater(setHidden(tester, on: false), throwsException);
+      expect(backend.answers, isEmpty);
+      expect(status(tester), HidingStatus.hidden);
       expect(settingsOf(tester).hidden, isTrue);
       expect((store.value! as Map)['hidden'], isTrue);
     });
@@ -313,6 +371,29 @@ void main() {
       expect(settingsOf(tester).keepHistory, isFalse);
       expect((store.value! as Map)['hidden'], isTrue);
       expect(backend.hiddenCalls, hasLength(1));
+    });
+
+    testWidgets('together with another change leaves the file right', (
+      tester,
+    ) async {
+      final store = SlowStore();
+      await pumpApp(tester, settings: hiddenSettings, settingsStore: store);
+      final settings = containerOf(tester).read(settingsProvider.notifier);
+      for (final hideFirst in [false, true]) {
+        final change = settingsOf(tester).copyWith(keepHistory: hideFirst);
+        final gate = store.gate = Completer();
+        final both = [
+          if (hideFirst) setHidden(tester, on: true),
+          settings.apply(change),
+          if (!hideFirst) setHidden(tester, on: false),
+        ].wait;
+        await tester.pump();
+        gate.complete();
+        await both;
+        expect(settingsOf(tester).hidden, hideFirst);
+        final saved = AppSettings.fromJson(store.value, testSettings);
+        expect(saved, settingsOf(tester));
+      }
     });
 
     testWidgets('quick changes end with the last one', (tester) async {
@@ -383,6 +464,37 @@ void main() {
       await settle(tester);
       expect(visibleTo(backend), [phoneFingerprint]);
       expect(backend.hiddenCalls, hasLength(2));
+    });
+
+    testWidgets('only trusted devices, code or not, if only those may send', (
+      tester,
+    ) async {
+      final backend = await pumpApp(
+        tester,
+        settings: hiddenSettings.copyWith(onlyTrusted: true),
+        trusted: [pixel],
+      );
+      await settle(tester);
+      expect(find.text(en.hiddenBodyOnlyTrusted), findsOneWidget);
+      await openCode(tester, backend);
+      expect(find.text(en.hiddenOnlyTrusted), findsOneWidget);
+      expect(find.text(en.hiddenKeepPageOpen), findsNothing);
+      expect(backend.hiddenCalls, isEmpty, reason: 'as it was from the start');
+
+      // Turned off and on while the code is there.
+      final settings = containerOf(tester).read(settingsProvider.notifier);
+      await settings.apply(settingsOf(tester).copyWith(onlyTrusted: false));
+      expect(visibleTo(backend), isNull);
+      await settings.apply(settingsOf(tester).copyWith(onlyTrusted: true));
+      expect(visibleTo(backend), [phoneFingerprint]);
+      await tester.pageBack();
+      await settle(tester);
+
+      await tester.tap(find.byTooltip('Settings'));
+      await settle(tester);
+      expect(find.text(en.hiddenBodyOnlyTrusted), findsOneWidget);
+      expect(find.text(en.receiveFilesHiddenOnlyTrusted), findsOneWidget);
+      expect(find.text(en.receiveFilesHidden), findsNothing);
     });
 
     testWidgets('not while Way2Go with the QR code is in the background', (

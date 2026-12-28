@@ -36,6 +36,7 @@ NodeEvent offer({
   String name = 'Pixel',
   List<TransferFile>? files,
   bool enoughSpace = true,
+  bool ampleSpace = true,
   int? textChars,
 }) => NodeEvent.incomingOffer(
   session: session,
@@ -48,7 +49,7 @@ NodeEvent offer({
       : files ?? [file('1', 'a.jpg', 1000), file('2', 'b.jpg', 1000)],
   totalSize: BigInt.from(2000),
   enoughSpace: enoughSpace,
-  ampleSpace: true,
+  ampleSpace: ampleSpace,
   textChars: textChars,
 );
 
@@ -154,7 +155,7 @@ void main() {
       expect(backend.allowedSenders, isEmpty);
     });
 
-    testWidgets('a sender that is gone by then leaves nothing behind', (
+    testWidgets('a sender that is gone by then is told about at home', (
       tester,
     ) async {
       final backend = await pumpApp(tester, trusted: [device()]);
@@ -162,9 +163,115 @@ void main() {
       backend.emit(offer());
       await settle(tester);
       expect(incoming(tester)?.status, IncomingStatus.cancelled);
-      expect(incoming(tester)?.autoAccepted, isFalse);
+      expect(incoming(tester)!.isNews, isTrue);
       expect(find.byType(ReceiveScreen), findsNothing);
-      expect(find.textContaining('Receiving'), findsNothing);
+      expect(find.text(en.cancelledBySender('Pixel')), findsOneWidget);
+    });
+
+    testWidgets('one that Way2Go itself has to end is told about too', (
+      tester,
+    ) async {
+      final host = FakeHost();
+      final backend = await pumpApp(
+        tester,
+        trusted: [device()],
+        overrides: [backgroundHostProvider.overrideWithValue(host)],
+      );
+      backend.emit(offer());
+      await settle(tester);
+      backend.emit(
+        const NodeEvent.incomingCancelled(session: 's1', byPeer: false),
+      );
+      await settle(tester);
+      expect(find.byType(ReceiveScreen), findsNothing);
+      expect(find.text(en.noticeStoppedEarly('Pixel')), findsOneWidget);
+      expect(host.finished.single.title, en.noticeStoppedEarly('Pixel'));
+    });
+
+    testWidgets('one that the user cancels is not', (tester) async {
+      final host = FakeHost();
+      final backend = await pumpApp(
+        tester,
+        trusted: [device()],
+        overrides: [backgroundHostProvider.overrideWithValue(host)],
+      );
+      backend.emit(offer());
+      await settle(tester);
+      await tester.tap(find.text(en.receivingPercent('Pixel', 0)));
+      await settle(tester);
+      await tester.tap(find.text('Cancel transfer'));
+      backend.emit(
+        const NodeEvent.incomingCancelled(session: 's1', byPeer: false),
+      );
+      await settle(tester);
+      expect(incoming(tester)!.isNews, isFalse);
+      expect(host.finished, isEmpty);
+    });
+
+    testWidgets('nor one that the same device replaces with another', (
+      tester,
+    ) async {
+      final host = FakeHost();
+      final backend = await pumpApp(
+        tester,
+        trusted: [device()],
+        overrides: [backgroundHostProvider.overrideWithValue(host)],
+      );
+      backend
+        ..emit(offer())
+        ..emit(const NodeEvent.incomingInterrupted(session: 's1', fileId: '1'))
+        ..emit(offer(session: 's2'))
+        ..emit(const NodeEvent.incomingCancelled(session: 's1', byPeer: false));
+      await settle(tester);
+      expect(incoming(tester)!.session, 's2');
+      expect(host.finished, isEmpty);
+    });
+
+    group('while a page of a finished transfer is open', () {
+      Future<FakeBackend> finished(WidgetTester tester) async {
+        final backend = await pumpApp(
+          tester,
+          trusted: [device(fingerprint: otherFingerprint, name: 'Laptop')],
+        );
+        backend.emit(offer());
+        await settle(tester);
+        await tester.tap(find.text('Accept'));
+        backend.emit(const NodeEvent.incomingFinished(session: 's1'));
+        await settle(tester);
+        backend.emit(
+          offer(session: 's2', fingerprint: otherFingerprint, name: 'Laptop'),
+        );
+        await settle(tester);
+        expect(backend.responses.last, ('s2', true));
+        return backend;
+      }
+
+      testWidgets('the page stays, and Done stays Done', (tester) async {
+        final backend = await finished(tester);
+        expect(find.text('From Pixel'), findsOneWidget);
+        expect(find.text('Cancel transfer'), findsNothing);
+        await tester.tap(find.text('Done'));
+        await settle(tester);
+        expect(find.byType(ReceiveScreen), findsNothing);
+        expect(backend.cancelledIncoming, isEmpty);
+        expect(incoming(tester)!.status, IncomingStatus.receiving);
+
+        // Its own page opens from the home screen.
+        await tester.tap(find.text(en.receivingPercent('Laptop', 0)));
+        await settle(tester);
+        expect(find.text('From Laptop'), findsOneWidget);
+        expect(find.text('Cancel transfer'), findsOneWidget);
+      });
+
+      testWidgets('but a question takes its place', (tester) async {
+        final backend = await finished(tester);
+        backend
+          ..emit(const NodeEvent.incomingFinished(session: 's2'))
+          ..emit(offer(session: 's3', name: 'Tablet'));
+        await settle(tester);
+        expect(find.text('From Tablet'), findsOneWidget);
+        expect(find.text('Accept'), findsOneWidget);
+      });
     });
 
     testWidgets('a sender that stops early is told about on the home screen', (
@@ -240,9 +347,24 @@ void main() {
       await asks(tester, event: offer(enoughSpace: false));
     });
 
-    testWidgets('if the settings could not be read', (tester) async {
-      await asks(tester, event: offer(), notice: StartupNotice.settingsLost);
+    testWidgets('if storage space is getting low, and the user may accept', (
+      tester,
+    ) async {
+      await asks(tester, event: offer(ampleSpace: false));
+      expect(find.text('Accept'), findsOneWidget);
+      expect(find.text(en.notEnoughSpaceTitle), findsNothing);
     });
+
+    for (final notice in [
+      StartupNotice.settingsLost,
+      StartupNotice.settingsAndPinLost,
+    ]) {
+      testWidgets('if the settings could not be read: ${notice.name}', (
+        tester,
+      ) async {
+        await asks(tester, event: offer(), notice: notice);
+      });
+    }
 
     testWidgets('if the core does not take the answer', (tester) async {
       await asks(

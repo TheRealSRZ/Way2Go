@@ -24,8 +24,8 @@ lists everything the Flutter app (Windows and Android) stores, where, and how it
 | Trusted devices | `<app>/trusted.json` | For each device the user verified: its fingerprint (public), the name it last gave, a nickname if the user set one, its kind (phone, tablet, PC), when it was verified, and whether its files are accepted automatically (an entry without that means no). At most 100. | App folder. Verification codes are never stored. |
 | Groups | `<app>/groups.json` | For each group the user made: its name, and for each device in it the fingerprint (public), the name it had when it was added and its kind. At most 20 groups of 50 devices. Does not exist until the first group is saved. | App folder. Being in a group does not make a device trusted. |
 | History | `<app>/history.json` | For each finished transfer: time, sent or received, the other device's name and kind, the name of the first file or folder and how many others there were ("Trip and 3 more"), number of files, how many of them the receiving device had already, total size and how it ended. For text only that it was text: not what it said, nor how long it was. For someone who downloaded with a browser, one entry with the kind of browser as the name, such as "Safari (iPhone)". At most 200 entries, kept forever, 30 days or 7 days as the user chooses. | App folder. Never file paths, IP addresses or fingerprints. Can be turned off and cleared. |
-| Shared files (Android) | The app's private cache, `cache/shared` | Copies of files another app shared to Way2Go, needed because Android gives only short-lived access to the originals. Each copy gets the date of its original, if the other app tells it. | Other apps cannot read it. Deleted when the transfer is over or turned down, or when you stop sharing with a browser; anything left is deleted the next time Way2Go starts. |
-| Picked files (Android) | The app's private cache, `cache/file_picker` | Copies of files you picked to send, made by the file picker because Android gives no path to the originals. Each copy gets the date of its original, if Android knows it. | Other apps cannot read it. Deleted when the transfer is sent, cancelled or removed from the list, or when you stop sharing with a browser; anything left is deleted the next time Way2Go starts. Up to 0.3.0 they stayed. |
+| Shared files (Android) | The app's private cache, `cache/shared` | Copies of files another app shared to Way2Go, needed because Android gives only short-lived access to the originals. Each copy gets the date of its original, if the other app tells it within a few seconds. | Other apps cannot read it. Deleted when the transfer is over or turned down, or when you stop sharing with a browser; anything left is deleted the next time Way2Go starts. |
+| Picked files (Android) | The app's private cache, `cache/file_picker` | Copies of files you picked to send, made by the file picker because Android gives no path to the originals. Each copy gets the date of its original, if Android tells it within a few seconds. | Other apps cannot read it. Deleted when the transfer is sent, cancelled or removed from the list, or when you stop sharing with a browser; anything left is deleted the next time Way2Go starts. Up to 0.3.0 they stayed. |
 | Received files | The folder chosen in Settings (default `Downloads/Way2Go`; `Documents/Way2Go` if Way2Go itself was unzipped there) | The files. While a file is arriving it is named `*.way2go-part`; partial files are deleted if the transfer fails or is cancelled. A file that is there already, with the same name and contents, is not saved a second time. | Ordinary files, readable like any download. |
 
 Held in memory only, never saved: the list of nearby devices and their IP addresses, verification
@@ -40,8 +40,9 @@ is off until you do, and off again when you remove the device and trust it anew.
 about:
 
 - text;
-- an offer with a program or another file that can do harm, or with a disguised name;
-- an offer that does not fit on this device;
+- an offer with a program, a script or a similar file, or with a disguised name. Other kinds of files are
+  not checked: an archive, a web page or an old Office file is saved like a photo;
+- an offer that does not fit on this device, or would leave less than 1 GiB free;
 - an offer that would end what another device is sending, or that comes while another one waits for
   your answer.
 
@@ -49,7 +50,7 @@ A PIN is still asked for, and turning trust or the switch off counts from that m
 that is on its way. It does not stop files that are arriving already; press **Cancel transfer** for that.
 
 No page opens for such files: the home screen shows them until you have looked, and a notification says
-when they have arrived. Newer Android versions may not let Way2Go protect a transfer that starts while it
+when they have arrived, or that the transfer stopped early. Newer Android versions may not let Way2Go protect a transfer that starts while it
 is in the background; a notification then asks you to open Way2Go.
 
 ## Hiding this device
@@ -63,6 +64,9 @@ within 16 seconds. When you send, the receiver learns this device's name as alwa
 - The setting is read before Way2Go opens its port, so a hidden device is hidden from the start. Who may
   scan the code is never saved: if Way2Go is closed while the QR code is on screen, only trusted devices
   get an answer next time.
+- With **Only accept from trusted devices** on, the QR code lets in nobody else either.
+- Someone you do not trust who sent you something can still get an answer for about 3 minutes after that
+  transfer ended.
 - If hiding fails or cannot be saved, the switch stays off and Way2Go says so. If a later change of who
   gets an answer fails, Way2Go lets in nobody and shows **Try again**.
 
@@ -72,7 +76,7 @@ If `settings.json` is there but damaged or not readable, Way2Go cannot know whet
 hidden. It then uses its standard settings, hides this device, accepts nothing automatically until you
 have opened the settings, and says so on the home screen. The file stays as it is until you change a
 setting. A PIN still counts, because it is in secure storage; if that cannot be read either, receiving is
-turned off.
+turned off, and the home screen says that too.
 
 ## Text and links
 

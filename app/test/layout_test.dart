@@ -336,6 +336,11 @@ Map<String, Future<void> Function(WidgetTester)> scenes() => {
     settings: _settings.copyWith(hidden: true),
     notice: StartupNotice.settingsLost,
   ),
+  'home, hidden, settings and PIN not read': (t) => _open(
+    t,
+    settings: _settings.copyWith(hidden: true, receiving: false),
+    notice: StartupNotice.settingsAndPinLost,
+  ),
   'home, hiding unsure': (t) async {
     final w = await _open(t, settings: _settings.copyWith(hidden: true));
     w.backend.hiddenError = (_, _) => Exception('x');
@@ -419,6 +424,21 @@ Map<String, Future<void> Function(WidgetTester)> scenes() => {
         ]
         ..hiddenError = (_, _) => unsure ? Exception('x') : null;
       await w.show(const PairingScreen());
+    },
+  for (final page in [const PairingScreen(), const SettingsScreen()])
+    '${page.runtimeType}, hidden, only trusted': (t) async {
+      final w = await _open(
+        t,
+        settings: _settings.copyWith(hidden: true, onlyTrusted: true),
+      );
+      w.backend.links = const [
+        PairingLink(
+          interfaceName: 'Ethernet',
+          ip: '192.168.100.120',
+          link: 'way2go://192.168.100.120:52020/$myFingerprint',
+        ),
+      ];
+      await w.show(page);
     },
   for (final problem in HandoffProblem.values)
     'home, share failed: ${problem.name}': (t) async {

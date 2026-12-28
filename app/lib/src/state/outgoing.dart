@@ -701,7 +701,6 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
   ) {
     final sent = {...t.sent};
     final confirmed = {...t.confirmed};
-    final reconnecting = {...t.reconnecting};
     final alreadyThere = {...t.alreadyThere};
     var skipped = t.skippedBytes;
     final sizes = updates.any((u) => u is SendUpdate_FileSent && u.alreadyThere)
@@ -712,8 +711,6 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
       switch (update) {
         case SendUpdate_Progress(:final fileId):
           sent[fileId] = update.sent.toInt();
-          // Bytes moving again means the file resumed.
-          reconnecting.remove(fileId);
           moved = true;
         case SendUpdate_FileSent(:final fileId, alreadyThere: final there):
           confirmed.add(fileId);
@@ -723,7 +720,6 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
             skipped += size - went;
             sent[fileId] = size;
           }
-          reconnecting.remove(fileId);
         default:
       }
     }
@@ -731,7 +727,9 @@ class SendQueueNotifier extends Notifier<List<OutgoingTransfer>> {
       status: moved ? SendStatus.sending : t.status,
       sent: sent,
       confirmed: confirmed,
-      reconnecting: reconnecting,
+      // The other device is there again if anything gets through. The other files that were cut off
+      // may only be waiting for their turn.
+      reconnecting: const {},
       alreadyThere: alreadyThere,
       skippedBytes: skipped,
     );

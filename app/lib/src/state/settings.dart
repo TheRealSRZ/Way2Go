@@ -257,6 +257,12 @@ enum StartupNotice {
   /// `settings.json` is there but could not be read, so the defaults count, and this device is
   /// hidden in case it was before.
   settingsLost,
+
+  /// Both at once.
+  settingsAndPinLost;
+
+  /// Whether the settings are not those the user chose.
+  bool get settingsUnread => this != pinLost;
 }
 
 /// Reads saved settings and the receive PIN.
@@ -266,8 +272,9 @@ enum StartupNotice {
 /// rather than left open without the PIN, and [StartupNotice.pinLost] is returned.
 ///
 /// If the settings are there but cannot be read, nobody knows whether this device was hidden. It
-/// then starts hidden, with [StartupNotice.settingsLost]. The file is left as it is: it may only be
-/// in use by another program right now.
+/// then starts hidden, with [StartupNotice.settingsLost], or if the PIN cannot be read either, with
+/// receiving off and [StartupNotice.settingsAndPinLost]. The file is left as it is: it may only be in
+/// use by another program right now.
 ///
 /// On a new install (`defaults` say the guide was not seen) that is noted straight away: from
 /// the next start on, nothing else tells it from an older install that never saved settings.
@@ -286,7 +293,10 @@ Future<(AppSettings, StartupNotice?)> loadSettings(
       );
     } on Object {
       // There may have been a PIN.
-      return (settings.copyWith(receiving: false), StartupNotice.pinLost);
+      return (
+        settings.copyWith(receiving: false),
+        StartupNotice.settingsAndPinLost,
+      );
     }
   }
   var settings = AppSettings.fromJson(json, defaults);
@@ -373,7 +383,22 @@ class SettingsNotifier extends Notifier<AppSettings> {
   ///
   /// Leaves [AppSettings.hidden] as it is, whatever `next` says: screens make `next` from the
   /// settings they were built with, and an outdated copy must never show a hidden device.
-  Future<void> apply(AppSettings next) async {
+  Future<void> apply(AppSettings next) => _queued(() => _apply(next));
+
+  /// The change before the next one.
+  Future<void> _last = Future.value();
+
+  /// Runs one change after another: each saves the settings as a whole, so one that is still under
+  /// way could undo in the file what another just did.
+  Future<void> _queued(Future<void> Function() change) {
+    final done = _last.then((_) async {
+      if (ref.mounted) await change();
+    });
+    _last = done.then((_) {}, onError: (_) {});
+    return done;
+  }
+
+  Future<void> _apply(AppSettings next) async {
     final current = state;
     next = next.copyWith(hidden: current.hidden);
     if (next == current) return;
@@ -407,29 +432,31 @@ class SettingsNotifier extends Notifier<AppSettings> {
       if (!next.receiving) ref.read(incomingProvider.notifier).stopAll();
       await backend.setReceiving(on: next.receiving);
     }
-    // It may have changed in the meantime.
-    state = next = next.copyWith(hidden: state.hidden);
+    state = next;
+    if (next.onlyTrusted != current.onlyTrusted) {
+      ref.read(hidingProvider.notifier).onlyTrustedChanged();
+    }
     await ref.read(settingsStoreProvider).write(next.toJson());
   }
-
-  /// The change of [setHidden] before the next one.
-  Future<void> _hiding = Future.value();
 
   /// Hides this device, or shows it again. Throws if that does not work or cannot be saved; nothing
   /// has changed then, so that the app never says that this device is hidden when it is not, nor
   /// forgets it at the next start.
-  Future<void> setHidden({required bool on}) {
-    final done = _hiding.then((_) => on ? _hide() : _show());
-    _hiding = done.then((_) {}, onError: (_) {});
-    return done;
-  }
+  Future<void> setHidden({required bool on}) =>
+      _queued(() => on ? _hide() : _show());
 
   Future<void> _hide() async {
     if (state.hidden) return;
     final hiding = ref.read(hidingProvider.notifier);
     // Before it is saved: the sooner the better.
-    hiding.hide();
-    state = state.copyWith(hidden: true);
+    try {
+      hiding.hide();
+    } finally {
+      // Whether it is hidden is for the core to say, also if this failed.
+      state = state.copyWith(
+        hidden: ref.read(hidingProvider) != HidingStatus.off,
+      );
+    }
     try {
       await _save();
     } on Object {
@@ -459,7 +486,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   ///
   /// Adds only this to the saved file: the device name and folder keep following the
   /// system's until the user picks their own.
-  Future<void> markGuideSeen() async {
+  Future<void> markGuideSeen() => _queued(_markGuideSeen);
+
+  Future<void> _markGuideSeen() async {
     if (state.guideSeen) return;
     state = state.copyWith(guideSeen: true);
     final store = ref.read(settingsStoreProvider);

@@ -24,7 +24,8 @@ enum HidingStatus {
 /// - the devices the user trusts;
 /// - whoever is sending something right now, trusted or not: they know this device already, and
 ///   each file may need a new connection;
-/// - everyone, while this device's QR code is on screen.
+/// - everyone, while this device's QR code is on screen, unless only trusted devices may send
+///   ([AppSettings.onlyTrusted]).
 ///
 /// The core hides this device from its very first moment, with the trusted devices as they are at
 /// the start, so nothing here has to be saved: if Way2Go ends while the QR code is on screen, the
@@ -52,7 +53,7 @@ class HidingNotifier extends Notifier<HidingStatus> {
   }
 
   Set<String>? _visibleTo() {
-    if (_codes > 0) return null;
+    if (_codes > 0 && !ref.read(settingsProvider).onlyTrusted) return null;
     final incoming = ref.read(incomingProvider);
     return {
       ...ref.read(trustedProvider).keys,
@@ -61,23 +62,44 @@ class HidingNotifier extends Notifier<HidingStatus> {
     };
   }
 
-  /// Hides this device. Throws if the core cannot, and then nothing has changed. For
-  /// [SettingsNotifier.setHidden], which also saves it.
+  /// Hides this device. For [SettingsNotifier.setHidden], which also saves it.
+  ///
+  /// If the core cannot, it may still have hidden this device, but from everyone. Then this shows
+  /// the device again and throws. If that does not work either, this device counts as hidden, and
+  /// the status is [HidingStatus.unsure].
   void hide() {
     final wanted = _visibleTo();
-    ref.read(backendProvider).setHidden(on: true, visibleTo: wanted?.toList());
+    try {
+      ref
+          .read(backendProvider)
+          .setHidden(on: true, visibleTo: wanted?.toList());
+    } on Object {
+      try {
+        ref.read(backendProvider).setHidden(on: false);
+      } on Object {
+        state = HidingStatus.unsure;
+        return;
+      }
+      rethrow;
+    }
     _told = wanted;
     state = HidingStatus.hidden;
   }
 
-  /// Shows this device to everyone again. Throws if the core cannot.
+  /// Shows this device to everyone again. Throws if the core cannot, and then hides it as before.
   void show() {
-    ref.read(backendProvider).setHidden(on: false);
+    try {
+      ref.read(backendProvider).setHidden(on: false);
+    } on Object {
+      state = HidingStatus.hidden;
+      _update(again: true);
+      rethrow;
+    }
     state = HidingStatus.off;
   }
 
   /// Notes that this device's QR code is on screen. Whoever scans it may connect until
-  /// [codeGone].
+  /// [codeGone], unless only trusted devices may send.
   void codeShown() {
     _codes++;
     _update();
@@ -87,6 +109,10 @@ class HidingNotifier extends Notifier<HidingStatus> {
     _codes--;
     _update();
   }
+
+  /// Notes that [AppSettings.onlyTrusted] changed. Told by [SettingsNotifier], which this cannot
+  /// listen to because that one uses this.
+  void onlyTrustedChanged() => _update();
 
   /// Tells the core again after it did not take a change.
   void retry() => _update(again: true);

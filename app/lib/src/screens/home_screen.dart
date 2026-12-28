@@ -516,10 +516,8 @@ class _HiddenBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (hidden, receiving) = ref.watch(
-      settingsProvider.select((s) => (s.hidden, s.receiving)),
-    );
-    if (!hidden) return const SizedBox.shrink();
+    final settings = ref.watch(settingsProvider);
+    if (!settings.hidden) return const SizedBox.shrink();
     final l10n = context.l10n;
     if (ref.watch(hidingProvider) == HidingStatus.unsure) {
       return _Notice(
@@ -536,7 +534,7 @@ class _HiddenBanner extends ConsumerWidget {
       key: const Key('hidden'),
       icon: Icons.visibility_off_outlined,
       title: l10n.hiddenTitle,
-      body: receiving ? l10n.hiddenBody : l10n.hiddenBodyNotReceiving,
+      body: hiddenExplained(l10n, settings),
       action: l10n.showThisDevice,
       onAction: () => changeHidden(context, ref, on: false),
     );
@@ -557,6 +555,11 @@ class _StartupNoticeBanner extends ConsumerWidget {
         Icons.pin_outlined,
         l10n.pinLostTitle,
         l10n.pinLostBody,
+      ),
+      StartupNotice.settingsAndPinLost => (
+        Icons.settings_outlined,
+        l10n.settingsLostTitle,
+        l10n.settingsAndPinLostBody,
       ),
       StartupNotice.settingsLost => (
         Icons.settings_outlined,
@@ -717,7 +720,7 @@ class _ActiveTransfers extends ConsumerWidget {
                   incoming.senderName,
                   (incoming.fraction * 100).round(),
                 ),
-          detail: incoming.isNews && !incoming.cancelledByPeer
+          detail: incoming.isNews && incoming.status == IncomingStatus.finished
               ? l10n.fromDevice(incoming.senderName)
               : null,
           onTap: () =>

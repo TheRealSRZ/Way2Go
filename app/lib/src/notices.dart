@@ -331,7 +331,7 @@ Notice? describeReceived(
         l10n.noticeReceivedSome(saved, total),
         l10n.noticeRestMissing(name),
       );
-    case IncomingStatus.cancelled when t.cancelledByPeer && accepted:
+    case IncomingStatus.cancelled when !t.endedHere && accepted:
       message = (
         l10n.noticeStoppedEarly(name),
         l10n.noticeArrived(saved, total),
@@ -445,7 +445,7 @@ class NoticeFeed {
         final notice = describeReceived(
           l10n,
           t,
-          accepted: _accepted.contains(t.session),
+          accepted: t.autoAccepted || _accepted.contains(t.session),
         );
         if (notice != null) notices.add(notice);
       }
