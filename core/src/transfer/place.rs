@@ -31,16 +31,20 @@ const COMPARE_TIME: Duration = Duration::from_secs(30);
 /// [`MAX_COMPARE`] for senders the user has not verified. Lower, because they always wait for as
 /// long as the search may take.
 const MAX_COMPARE_STRANGER: u64 = 256 << 20;
-/// How long the search may take for such senders: this and the time for the file at this rate (bytes
-/// per second). Nearly every phone and PC reads and hashes faster.
-const STRANGER_TIME: Duration = Duration::from_millis(20);
+/// How long the search may take for such senders: this
+/// ([`ReceiverConfig::search_time`](super::server::ReceiverConfig::search_time)) and the time for
+/// the file at [`STRANGER_RATE`]. Opening a file takes a moment when a virus scanner looks at it
+/// first or a hard disk has to find it. More would slow down every transfer from such a sender.
+pub(super) const SEARCH_TIME: Duration = Duration::from_millis(50);
+/// Bytes per second. Nearly every phone and PC reads and hashes faster.
 const STRANGER_RATE: u64 = 100 << 20;
 /// How long after the end of the search such a sender gets its answer. Enough to give a file its
 /// name, or not, without a difference.
 const STRANGER_MARGIN: Duration = Duration::from_millis(5);
 /// Most searches for such a sender that run at once. One that is over time but still waits for the
-/// disk counts until it notices.
-const MAX_ASIDE: usize = 32;
+/// disk counts until it notices. Has to be more than a sender's connections have files being saved
+/// at once, or some would be saved a second time without having been looked for.
+const MAX_ASIDE: usize = 128;
 /// Read size when hashing.
 const CHUNK: usize = 1 << 20;
 /// Oldest date a sender can give a file, 1980-01-01 in Unix milliseconds: the first one that every
@@ -296,6 +300,8 @@ pub(super) struct Received {
     pub(super) modified: Option<i64>,
     /// Whether the user has verified the sender.
     pub(super) trusted: bool,
+    /// How long to look for a copy if not, on top of the time to read it.
+    pub(super) search_time: Duration,
     pub(super) others: Arc<Others>,
     /// The session's cancel token.
     pub(super) cancel: CancellationToken,
@@ -340,7 +346,7 @@ impl Drop for Running {
 impl Aside {
     fn start(file: &Received) -> Self {
         let reading = file.size.saturating_mul(1_000_000) / STRANGER_RATE;
-        let end = Instant::now() + STRANGER_TIME + Duration::from_micros(reading);
+        let end = Instant::now() + file.search_time + Duration::from_micros(reading);
         let (found_tx, found) = mpsc::channel();
         if let Some(running) = Running::new(&file.others) {
             let file = file.clone();
@@ -536,6 +542,7 @@ mod tests {
         find_same(dir, &path(name), content, &others, budget, &|| true)
     }
 
+    #[cfg(unix)]
     fn there(dir: &Path, name: &str, size: u64) -> bool {
         may_be_there(dir, &path(name), size, &Others::default())
     }
@@ -657,6 +664,8 @@ mod tests {
             sha256: sha(data),
             modified: Some(1_000_000_000_000),
             trusted,
+            // Enough for a computer that is busy with other tests.
+            search_time: Duration::from_secs(2),
             others: Arc::default(),
             cancel: CancellationToken::new(),
         }
@@ -667,7 +676,7 @@ mod tests {
     fn a_stranger_waits_equally_long_whatever_is_there() {
         let data = vec![1; 8 << 20];
         let other = vec![2; 8 << 20];
-        let time = STRANGER_TIME + Duration::from_millis(80);
+        let time = Duration::from_millis(2080);
         for there in [None, Some(&other), Some(&data)] {
             let dir = tempfile::tempdir().unwrap();
             if let Some(there) = there {

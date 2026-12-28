@@ -28,8 +28,9 @@ open `way2go.exe`. In the same folder, Windows Firewall does not ask again.
 ### Changed
 
 - A file that is already in the save folder with the same name and content is not saved a second time as
-  `photo (1).jpg`, up to 1 GB per file (256 MB from a device you do not trust). Between devices that trust
-  each other, such files are not even sent. Both sides show them as already there.
+  `photo (1).jpg`, up to 1 GB per file (256 MB from a device you do not trust, whose files can still get a
+  second copy if the disk is slow to answer). Between devices that trust each other, such files are not
+  even sent. Both sides show them as already there.
 - A sender that stopped in the middle can start again at once, without hearing that the other device is busy.
 
 ### Security
