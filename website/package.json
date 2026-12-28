@@ -10,14 +10,14 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "astro": "^7.5.2",
-    "three": "^0.187.0"
+    "astro": "^7.5.3",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@types/three": "^0.187.0",
+    "@types/three": "^0.188.0",
     "typescript": "^6.0.3",
-    "wrangler": "^4.176.1"
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "css-select": "^7.0.0",
