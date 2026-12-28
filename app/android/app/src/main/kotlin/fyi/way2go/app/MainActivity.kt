@@ -21,8 +21,8 @@ import java.io.File
 /**
  * Hosts the Flutter app and answers the small platform channel in `lib/src/platform.dart`:
  * the Wi-Fi multicast lock discovery needs, the phone's name, the Downloads folder, the
- * background transfer service and its notifications, media scanning of received files, and the
- * app's language.
+ * background transfer service and its notifications, media scanning of received files, the dates
+ * of picked files ([FileDates]), and the app's language.
  * Files and text shared from other apps go to [ShareReceiver], [WebPages] opens the changelog, and
  * [TextTools] copies received text and opens links in it.
  */
@@ -107,6 +107,10 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "scanMediaFile" -> result.success(scanMediaFile(call.argument<String>("path")))
+                    "keepFileDates" -> FileDates.keepPicked(
+                        applicationContext,
+                        call.argument<Map<String, String>>("originals").orEmpty(),
+                    ) { result.success(null) }
                     else -> result.notImplemented()
                 }
             }
@@ -287,14 +291,18 @@ class MainActivity : FlutterActivity() {
 
     /**
      * Android 13+ asks the user before an app may post notifications. Called when the first
-     * transfer starts, where the reason is obvious. Returns whether notifications are allowed
-     * now; the answer to the prompt arrives in [onRequestPermissionsResult].
+     * transfer starts, or when the user lets a device send files without being asked, where the
+     * reason is obvious. Returns whether notifications are allowed now; the answer to the prompt
+     * arrives in [onRequestPermissionsResult].
+     *
+     * Not while the app is off screen, which a transfer accepted without asking can start in: Android
+     * would not show the question, and nothing would be shown while waiting for the answer.
      */
     private fun requestNotificationPermission(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         val permission = Manifest.permission.POST_NOTIFICATIONS
         if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return true
-        if (!askedForNotifications) {
+        if (!askedForNotifications && resumed) {
             askedForNotifications = true
             notificationAnswerPending = true
             requestPermissions(arrayOf(permission), NOTIFICATION_PERMISSION_REQUEST)

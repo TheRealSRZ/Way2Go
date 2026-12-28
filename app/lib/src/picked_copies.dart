@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,6 +15,14 @@ final pickedCopiesProvider = Provider<DiscardPickedCopies>(
     if (Platform.isAndroid) deletePickedCopies(paths).ignore();
   },
 );
+
+/// The original (a `content://` address) of each copy among `files`, by the path of the copy.
+Map<String, String> pickedOriginals(List<PlatformFile> files) => {
+  for (final f in files)
+    if (f is AndroidPlatformFile)
+      if ((f.path, f.safHandle) case (final path?, final original?))
+        path: '${original.uri}',
+};
 
 /// The picker's part of the cache, with a folder of its own for each copy. The names come from the
 /// plugin (`PickerPaths.kt`).

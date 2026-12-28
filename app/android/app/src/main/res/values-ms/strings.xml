@@ -8,7 +8,7 @@
     <string name="channel_finished_name">Pemindahan selesai</string>
     <string name="channel_finished_description">Memberitahu anda apabila pemindahan telah tamat.</string>
     <string name="offer_public_title">Fail masuk</string>
-    <string name="offer_public_text">Buka kunci untuk melihat siapa yang menghantar dan menyemak kod.</string>
+    <string name="offer_public_text">Buka kunci untuk melihat siapa yang menghantar.</string>
     <string name="finished_public_title">Pemindahan Way2Go telah tamat</string>
     <string name="transfer_public_title">Pemindahan Way2Go sedang berjalan</string>
 </resources>
