@@ -1,0 +1,3 @@
+- Files keep the date they were last changed, and files that are already there are not saved twice.
+- Accept files automatically from trusted devices you choose. Off until you turn it on.
+- Hide this device on public Wi-Fi: nearby devices no longer see its name.
