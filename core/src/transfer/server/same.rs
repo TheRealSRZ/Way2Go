@@ -17,7 +17,7 @@ use hyper::body::Incoming;
 use tokio_util::sync::CancellationToken;
 
 use super::super::paths::{SafePath, existing_dir};
-use super::super::place::{MAX_COMPARE, Saved, find_same, may_be_there};
+use super::super::place::{MAX_COMPARE, Others, claim_same, may_be_there};
 use super::super::protocol::{MAX_SAME_FILES, SameFile, SameRequest, SameResponse};
 use super::{FileState, Reply, State, equal_secret_bytes, error, json, own_session, read_json};
 use crate::channel::Authenticated;
@@ -43,7 +43,7 @@ pub(super) async fn note_existing(
     protected: &[PathBuf],
 ) -> Vec<String> {
     let mut lost = SenderLost::new(state, session_id);
-    let (save_dir, files) = {
+    let (save_dir, others, files) = {
         let inner = state.lock();
         let Some(session) = inner.session.as_ref().filter(|s| s.id == session_id) else {
             return Vec::new();
@@ -53,7 +53,7 @@ pub(super) async fn note_existing(
             .iter()
             .map(|(id, slot)| (id.clone(), slot.path.clone(), slot.offer.size))
             .collect();
-        (session.save_dir.clone(), files)
+        (session.save_dir.clone(), session.others.clone(), files)
     };
     let protected = protected.to_vec();
     let look = move || {
@@ -61,14 +61,15 @@ pub(super) async fn note_existing(
         // Most files of a large offer share a few folders.
         let mut dirs: HashMap<Vec<String>, Option<PathBuf>> = HashMap::new();
         let mut have = Vec::new();
-        for (id, SafePath { dirs: parts, name }, size) in files {
+        for (id, path, size) in files {
             if Instant::now() >= end {
                 break;
             }
             let dir = dirs
-                .entry(parts)
+                .entry(path.dirs.clone())
                 .or_insert_with_key(|parts| existing_dir(&save_dir, parts, &protected));
-            if dir.as_ref().is_some_and(|d| may_be_there(d, &name, size)) {
+            let there = |dir: &PathBuf| may_be_there(dir, &path, size, &others);
+            if dir.as_ref().is_some_and(there) {
                 have.push(id);
             }
         }
@@ -237,6 +238,7 @@ fn look(
         return Look::Compare(Work {
             claims,
             save_dir: session.save_dir.clone(),
+            others: session.others.clone(),
             protected,
             cancel: session.cancel.clone(),
         });
@@ -284,6 +286,7 @@ impl Drop for Claim {
 struct Work {
     claims: Vec<Claim>,
     save_dir: PathBuf,
+    others: Arc<Others>,
     protected: Vec<PathBuf>,
     cancel: CancellationToken,
 }
@@ -299,21 +302,24 @@ impl Work {
             if self.cancel.is_cancelled() {
                 break;
             }
-            let SafePath { dirs, name } = &claim.path;
-            let Some(dir) = existing_dir(&self.save_dir, dirs, &self.protected) else {
+            let Some(dir) = existing_dir(&self.save_dir, &claim.path.dirs, &self.protected) else {
                 continue;
             };
             let mut budget = claim.size.saturating_add(extra);
             let sha256 = claim.file.sha256;
             let go_on = || !self.cancel.is_cancelled();
-            let found = find_same(&dir, name, claim.size, &sha256, &mut budget, &go_on);
+            let content = (claim.size, &sha256);
+            let found = claim_same(
+                &dir,
+                &claim.path,
+                content,
+                &self.others,
+                &mut budget,
+                &go_on,
+            );
             extra = extra.min(budget);
-            if let Some(path) = found.filter(|_| go_on()) {
+            if let Some(saved) = found {
                 claim.open = false;
-                let saved = Saved {
-                    path,
-                    already_there: true,
-                };
                 claim
                     .state
                     .file_saved(&claim.session_id, &claim.file.id, saved, sha256);

@@ -103,6 +103,19 @@ impl SafePath {
         parts.join("/")
     }
 
+    /// The file `name` in the same folder. Only for comparing: `name` is not checked.
+    pub(super) fn sibling(&self, name: &str) -> Self {
+        Self {
+            dirs: self.dirs.clone(),
+            name: name.to_owned(),
+        }
+    }
+
+    /// A key that paths share if a file system could take them for the same.
+    pub(super) fn key(&self) -> PathKey {
+        self.keys().1
+    }
+
     /// One key for each folder on the way, outermost first, and one for the file itself. Paths
     /// that a case-insensitive file system with Unicode normalisation sees as the same get the
     /// same key. Keys are hashes, so that they stay small however long the names are and
@@ -126,7 +139,7 @@ impl SafePath {
 }
 
 /// SHA-256 of a folded relative path.
-type PathKey = [u8; 32];
+pub(super) type PathKey = [u8; 32];
 
 fn path_key(hash: digest::Context) -> PathKey {
     let mut key = [0u8; 32];

@@ -23,7 +23,7 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use super::super::paths::SafePath;
-use super::super::place::{Received, Saved};
+use super::super::place::{Others, Received, Saved};
 use super::super::protocol::{
     BatchResponse, BatchResult, MAX_BATCH_BODY, MAX_BATCH_FILE, MAX_BATCH_FILES, MAX_FILE_ID_LEN,
     MAX_TOKEN_LEN,
@@ -40,6 +40,9 @@ use crate::error::{Error, Result};
 /// waiting for the disk to confirm a flush, and most file systems confirm several waiting flushes
 /// together: 4 halve the time of 1, and 16 were measured to gain nothing more. Also bounds the memory of a batch: this many files, and the one being read.
 const SAVERS: usize = 4;
+/// The same for senders the user has not verified. Theirs also wait for a while each, see
+/// [`Received::begin`], so more of them have to do so together.
+const STRANGER_SAVERS: usize = 16;
 
 /// `POST /api/v1/transfers/{id}/batch`.
 pub(super) async fn batch(
@@ -91,6 +94,7 @@ fn open(
         protected,
         resumable: session.agreed.resumable,
         trusted: session.trusted,
+        others: session.others.clone(),
         cancel: session.cancel.clone(),
         stop: CancellationToken::new(),
     };
@@ -106,6 +110,7 @@ struct Job {
     protected: Vec<PathBuf>,
     resumable: bool,
     trusted: bool,
+    others: Arc<Others>,
     /// The session's cancel token.
     cancel: CancellationToken,
     /// Interrupts this batch: the sender is asking about one of its files on a new connection.
@@ -198,6 +203,7 @@ async fn read_files(
     saving: &mut JoinSet<(usize, Result<()>)>,
     results: &mut Vec<BatchResult>,
 ) -> std::result::Result<(), End> {
+    let savers = if job.trusted { SAVERS } else { STRANGER_SAVERS };
     loop {
         let header = frames
             .header()
@@ -244,7 +250,7 @@ async fn read_files(
                         size: claim.size,
                     });
                 }
-                while saving.len() >= SAVERS {
+                while saving.len() >= savers {
                     if let Some(saved) = saving.join_next().await {
                         record(results, saved);
                     }
@@ -372,6 +378,18 @@ fn write(claim: &Claim, data: &[u8], sent: [u8; 32]) -> Result<Saved> {
         }
     };
     cancelled()?;
+    let placing = Received {
+        save_dir: job.save_dir.clone(),
+        path: claim.path.clone(),
+        protected: job.protected.clone(),
+        size: claim.size,
+        sha256: sent,
+        modified: claim.modified,
+        trusted: job.trusted,
+        others: job.others.clone(),
+        cancel: job.cancel.clone(),
+    }
+    .begin();
     let (part, mut file) = create_part(&job.save_dir, &claim.path, &job.protected)?;
     // Each file is flushed on its own, before it gets its name, like any other upload: "saved" in
     // the answer means that a power cut right after it takes nothing away.
@@ -385,17 +403,7 @@ fn write(claim: &Claim, data: &[u8], sent: [u8; 32]) -> Result<Saved> {
         let _ = std::fs::remove_file(&part);
         return Err(e);
     }
-    let received = Received {
-        save_dir: job.save_dir.clone(),
-        path: claim.path.clone(),
-        protected: job.protected.clone(),
-        size: claim.size,
-        sha256: sent,
-        modified: claim.modified,
-        trusted: job.trusted,
-        cancel: job.cancel.clone(),
-    };
-    received.save(&part, Some(file))
+    placing.save(&part, Some(file))
 }
 
 /// Takes a batch's body apart. Every length is checked before anything is allocated for it.

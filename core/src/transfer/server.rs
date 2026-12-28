@@ -1,6 +1,6 @@
 //! The receiving side: an HTTPS server that asks its user before accepting any file.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Seek, SeekFrom};
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 
 use super::paths::{SafePath, check_collisions, create_dirs, create_unique, remove_stale_parts};
-use super::place::{Received, Saved};
+use super::place::{Others, Received, Saved};
 use super::protocol::{
     CompleteRequest, ErrorBody, FEATURE_BATCH, FEATURE_RESUME, FEATURE_SKIP, FEATURE_TEXT,
     FEATURE_VERIFY, FileOffer, InfoResponse, MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER, OfferRequest,
@@ -99,6 +99,12 @@ const LOCKOUT: Duration = Duration::from_secs(60);
 const MAX_GUARD_ENTRIES: usize = 256;
 /// Most bytes of a refused upload read before answering, see [`discard_small_body`].
 const REFUSED_BODY_LIMIT: usize = 64 * 1024;
+/// How long a device that this one is hidden from can still ask what became of its transfer, in case
+/// the last answer was lost. A sender tries again for about two minutes, and then some for
+/// connecting.
+const RECENT_TIME: Duration = Duration::from_secs(3 * 60);
+/// Most devices that this applies to at once. There is one transfer and one question at a time.
+const MAX_RECENT: usize = 8;
 /// Name suffix of files still being received.
 pub(crate) const PART_SUFFIX: &str = ".way2go-part";
 /// Partial files untouched for this long are left over from a crash and deleted when the
@@ -443,8 +449,7 @@ impl Receiver {
     pub fn decline(&self, session: &str) -> bool {
         self.state
             .lock()
-            .prompt
-            .take_if(|p| p.id == session && p.verifying)
+            .end_prompt(|p| p.id == session && p.verifying)
             .is_some()
     }
 
@@ -463,7 +468,9 @@ impl Receiver {
     /// without an answer.
     ///
     /// A device that has a transfer running, or a question on this device's screen, is not cut off
-    /// until that has ended: it knows this device already, and its user is waiting.
+    /// until that has ended: it knows this device already, and its user is waiting. For three
+    /// minutes after that it can still ask what became of it, and nothing else, because the last
+    /// answer may have been lost.
     pub fn set_visible_to(&self, visible_to: Option<HashSet<Fingerprint>>) {
         self.state
             .config
@@ -515,6 +522,10 @@ struct Inner {
     /// The last session that finished, so a sender whose final `complete` answer was lost can
     /// still learn that its file was saved.
     finished: Option<Finished>,
+    /// Whose session or prompt ended lately, the last one at the back.
+    recent: VecDeque<(Fingerprint, Instant)>,
+    /// How many connections each device has open. Not more devices than connections.
+    connected: HashMap<Fingerprint, usize>,
     /// Wrong PINs.
     pins: AttemptGuard,
     /// Prompts shown and not accepted.
@@ -527,10 +538,52 @@ impl Default for Inner {
             session: None,
             prompt: None,
             finished: None,
+            recent: VecDeque::new(),
+            connected: HashMap::new(),
             pins: AttemptGuard::new(MAX_PIN_FAILURES, MAX_GLOBAL_PIN_FAILURES),
             prompts: AttemptGuard::new(MAX_PROMPTS, MAX_GLOBAL_PROMPTS),
         }
     }
+}
+
+impl Inner {
+    /// Takes the prompt down if it is one that `ended` picks. Its sender may still ask what became
+    /// of it.
+    fn end_prompt(&mut self, ended: impl FnOnce(&Prompt) -> bool) -> Option<Prompt> {
+        let prompt = self.prompt.take_if(|p| ended(p))?;
+        self.remember(prompt.peer);
+        Some(prompt)
+    }
+
+    /// The same for the session.
+    fn end_session(&mut self, ended: impl FnOnce(&Session) -> bool) -> Option<Session> {
+        let session = self.session.take_if(|s| ended(s))?;
+        self.remember(session.peer);
+        Some(session)
+    }
+
+    fn remember(&mut self, peer: Fingerprint) {
+        self.recent.retain(|(known, _)| *known != peer);
+        if self.recent.len() >= MAX_RECENT {
+            self.recent.pop_front();
+        }
+        self.recent.push_back((peer, Instant::now()));
+    }
+
+    fn is_recent(&self, peer: &Fingerprint) -> bool {
+        self.recent
+            .iter()
+            .any(|(known, at)| known == peer && at.elapsed() < RECENT_TIME)
+    }
+}
+
+/// How this device treats another one while it is hidden.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Standing {
+    /// It gets every answer: this device is not hidden from it, or they have something under way.
+    Known,
+    /// They had something under way a moment ago. It is told what became of that, and nothing else.
+    Recent,
 }
 
 /// A question on this device's screen: a sender comparing codes, then its offer.
@@ -558,12 +611,13 @@ struct Session {
     last_activity: Instant,
     cancel: CancellationToken,
     files: HashMap<String, FileSlot>,
+    others: Arc<Others>,
     /// Files that are neither saved nor failed. Counted, because looking through all of them
     /// after each one takes ever longer the more there are.
     open_files: usize,
-    /// The connection dropped during a request that leaves no file [`FileState::Interrupted`], such
-    /// as a batch, and the sender has not been heard since. This is what tells that it may have
-    /// given up.
+    /// The sender may have given up: the connection dropped during a request, or no connection of
+    /// its is left, and there was no request about this session since. Needed because not every
+    /// request that breaks off leaves a file [`FileState::Interrupted`].
     sender_lost: bool,
 }
 
@@ -675,11 +729,10 @@ impl State {
     fn cancel_session(&self, id: &str, peer: Option<Fingerprint>, by_peer: bool) -> bool {
         let session = {
             let mut inner = self.lock();
-            if peer.is_none() && inner.prompt.take_if(|p| p.id == id).is_some() {
+            if peer.is_none() && inner.end_prompt(|p| p.id == id).is_some() {
                 None
-            } else if let Some(session) = inner
-                .session
-                .take_if(|s| s.id == id && peer.is_none_or(|p| p == s.peer))
+            } else if let Some(session) =
+                inner.end_session(|s| s.id == id && peer.is_none_or(|p| p == s.peer))
             {
                 Some(session)
             } else {
@@ -696,7 +749,7 @@ impl State {
 
     /// Takes down the prompt `id` because its sender is gone, unless it was answered already.
     fn withdraw_prompt(&self, id: &str) {
-        let withdrawn = self.lock().prompt.take_if(|p| p.id == id).is_some();
+        let withdrawn = self.lock().end_prompt(|p| p.id == id).is_some();
         if withdrawn {
             self.emit(ReceiverEvent::Cancelled {
                 session: id.to_owned(),
@@ -716,24 +769,30 @@ impl State {
     }
 
     /// Refuses `peer` if this device is hidden from it; see [`Receiver::set_visible_to`]. `peer`
-    /// must be proven. It must not get any answer, not even an error.
-    fn check_visible(&self, peer: &Fingerprint) -> Result<()> {
+    /// must be proven, and `None` is a client that cannot prove anything. One that is refused must
+    /// not get any answer, not even an error.
+    fn standing(&self, peer: Option<&Fingerprint>) -> Result<Standing> {
         let visible = self
             .config
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .visible_to
             .as_ref()
-            .is_none_or(|visible_to| visible_to.contains(peer));
-        let involved = || {
-            let inner = self.lock();
-            inner.session.as_ref().is_some_and(|s| s.peer == *peer)
-                || inner.prompt.as_ref().is_some_and(|p| p.peer == *peer)
-        };
-        if visible || involved() {
-            Ok(())
+            .is_none_or(|visible_to| peer.is_some_and(|peer| visible_to.contains(peer)));
+        if visible {
+            return Ok(Standing::Known);
+        }
+        let hidden = || Error::Protocol("hidden from this device".into());
+        let peer = peer.ok_or_else(hidden)?;
+        let inner = self.lock();
+        if inner.session.as_ref().is_some_and(|s| s.peer == *peer)
+            || inner.prompt.as_ref().is_some_and(|p| p.peer == *peer)
+        {
+            Ok(Standing::Known)
+        } else if inner.is_recent(peer) {
+            Ok(Standing::Recent)
         } else {
-            Err(Error::Protocol("hidden from this device".into()))
+            Err(hidden())
         }
     }
 
@@ -746,8 +805,7 @@ impl State {
             .decision_timeout;
         let expired = self
             .lock()
-            .prompt
-            .take_if(|p| p.verifying && p.since.elapsed() > limit);
+            .end_prompt(|p| p.verifying && p.since.elapsed() > limit);
         if let Some(prompt) = expired {
             self.emit(ReceiverEvent::Cancelled {
                 session: prompt.id,
@@ -768,10 +826,8 @@ impl State {
             {
                 inner.finished = None;
             }
-            inner
-                .session
-                // The time first: this runs for every request, and `busy` looks at every file.
-                .take_if(|s| s.last_activity.elapsed() > s.idle_limit() && !s.busy())
+            // The time first: this runs for every request, and `busy` looks at every file.
+            inner.end_session(|s| s.last_activity.elapsed() > s.idle_limit() && !s.busy())
         };
         if let Some(session) = expired {
             let id = discard(session);
@@ -806,7 +862,7 @@ impl State {
             slot.state = state;
             let done = session.open_files == 0;
             if done {
-                let session = inner.session.take().expect("checked above");
+                let session = inner.end_session(|_| true).expect("checked above");
                 inner.finished = session.agreed.resumable.then(|| Finished {
                     peer: session.peer,
                     at: Instant::now(),
@@ -996,10 +1052,19 @@ impl Client {
     }
 }
 
-/// Takes down a connection's code comparison when the connection ends.
+/// Counts a connection while it is open. When it ends, takes down its code comparison and, if it was
+/// the last one of the device that is sending, notes that the sender may have given up.
 struct ClientGuard {
     state: Arc<State>,
     client: Arc<Client>,
+}
+
+impl ClientGuard {
+    fn new(state: Arc<State>, client: Arc<Client>) -> Self {
+        let peer = client.peer.peer_fingerprint;
+        *state.lock().connected.entry(peer).or_insert(0) += 1;
+        Self { state, client }
+    }
 }
 
 impl Drop for ClientGuard {
@@ -1007,6 +1072,18 @@ impl Drop for ClientGuard {
         let verifying = self.client.verifying().take();
         if let Some(id) = verifying {
             self.state.withdraw_prompt(&id);
+        }
+        let peer = self.client.peer.peer_fingerprint;
+        let mut inner = self.state.lock();
+        if let Some(count) = inner.connected.get_mut(&peer) {
+            *count -= 1;
+            if *count > 0 {
+                return;
+            }
+        }
+        inner.connected.remove(&peer);
+        if let Some(session) = inner.session.as_mut().filter(|s| s.peer == peer) {
+            session.sender_lost = true;
         }
     }
 }
@@ -1026,7 +1103,7 @@ async fn serve_connection(
     let peer = authenticate_server_within(
         &mut tls,
         &state.identity,
-        |peer| state.check_visible(peer),
+        |peer| state.standing(peer).map(drop),
         handshake.min(AUTH_TIMEOUT),
     )
     .await?;
@@ -1035,17 +1112,16 @@ async fn serve_connection(
         ip: remote.ip(),
         verifying: Mutex::new(None),
     });
-    let _guard = ClientGuard {
-        state: state.clone(),
-        client: client.clone(),
-    };
+    let _guard = ClientGuard::new(state.clone(), client.clone());
     let service = service_fn(move |req| {
         let state = state.clone();
         let client = client.clone();
         async move {
             // Again for every request: this device may have been hidden since. An error closes the
             // connection without an answer.
-            state.check_visible(&client.peer.peer_fingerprint)?;
+            if state.standing(Some(&client.peer.peer_fingerprint))? == Standing::Recent {
+                return after_the_end(&state, &client, req).await;
+            }
             Ok::<_, Error>(route(&state, &client, req).await)
         }
     });
@@ -1167,6 +1243,28 @@ async fn route(state: &Arc<State>, client: &Client, req: Request<Incoming>) -> R
     }
 }
 
+/// Answers a device that this one is hidden from and that had a transfer or a question here until a
+/// moment ago. It can ask about that, and is cut off if it wants anything else.
+async fn after_the_end(
+    state: &Arc<State>,
+    client: &Client,
+    req: Request<Incoming>,
+) -> Result<Reply> {
+    let path = req.uri().path();
+    if path.starts_with("/api/v1/transfers/") {
+        return Ok(route(state, client, req).await);
+    }
+    // The question that this connection opened is gone, so its answer was no. Anything else, such
+    // as a new offer, comes from someone who should find nobody here.
+    let refused =
+        client.verifying().is_some() && matches!(path, "/api/v1/verify" | "/api/v1/transfers");
+    if !refused {
+        return Err(Error::Protocol("hidden from this device".into()));
+    }
+    discard_small_body(req.into_body()).await;
+    Ok(declined())
+}
+
 fn query_param(query: Option<&str>, key: &str) -> Option<String> {
     query?
         .split('&')
@@ -1273,12 +1371,19 @@ pub(crate) fn equal_secret(a: &str, b: &str) -> bool {
     aws_lc_rs::constant_time::verify_slices_are_equal(a.as_ref(), b.as_ref()).is_ok()
 }
 
+/// The files of an offer that passed every check.
+#[derive(Default)]
+struct CheckedFiles {
+    files: Vec<(FileOffer, SafePath)>,
+    others: Others,
+}
+
 /// Checks every file in an offer and pairs it with its safe path. An offer of text, which was
 /// checked while reading it, must have none.
-fn check_offer(files: &[FileOffer], is_text: bool) -> Result<Vec<(FileOffer, SafePath)>> {
+fn check_offer(files: &[FileOffer], is_text: bool) -> Result<CheckedFiles> {
     if is_text {
         return if files.is_empty() {
-            Ok(Vec::new())
+            Ok(CheckedFiles::default())
         } else {
             Err(Error::Protocol(
                 "offer must be files or text, not both".into(),
@@ -1312,7 +1417,10 @@ fn check_offer(files: &[FileOffer], is_text: bool) -> Result<Vec<(FileOffer, Saf
     }
     // Two files with the same target would race for one name; refuse such offers.
     check_collisions(out.iter().map(|(_, path)| path))?;
-    Ok(out)
+    Ok(CheckedFiles {
+        others: Others::new(out.iter().map(|(_, path)| path)),
+        files: out,
+    })
 }
 
 /// Bytes the save folder's volume must have free to take `files`.
@@ -1546,7 +1654,7 @@ async fn checked_files(
     config: &ReceiverConfig,
     files: Vec<FileOffer>,
     is_text: bool,
-) -> std::result::Result<(Vec<(FileOffer, SafePath)>, Room), Reply> {
+) -> std::result::Result<(CheckedFiles, Room), Reply> {
     let files = match tokio::task::spawn_blocking(move || check_offer(&files, is_text)).await {
         Ok(Ok(files)) => files,
         Ok(Err(e)) => return Err(error(StatusCode::BAD_REQUEST, e.to_string())),
@@ -1565,7 +1673,7 @@ async fn checked_files(
         };
         return Ok((files, room));
     }
-    let needed = space_needed(files.iter().map(|(offer, _)| offer));
+    let needed = space_needed(files.files.iter().map(|(offer, _)| offer));
     let room = check_free_space(config.save_dir.clone(), needed).await?;
     Ok((files, room))
 }
@@ -1630,7 +1738,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
             name: clean_name(&request.sender.name),
             device_type: request.sender.device_type,
         },
-        files: files.iter().map(|(offer, _)| offer.clone()).collect(),
+        files: files.files.iter().map(|(offer, _)| offer.clone()).collect(),
         text_chars: text.as_ref().map(OfferText::chars),
         enough_space: room.enough,
         ample_space: room.ample,
@@ -1639,7 +1747,7 @@ async fn offer(state: &State, client: &Client, req: Request<Incoming>) -> Reply 
     let outcome = tokio::time::timeout(config.decision_timeout, decision).await;
     guard.settled = true;
 
-    if state.lock().prompt.take_if(|p| p.id == id).is_none() {
+    if state.lock().end_prompt(|p| p.id == id).is_none() {
         // A decline can race with the receiver stopping (the app declines waiting offers, then
         // drops the receiver). The user's explicit answer wins, so the sender is told "declined"
         // rather than "cancelled".
@@ -1740,7 +1848,7 @@ fn start_session(
     id: &str,
     client: &Client,
     config: &ReceiverConfig,
-    files: Vec<(FileOffer, SafePath)>,
+    CheckedFiles { files, others }: CheckedFiles,
     (agreed, trusted): (Agreed, bool),
 ) -> std::result::Result<HashMap<String, String>, Reply> {
     let peer = client.peer.peer_fingerprint;
@@ -1773,7 +1881,8 @@ fn start_session(
             return Err(error(StatusCode::CONFLICT, "busy with another transfer"));
         }
         inner.prompts.succeeded(client.ip);
-        inner.session.replace(Session {
+        let old = inner.end_session(|_| true);
+        inner.session = Some(Session {
             id: id.to_owned(),
             peer,
             save_dir: config.save_dir.clone(),
@@ -1785,7 +1894,9 @@ fn start_session(
             open_files: files.len(),
             sender_lost: false,
             files,
-        })
+            others: Arc::new(others),
+        });
+        old
     };
     if let Some(old) = replaced {
         let old = discard(old);
@@ -2402,7 +2513,7 @@ async fn complete(
     };
     let found = with_slot(state, peer, session_id, file_id, |session, file_id| {
         let (save_dir, cancel) = (session.save_dir.clone(), session.cancel.clone());
-        let trusted = session.trusted;
+        let (trusted, others) = (session.trusted, session.others.clone());
         let slot = session
             .files
             .get_mut(file_id)
@@ -2419,6 +2530,7 @@ async fn complete(
                     sha256,
                     modified: slot.offer.modified,
                     trusted,
+                    others,
                     cancel,
                 },
             }),
@@ -2472,7 +2584,7 @@ async fn save_upload(
     file: Received,
 ) -> Reply {
     let (sha256, cancel) = (file.sha256, file.cancel.clone());
-    let saved = tokio::task::spawn_blocking(move || file.save(&part, None))
+    let saved = tokio::task::spawn_blocking(move || file.begin().save(&part, None))
         .await
         .map_err(|_| Error::Protocol("the file could not be saved".into()))
         .and_then(|r| r);

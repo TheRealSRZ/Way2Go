@@ -140,7 +140,10 @@ pub async fn authenticate_server<IO>(
 where
     IO: AsyncRead + AsyncWrite + Unpin,
 {
-    let admit = |peer: &Fingerprint| check_expected(expected, *peer);
+    let admit = |peer: Option<&Fingerprint>| match peer {
+        Some(peer) => check_expected(expected, *peer),
+        None => Ok(()),
+    };
     authenticate_server_within(stream, me, admit, AUTH_TIMEOUT).await
 }
 
@@ -150,10 +153,13 @@ where
 /// sent. If it refuses, the client gets no answer at all, exactly like one that proved nothing: it
 /// has seen a TLS handshake with a throwaway certificate, and the connection closes. So only a
 /// device that holds an admitted identity's keys can tell that it is admitted, or who this is.
+///
+/// A Way2Go 0.1 client cannot prove anything in a way that counts, so `admit` is asked with `None`
+/// whether it may be told to update.
 pub(crate) async fn authenticate_server_within<IO>(
     stream: &mut server::TlsStream<IO>,
     me: &Identity,
-    admit: impl FnOnce(&Fingerprint) -> Result<()>,
+    admit: impl FnOnce(Option<&Fingerprint>) -> Result<()>,
     limit: Duration,
 ) -> Result<Authenticated>
 where
@@ -212,7 +218,7 @@ where
 async fn server_exchange<IO>(
     stream: &mut server::TlsStream<IO>,
     me: &Identity,
-    admit: impl FnOnce(&Fingerprint) -> Result<()>,
+    admit: impl FnOnce(Option<&Fingerprint>) -> Result<()>,
 ) -> Result<Authenticated>
 where
     IO: AsyncRead + AsyncWrite + Unpin,
@@ -229,7 +235,7 @@ where
         (exporter, legacy)
     };
     if legacy {
-        return refuse_legacy_client(stream).await;
+        return refuse_legacy_client(stream, admit).await;
     }
 
     // 1. The client's identity and commitment. Check the client before revealing anything about
@@ -242,7 +248,7 @@ where
         &hello.signature,
     )?;
     let peer_fp = hello.identity.fingerprint();
-    admit(&peer_fp)?;
+    admit(Some(&peer_fp))?;
 
     // 2. Our identity and nonce, chosen only now; the client is already bound to its nonce.
     let nonce = random_nonce()?;
@@ -274,11 +280,15 @@ where
 /// Way2Go 0.1 clients send their hello first and then wait for ours. Read theirs (so closing
 /// does not reset the connection before they read our answer), answer with a suite they will
 /// refuse with a clear "incompatible" error, and close.
-async fn refuse_legacy_client<IO>(stream: &mut server::TlsStream<IO>) -> Result<Authenticated>
+async fn refuse_legacy_client<IO>(
+    stream: &mut server::TlsStream<IO>,
+    admit: impl FnOnce(Option<&Fingerprint>) -> Result<()>,
+) -> Result<Authenticated>
 where
     IO: AsyncRead + AsyncWrite + Unpin,
 {
     let _: LegacyMessage = read_frame(stream, MAX_HELLO).await?;
+    admit(None)?;
     let empty = || PublicIdentity {
         ed25519: Vec::new(),
         ml_dsa_65: Vec::new(),

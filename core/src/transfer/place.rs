@@ -2,18 +2,23 @@
 //! there already, where does it come from (the Mark of the Web), and how old is it.
 //!
 //! Finding out whether a file is there already must not turn into a way to ask this device what it
-//! has. A sender the user has not verified therefore never hears about it, and gets its answer
-//! after a time that depends only on the size it offered, see [`Received::find_copy`].
+//! has. A sender the user has not verified therefore never hears about it, and does not get its
+//! answer sooner or later for it either, see [`Aside`].
 
+use std::collections::HashSet;
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aws_lc_rs::digest;
 use tokio_util::sync::CancellationToken;
 
-use super::paths::{SafePath, create_dirs, persist_no_replace, unique_names};
+use super::paths::{
+    PathKey, SafePath, create_dirs, existing_dir, persist_no_replace, unique_names,
+};
 use crate::error::{Error, Result};
 
 /// Names looked at (`name`, `name (1)`, ...) when searching for a copy of a file.
@@ -26,10 +31,16 @@ const COMPARE_TIME: Duration = Duration::from_secs(30);
 /// [`MAX_COMPARE`] for senders the user has not verified. Lower, because they always wait for as
 /// long as the search may take.
 const MAX_COMPARE_STRANGER: u64 = 256 << 20;
-/// How long the search takes for such senders: this and the time for the file at this rate (bytes
+/// How long the search may take for such senders: this and the time for the file at this rate (bytes
 /// per second). Nearly every phone and PC reads and hashes faster.
-const STRANGER_TIME: Duration = Duration::from_millis(2);
+const STRANGER_TIME: Duration = Duration::from_millis(20);
 const STRANGER_RATE: u64 = 100 << 20;
+/// How long after the end of the search such a sender gets its answer. Enough to give a file its
+/// name, or not, without a difference.
+const STRANGER_MARGIN: Duration = Duration::from_millis(5);
+/// Most searches for such a sender that run at once. One that is over time but still waits for the
+/// disk counts until it notices.
+const MAX_ASIDE: usize = 32;
 /// Read size when hashing.
 const CHUNK: usize = 1 << 20;
 /// Oldest date a sender can give a file, 1980-01-01 in Unix milliseconds: the first one that every
@@ -108,34 +119,98 @@ fn is_online_only(_: &Metadata) -> bool {
     false
 }
 
-/// The files of `size` bytes in `dir` that have the name `name` or one of its numbered variants.
-/// Ends at the first name that is not taken. Links do not count and are not followed.
-fn candidates(dir: &Path, name: &str, size: u64) -> impl Iterator<Item = PathBuf> {
-    unique_names(name, "")
+/// What the files of one offer are called, and where those that have arrived ended up. Two files of
+/// one offer never become one, even if they are the same.
+#[derive(Default)]
+pub(super) struct Others {
+    offered: HashSet<PathKey>,
+    used: Mutex<HashSet<PathKey>>,
+    /// How many searches run aside.
+    searches: AtomicUsize,
+}
+
+impl Others {
+    /// Takes a moment of computing for a large offer.
+    pub(super) fn new<'a>(offered: impl Iterator<Item = &'a SafePath>) -> Self {
+        Self {
+            offered: offered.map(SafePath::key).collect(),
+            ..Self::default()
+        }
+    }
+
+    fn used(&self) -> MutexGuard<'_, HashSet<PathKey>> {
+        self.used.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the file `name`, next to where `wanted` goes, belongs to another file of the offer:
+    /// because it has that one's name, or because that one was saved there.
+    fn have(&self, wanted: &SafePath, name: &str) -> bool {
+        let key = wanted.sibling(name).key();
+        (name != wanted.name && self.offered.contains(&key)) || self.used().contains(&key)
+    }
+
+    /// Makes the existing file at `path` the place of `wanted`, unless another file got there first.
+    fn claim(&self, wanted: &SafePath, path: &Path) -> bool {
+        let name = path.file_name().and_then(|n| n.to_str());
+        name.is_some_and(|name| self.used().insert(wanted.sibling(name).key()))
+    }
+
+    /// Runs `save`, which gives `wanted` a new name, so that nobody can take the new file for one
+    /// that was there before.
+    fn save(&self, wanted: &SafePath, save: impl FnOnce() -> Result<PathBuf>) -> Result<PathBuf> {
+        let mut used = self.used();
+        let path = save()?;
+        if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+            used.insert(wanted.sibling(name).key());
+        }
+        Ok(path)
+    }
+}
+
+/// The files of `size` bytes in `dir` that have the name `wanted` or one of its numbered variants.
+/// Ends at the first name that is not taken. Links do not count and are not followed, and neither do
+/// the other files of the offer.
+fn candidates(
+    dir: &Path,
+    wanted: &SafePath,
+    size: u64,
+    others: &Others,
+) -> impl Iterator<Item = PathBuf> {
+    unique_names(&wanted.name, "")
         .take(MAX_CANDIDATES)
-        .map(|candidate| dir.join(candidate))
-        .map_while(|path| fs::symlink_metadata(&path).ok().map(|meta| (path, meta)))
-        .filter(move |(_, meta)| meta.is_file() && meta.len() == size && !is_online_only(meta))
-        .map(|(path, _)| path)
+        .map_while(|name| {
+            let path = dir.join(&name);
+            let meta = fs::symlink_metadata(&path).ok()?;
+            Some((name, path, meta))
+        })
+        .filter(move |(name, _, meta)| {
+            meta.is_file()
+                && meta.len() == size
+                && !is_online_only(meta)
+                && !others.have(wanted, name)
+        })
+        .map(|(_, path, _)| path)
 }
 
 /// Whether `dir` has a file that could be the wanted one, going by names and sizes alone.
-pub(super) fn may_be_there(dir: &Path, name: &str, size: u64) -> bool {
-    candidates(dir, name, size).next().is_some()
+pub(super) fn may_be_there(dir: &Path, wanted: &SafePath, size: u64, others: &Others) -> bool {
+    candidates(dir, wanted, size, others).next().is_some()
 }
 
-/// Looks in `dir` for a file with this content under `name` or one of its numbered variants. Reads
-/// at most `budget` bytes, which it takes off, and gives up when `go_on` says so, which it asks
-/// between two pieces of [`CHUNK`] bytes.
-pub(super) fn find_same(
+/// Looks in `dir` for a file with this content under the name `wanted` or one of its numbered
+/// variants. Reads at most `budget` bytes, which it takes off, and gives up when `go_on` says so,
+/// which it asks between two pieces of [`CHUNK`] bytes.
+///
+/// What it returns still has to be claimed ([`Others::claim`]).
+fn find_same(
     dir: &Path,
-    name: &str,
-    size: u64,
-    sha256: &[u8; 32],
+    wanted: &SafePath,
+    (size, sha256): (u64, &[u8; 32]),
+    others: &Others,
     budget: &mut u64,
     go_on: &dyn Fn() -> bool,
 ) -> Option<PathBuf> {
-    for (n, path) in candidates(dir, name, size).enumerate() {
+    for (n, path) in candidates(dir, wanted, size, others).enumerate() {
         *budget = budget.checked_sub(size)?;
         if n > 0 && !go_on() {
             return None;
@@ -145,6 +220,23 @@ pub(super) fn find_same(
         }
     }
     None
+}
+
+/// [`find_same`] for a file that has not been sent. The one it finds counts as saved from then on.
+pub(super) fn claim_same(
+    dir: &Path,
+    wanted: &SafePath,
+    content: (u64, &[u8; 32]),
+    others: &Others,
+    budget: &mut u64,
+    go_on: &dyn Fn() -> bool,
+) -> Option<Saved> {
+    find_same(dir, wanted, content, others, budget, go_on)
+        .filter(|path| go_on() && others.claim(wanted, path))
+        .map(|path| Saved {
+            path,
+            already_there: true,
+        })
 }
 
 /// Whether `path` is a regular file of `size` bytes with this SHA-256. One that cannot be read, or
@@ -193,6 +285,7 @@ fn hash(file: &File, len: u64, go_on: &dyn Fn() -> bool) -> Option<[u8; 32]> {
 }
 
 /// A file that has arrived completely and matched the sender's hash.
+#[derive(Clone)]
 pub(super) struct Received {
     pub(super) save_dir: PathBuf,
     pub(super) path: SafePath,
@@ -203,6 +296,7 @@ pub(super) struct Received {
     pub(super) modified: Option<i64>,
     /// Whether the user has verified the sender.
     pub(super) trusted: bool,
+    pub(super) others: Arc<Others>,
     /// The session's cancel token.
     pub(super) cancel: CancellationToken,
 }
@@ -215,28 +309,137 @@ pub(super) struct Saved {
     pub(super) already_there: bool,
 }
 
-impl Received {
-    /// Gives the partial file `part` its real name, or deletes it if that fails or if the same file
-    /// is there already. `file` is its open handle, if there still is one. May take a while and
-    /// blocks.
-    pub(super) fn save(&self, part: &Path, file: Option<File>) -> Result<Saved> {
-        self.save_part(part, file).inspect_err(|_| {
-            let _ = fs::remove_file(part);
-        })
+/// A search for the same file on behalf of someone the user has not verified.
+///
+/// The longer there is to read, the later an answer could come, and that would tell whether this
+/// device has a file of this name and size. So the search runs on a thread of its own, and the time
+/// to wait for it depends only on the size: what it finds later is not used, and what it finds
+/// sooner is not used sooner.
+struct Aside {
+    found: mpsc::Receiver<Option<PathBuf>>,
+    end: Instant,
+}
+
+/// Counts a running search in [`MAX_ASIDE`].
+struct Running(Arc<Others>);
+
+impl Running {
+    fn new(others: &Arc<Others>) -> Option<Self> {
+        // Counted first, so that it is taken off again also if there are too many.
+        let running = Self(others.clone());
+        (others.searches.fetch_add(1, Ordering::Relaxed) < MAX_ASIDE).then_some(running)
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.searches.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+impl Aside {
+    fn start(file: &Received) -> Self {
+        let reading = file.size.saturating_mul(1_000_000) / STRANGER_RATE;
+        let end = Instant::now() + STRANGER_TIME + Duration::from_micros(reading);
+        let (found_tx, found) = mpsc::channel();
+        if let Some(running) = Running::new(&file.others) {
+            let file = file.clone();
+            // If there is no thread to be had, the file counts as not there.
+            let _ = std::thread::Builder::new()
+                .name("way2go-search".into())
+                .spawn(move || {
+                    let _running = running;
+                    let go_on = || !file.cancel.is_cancelled() && Instant::now() < end;
+                    let _ = found_tx.send(file.find(MAX_COMPARE_STRANGER, &go_on));
+                });
+        }
+        Self { found, end }
     }
 
-    fn save_part(&self, part: &Path, file: Option<File>) -> Result<Saved> {
-        // The folders are checked again, since another program may have put a link in their place
-        // while the file was arriving.
-        let dir = self.dir()?;
-        let copy = self.find_copy(&dir);
+    /// Waits until the time is up, or `cancel`, and returns what was found by then.
+    fn wait(self, cancel: &CancellationToken) -> Option<PathBuf> {
+        sleep_until(self.end, cancel);
+        self.found.try_recv().ok().flatten()
+    }
+}
+
+/// Blocks until `end`, or until `cancel`.
+fn sleep_until(end: Instant, cancel: &CancellationToken) {
+    while !cancel.is_cancelled() {
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        std::thread::sleep(left.min(Duration::from_millis(50)));
+    }
+}
+
+/// A received file on its way to its name.
+pub(super) struct Placing {
+    file: Received,
+    aside: Option<Aside>,
+}
+
+impl Received {
+    /// Begins to look for the same file, if that has to happen aside. Best called before the file is
+    /// written, so that the time does not add up. [`Placing::save`] does the rest.
+    pub(super) fn begin(self) -> Placing {
+        let aside = !self.trusted && self.size <= MAX_COMPARE_STRANGER;
+        Placing {
+            aside: aside.then(|| Aside::start(&self)),
+            file: self,
+        }
+    }
+
+    fn dir(&self) -> Result<PathBuf> {
+        create_dirs(&self.save_dir, &self.path.dirs, &self.protected)
+    }
+
+    /// Looks for the very same file where this one goes.
+    fn find(&self, mut budget: u64, go_on: &dyn Fn() -> bool) -> Option<PathBuf> {
+        let dir = existing_dir(&self.save_dir, &self.path.dirs, &self.protected)?;
+        let content = (self.size, &self.sha256);
+        find_same(&dir, &self.path, content, &self.others, &mut budget, go_on)
+    }
+}
+
+impl Placing {
+    /// Gives the partial file `part` its real name, or deletes it if that fails or if the same file
+    /// is there already. `open` is its open handle, if there still is one. May take a while and
+    /// blocks.
+    pub(super) fn save(self, part: &Path, open: Option<File>) -> Result<Saved> {
+        let Self { file, aside } = self;
+        let stranger = aside.is_some();
+        let copy = if let Some(aside) = aside {
+            aside.wait(&file.cancel)
+        } else if file.trusted {
+            let end = Instant::now() + COMPARE_TIME;
+            let go_on = || !file.cancel.is_cancelled() && Instant::now() < end;
+            file.find(MAX_COMPARE, &go_on)
+        } else {
+            None
+        };
+        let answer = Instant::now() + STRANGER_MARGIN;
+        let saved = file.place(part, open, copy).inspect_err(|_| {
+            let _ = fs::remove_file(part);
+        });
+        if stranger {
+            sleep_until(answer, &file.cancel);
+        }
+        saved
+    }
+}
+
+impl Received {
+    /// Puts the file in its place, now that `copy`, if any, was found to be the same.
+    fn place(&self, part: &Path, open: Option<File>, copy: Option<PathBuf>) -> Result<Saved> {
         if self.cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
-        if let Some(path) = copy {
+        if let Some(path) = copy.filter(|path| self.others.claim(&self.path, path)) {
             // Closed before it is deleted.
-            drop(file);
-            let _ = fs::remove_file(part);
+            drop(open);
+            self.throw_away(part);
             return Ok(Saved {
                 path,
                 already_there: true,
@@ -247,46 +450,30 @@ impl Received {
         }
         // Last of all, since everything else changes it, and never on a part that stays one: the
         // sweep for leftover parts goes by their dates.
-        self.set_date(part, file);
-        // The search can take long enough for the folders to need another look.
-        persist_no_replace(part, &self.dir()?, &self.path.name).map(|path| Saved {
+        self.set_date(part, open);
+        // The folders are checked again, since another program may have put a link in their place
+        // while the file was arriving.
+        let dir = self.dir()?;
+        let save = || persist_no_replace(part, &dir, &self.path.name);
+        self.others.save(&self.path, save).map(|path| Saved {
             path,
             already_there: false,
         })
     }
 
-    fn dir(&self) -> Result<PathBuf> {
-        create_dirs(&self.save_dir, &self.path.dirs, &self.protected)
-    }
-
-    /// Looks for the very same file in `dir`.
-    ///
-    /// The answer of a request ends up later the more there was to read. To someone the user has
-    /// not verified that would tell whether this device has a file of this name and size, so for
-    /// them the search always takes the same time for the same size: it stops when that is over,
-    /// and is waited for if it ends sooner.
-    fn find_copy(&self, dir: &Path) -> Option<PathBuf> {
-        let (mut budget, time) = if self.trusted {
-            (MAX_COMPARE, COMPARE_TIME)
-        } else {
-            let reading = self.size.saturating_mul(1_000_000) / STRANGER_RATE;
-            (
-                MAX_COMPARE_STRANGER,
-                STRANGER_TIME + Duration::from_micros(reading),
-            )
-        };
-        if self.size > budget {
-            return None;
+    /// Deletes the part of a file that was there already. A file system can take its time for a
+    /// large one, so someone the user has not verified does not wait for it.
+    fn throw_away(&self, part: &Path) {
+        if !self.trusted {
+            let part = part.to_path_buf();
+            let deleting = std::thread::Builder::new()
+                .name("way2go-delete".into())
+                .spawn(move || fs::remove_file(part));
+            if deleting.is_ok() {
+                return;
+            }
         }
-        let end = Instant::now() + time;
-        let go_on = || !self.cancel.is_cancelled() && Instant::now() < end;
-        let name = &self.path.name;
-        let found = find_same(dir, name, self.size, &self.sha256, &mut budget, &go_on);
-        while !self.trusted && go_on() {
-            let left = end.saturating_duration_since(Instant::now());
-            std::thread::sleep(left.min(Duration::from_millis(50)));
-        }
-        found
+        let _ = fs::remove_file(part);
     }
 
     /// Gives the partial file the date it had on the sending device. Not worth failing for: the
@@ -339,8 +526,18 @@ mod tests {
         out
     }
 
+    fn path(name: &str) -> SafePath {
+        SafePath::new(name, None).unwrap()
+    }
+
     fn search(dir: &Path, name: &str, data: &[u8], budget: &mut u64) -> Option<PathBuf> {
-        find_same(dir, name, data.len() as u64, &sha(data), budget, &|| true)
+        let content = (data.len() as u64, &sha(data));
+        let others = Others::default();
+        find_same(dir, &path(name), content, &others, budget, &|| true)
+    }
+
+    fn there(dir: &Path, name: &str, size: u64) -> bool {
+        may_be_there(dir, &path(name), size, &Others::default())
     }
 
     #[test]
@@ -425,7 +622,9 @@ mod tests {
         let go_on: [&dyn Fn() -> bool; 2] = [&|| true, &|| false];
         for (go_on, found) in go_on.into_iter().zip([true, false]) {
             budget = budget.max(size);
-            let same = find_same(root, "large", size, &sha(&large), &mut budget, go_on);
+            let content = (size, &sha(&large));
+            let others = Others::default();
+            let same = find_same(root, &path("large"), content, &others, &mut budget, go_on);
             assert_eq!(same.is_some(), found);
         }
     }
@@ -439,14 +638,14 @@ mod tests {
         fs::write(&target, b"same").unwrap();
         let link = dir.path().join("a.txt");
         std::os::unix::fs::symlink(&target, &link).unwrap();
-        assert!(!may_be_there(dir.path(), "a.txt", 4));
+        assert!(!there(dir.path(), "a.txt", 4));
         assert_eq!(search(dir.path(), "a.txt", b"same", &mut 1000), None);
         assert!(open_regular(&link, OpenOptions::new().write(true)).is_err());
         // The next name counts all the same.
         fs::write(dir.path().join("a (1).txt"), b"same").unwrap();
-        assert!(may_be_there(dir.path(), "a.txt", 4));
+        assert!(there(dir.path(), "a.txt", 4));
         assert!(search(dir.path(), "a.txt", b"same", &mut 1000).is_some());
-        assert!(!may_be_there(outside.path().parent().unwrap(), "a.txt", 4));
+        assert!(!there(outside.path(), "a.txt", 4));
     }
 
     fn received(root: &Path, data: &[u8], trusted: bool) -> Received {
@@ -458,6 +657,7 @@ mod tests {
             sha256: sha(data),
             modified: Some(1_000_000_000_000),
             trusted,
+            others: Arc::default(),
             cancel: CancellationToken::new(),
         }
     }
@@ -465,18 +665,85 @@ mod tests {
     /// Whether a file is there already must not show in how long a stranger waits.
     #[test]
     fn a_stranger_waits_equally_long_whatever_is_there() {
-        let data = vec![1; 2 << 20];
-        let other = vec![2; 2 << 20];
-        let least = STRANGER_TIME + Duration::from_millis(20);
+        let data = vec![1; 8 << 20];
+        let other = vec![2; 8 << 20];
+        let time = STRANGER_TIME + Duration::from_millis(80);
         for there in [None, Some(&other), Some(&data)] {
             let dir = tempfile::tempdir().unwrap();
             if let Some(there) = there {
                 fs::write(dir.path().join("a.bin"), there).unwrap();
             }
+            let part = dir.path().join("a.bin.part");
+            fs::write(&part, &data).unwrap();
             let started = Instant::now();
-            received(dir.path(), &data, false).find_copy(dir.path());
-            assert!(started.elapsed() >= least, "{:?}", started.elapsed());
+            let placing = received(dir.path(), &data, false).begin();
+            let decided = placing.aside.as_ref().unwrap().end;
+            assert!(decided >= started + time);
+            let saved = placing.save(&part, None).unwrap();
+            assert_eq!(saved.already_there, there == Some(&data));
+            assert!(Instant::now() >= decided + STRANGER_MARGIN);
         }
+        // Too large to be looked for, so there is nothing to wait for either.
+        let mut large = received(Path::new("nowhere"), b"", false);
+        large.size = MAX_COMPARE_STRANGER + 1;
+        assert!(large.begin().aside.is_none());
+    }
+
+    /// A search that is not done in time neither holds up the answer nor changes it.
+    #[test]
+    fn a_strangers_search_that_takes_too_long_is_given_up() {
+        let end = Instant::now() + Duration::from_millis(30);
+        let (found_tx, found) = mpsc::channel();
+        let late = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(2));
+            let _ = found_tx.send(Some(PathBuf::from("late")));
+        });
+        let cancel = CancellationToken::new();
+        assert_eq!(Aside { found, end }.wait(&cancel), None);
+        assert!(Instant::now() >= end);
+        assert!(!late.is_finished(), "it was waited for");
+
+        // Nor do more and more of them pile up.
+        let others = Arc::new(Others::default());
+        let mut running: Vec<_> = (0..MAX_ASIDE).map(|_| Running::new(&others)).collect();
+        assert!(running.iter().all(Option::is_some));
+        assert!(Running::new(&others).is_none());
+        running.pop();
+        assert!(Running::new(&others).is_some());
+    }
+
+    #[test]
+    fn two_files_of_an_offer_never_become_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let others = Arc::new(Others::new([path("a.txt"), path("A (1).txt")].iter()));
+        let save = |name: &str| {
+            let part = root.join("part");
+            fs::write(&part, b"same").unwrap();
+            let file = Received {
+                path: path(name),
+                others: others.clone(),
+                ..received(root, b"same", true)
+            };
+            file.begin().save(&part, None).unwrap()
+        };
+        fs::write(root.join("a.txt"), b"else").unwrap();
+        // Goes where the other file would, which must not take it for its own later.
+        assert_eq!(save("a.txt").path, root.join("a (1).txt"));
+        let second = save("a (1).txt");
+        assert!(!second.already_there);
+        assert_eq!(second.path, root.join("a (1) (1).txt"));
+
+        // One that was there under the other file's name is that one's, however it is spelled.
+        let others = Others::new([path("b.txt"), path("B (1).txt")].iter());
+        fs::write(root.join("b.txt"), b"longer").unwrap();
+        fs::write(root.join("b (1).txt"), b"same").unwrap();
+        assert!(!may_be_there(root, &path("b.txt"), 4, &others));
+        assert!(may_be_there(root, &path("b (1).txt"), 4, &others));
+        let claim = |name: &str| others.claim(&path(name), &root.join("b (1).txt"));
+        assert!(claim("b (1).txt"));
+        assert!(!claim("b (1).txt"), "only once");
+        assert!(!may_be_there(root, &path("b (1).txt"), 4, &others));
     }
 
     #[test]
@@ -486,7 +753,10 @@ mod tests {
         fs::write(&part, b"data").unwrap();
         let file = received(dir.path(), b"data", false);
         file.cancel.cancel();
-        assert!(matches!(file.save(&part, None), Err(Error::Cancelled)));
+        assert!(matches!(
+            file.begin().save(&part, None),
+            Err(Error::Cancelled)
+        ));
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
@@ -518,6 +788,7 @@ mod tests {
                     options.open(&part).unwrap()
                 });
                 let saved = received(dir.path(), b"data", trusted)
+                    .begin()
                     .save(&part, handle)
                     .unwrap();
                 let mut stream = saved.path.clone().into_os_string();
