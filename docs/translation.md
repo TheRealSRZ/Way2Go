@@ -44,8 +44,10 @@ a small phone with large text.
 | English | 中文 |
 | --- | --- |
 | accept / decline | 接受 / 拒绝 |
+| automatically | 自动 |
 | device | 设备 |
 | fingerprint (of a device) | 设备指纹 |
+| hide / hidden (this device) | 隐藏 / 已隐藏 |
 | history | 历史记录 |
 | group (of devices) | 设备组 |
 | hotspot | 热点 |
@@ -67,12 +69,14 @@ a small phone with large text.
 | --- | --- |
 | accept / decline | terima / tolak |
 | app | apl |
+| automatically | secara automatik |
 | cancel | batal; a transfer: batalkan |
 | clear (a list) | kosongkan |
 | device | peranti |
 | file / folder | fail / folder |
 | fingerprint (of a device) | cap jari peranti |
 | group (of devices) | kumpulan |
+| hide / hidden (this device) | sembunyikan / tersembunyi |
 | history | sejarah |
 | home screen (of Way2Go) | skrin utama Way2Go |
 | hotspot | hotspot |
