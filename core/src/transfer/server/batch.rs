@@ -11,7 +11,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use aws_lc_rs::digest;
 use bytes::Bytes;
@@ -29,20 +29,22 @@ use super::super::protocol::{
     MAX_TOKEN_LEN,
 };
 use super::{
-    FileState, ReceiverEvent, Reply, State, UPLOAD_IDLE_TIMEOUT, count_header, create_part,
-    discard_small_body, equal_secret, equal_secret_bytes, error, failure_status, json, own_session,
-    with_slot,
+    FileState, ReceiverConfig, ReceiverEvent, Reply, State, UPLOAD_IDLE_TIMEOUT, count_header,
+    create_part, discard_small_body, equal_secret, equal_secret_bytes, error, failure_status, json,
+    own_session, with_slot,
 };
 use crate::channel::Authenticated;
 use crate::error::{Error, Result};
 
 /// Files of one batch that are written and flushed at the same time. Most of the time goes into
 /// waiting for the disk to confirm a flush, and most file systems confirm several waiting flushes
-/// together: 4 halve the time of 1, and 16 were measured to gain nothing more. Also bounds the memory of a batch: this many files, and the one being read.
+/// together: 4 halve the time of 1, and 16 were measured to gain nothing more. Also bounds the
+/// memory of a batch: this many files, and the one being read.
 const SAVERS: usize = 4;
 /// The same for senders the user has not verified. Theirs also wait for a while each, see
-/// [`Received::begin`], so more of them have to do so together.
-const STRANGER_SAVERS: usize = 16;
+/// [`Received::begin`], so more of them have to do so together. All the files of a batch together
+/// are no larger than its body ([`MAX_BATCH_BODY`]).
+const STRANGER_SAVERS: usize = 32;
 
 /// `POST /api/v1/transfers/{id}/batch`.
 pub(super) async fn batch(
@@ -79,7 +81,11 @@ fn open(
     if length > MAX_BATCH_BODY {
         return Err(error(StatusCode::PAYLOAD_TOO_LARGE, "batch too large"));
     }
-    let protected = state.config().protected_dirs;
+    let ReceiverConfig {
+        protected_dirs: protected,
+        search_time,
+        ..
+    } = state.config();
     let mut inner = state.lock();
     let session = own_session(&mut inner, peer, session_id)?;
     if !session.agreed.batch {
@@ -94,6 +100,7 @@ fn open(
         protected,
         resumable: session.agreed.resumable,
         trusted: session.trusted,
+        search_time,
         others: session.others.clone(),
         cancel: session.cancel.clone(),
         stop: CancellationToken::new(),
@@ -110,6 +117,8 @@ struct Job {
     protected: Vec<PathBuf>,
     resumable: bool,
     trusted: bool,
+    /// See [`ReceiverConfig::search_time`].
+    search_time: Duration,
     others: Arc<Others>,
     /// The session's cancel token.
     cancel: CancellationToken,
@@ -386,6 +395,7 @@ fn write(claim: &Claim, data: &[u8], sent: [u8; 32]) -> Result<Saved> {
         sha256: sent,
         modified: claim.modified,
         trusted: job.trusted,
+        search_time: job.search_time,
         others: job.others.clone(),
         cancel: job.cancel.clone(),
     }

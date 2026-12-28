@@ -57,6 +57,9 @@ impl Pc {
         let fingerprint = identity.fingerprint();
         let device = DeviceInfo::new("PC", DeviceType::Desktop);
         let mut config = ReceiverConfig::new(device, dir.path());
+        // Other tests, or a virus scanner, keep the disk busy. By default a search that takes too
+        // long is given up, and the file gets a numbered copy.
+        config.search_time = Duration::from_secs(1);
         adjust(&mut config, dir.path());
         let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
         let (receiver, mut all) = Receiver::bind(identity, config, addr).await.unwrap();

@@ -267,8 +267,9 @@ to the table in section 5.
     before it is used; a file's size comes from the accepted offer, not from the batch. A body
     without `Content-Length` or over 8.02 MiB is refused before it is read. Memory for a file is
     set aside only once its first bytes arrive, and a batch holds at most five files of 1 MiB. With
-    8 connections per address that is 40 MiB at most, for the one accepted sender. Anything that
-    does not fit the format ends the request.
+    8 connections per address that is 40 MiB at most, for the one accepted sender. Since v0.6.0 more
+    files of a sender that is not trusted are saved at once, up to the whole batch (64 MiB in all).
+    Anything that does not fit the format ends the request.
   - *Trickling:* as with single uploads, 30 seconds without a byte ends the request. A sender that
     sends one byte now and then keeps its own accepted session busy, which the user can cancel.
   - *Tampering and mix-ups:* a file is saved only if its bytes match the hash that follows them, and

@@ -298,9 +298,9 @@ another file of the offer, or that was saved in this session, does not count.
 
 How long the answer takes could tell a sender whether a file of that name and size exists. For a
 sender the receiver's user has not verified, the receiver therefore looks only for files of up to
-256 MiB, on a separate thread, and for a time that depends on nothing but the size: 20 ms and a
-second for each 100 MiB. What is not found by then is not used, and what is found sooner is not used
-sooner. The file gets its name, or not, in the 5 ms after that, and only then does the answer go out;
+256 MiB, on a separate thread, and for a time that depends on nothing but the size: 50 ms and a
+second for each 100 MiB. What is not found by then, for example because the disk is busy, is not
+used: the file gets a numbered name, as before 0.6. What is found sooner is not used sooner. The file gets its name, or not, in the 5 ms after that, and only then does the answer go out;
 a part that is not needed is deleted after the answer. In a [batch](#batches-of-small-files) this
 time runs while the file is being written, and a longer write makes the answer later whether the
 file is there or not. This hides how long the search takes, not everything: reading a file keeps the
@@ -452,7 +452,7 @@ for it separately. The rules for names, folders, links, protected folders, the e
 file, the flush to disk and the free name are those of a single upload, and so is the code. One
 thing is different: since the file is small, the receiver checks its hash before it writes
 anything, so a damaged file never reaches the disk, and a batch that breaks off leaves no partial
-file. Up to four files of a batch are written and flushed at the same time, and up to 16 if the
+file. Up to four files of a batch are written and flushed at the same time, and up to 32 if the
 receiver's user has not verified the sender, since each of those also waits for
 [a fixed time](#complete). Every file is still
 flushed to disk before it is moved into place, and the answer waits for all of them: `204` for a

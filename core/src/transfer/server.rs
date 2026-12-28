@@ -26,7 +26,7 @@ use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 
 use super::paths::{SafePath, check_collisions, create_dirs, create_unique, remove_stale_parts};
-use super::place::{Others, Received, Saved};
+use super::place::{Others, Received, SEARCH_TIME, Saved};
 use super::protocol::{
     CompleteRequest, ErrorBody, FEATURE_BATCH, FEATURE_RESUME, FEATURE_SKIP, FEATURE_TEXT,
     FEATURE_VERIFY, FileOffer, InfoResponse, MAX_FILE_ID_LEN, MAX_FILES_PER_OFFER, OfferRequest,
@@ -166,6 +166,10 @@ pub struct ReceiverConfig {
     /// Tell senders the user has verified ([`IncomingOffer::accept_trusted`]) which files need not
     /// be sent because they are here already. On by default.
     pub skip: bool,
+    /// How long to look for a copy of a file that a sender the user has not verified has sent, on
+    /// top of the time to read it. Such a sender always waits that long, so that the wait does not
+    /// tell what is here. A disk that is slower gives the file a numbered copy.
+    pub search_time: Duration,
 }
 
 impl ReceiverConfig {
@@ -189,6 +193,7 @@ impl ReceiverConfig {
             resume_window: RESUME_WINDOW,
             batch: true,
             skip: true,
+            search_time: SEARCH_TIME,
         }
     }
 }
@@ -2505,6 +2510,7 @@ async fn complete(
     let ReceiverConfig {
         body_timeout,
         protected_dirs,
+        search_time,
         ..
     } = state.config();
     let request: CompleteRequest = match read_json(body, MAX_SMALL_BODY, body_timeout).await {
@@ -2530,6 +2536,7 @@ async fn complete(
                     sha256,
                     modified: slot.offer.modified,
                     trusted,
+                    search_time,
                     others,
                     cancel,
                 },
