@@ -199,10 +199,15 @@ jobs:
         # reported invalid whose digest matches the locked tarball). Try three times; a real
         # problem fails every time, and `npm ci` has already checked every tarball against the
         # SHA-512 in package-lock.json.
+        #
+        # npm is pinned because the npm 10 that comes with Node 22 has a bug: it fails with
+        # EMISSINGSIGNATUREKEY when the registry serves an early copy of a package's attestations,
+        # from before npm added its own (npm/cli#10300). npm 11.21.3 accepts that copy and still
+        # verifies every registry signature and the attestations it does get.
         run: |
           npm audit --audit-level=high
           for attempt in 1 2 3; do
-            if npm audit signatures; then exit 0; fi
+            if npx --yes npm@11.21.3 audit signatures; then exit 0; fi
             echo "::warning::npm audit signatures failed (attempt $attempt of 3)."
             sleep $((attempt * 20))
           done

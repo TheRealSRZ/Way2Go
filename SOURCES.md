@@ -533,6 +533,12 @@ For [way2go.fyi](https://way2go.fyi).
 - MinGW-w64. (n.d.). *MinGW-w64*. Retrieved December 25, 2026, from <https://www.mingw-w64.org/><br>
   **Used for:** Checking the Windows code from Linux.
 
+- npm. (2026, November 13). *`npm audit signatures` intermittently fails with EMISSINGSIGNATUREKEY* (Issue #10300). GitHub. <https://github.com/npm/cli/issues/10300><br>
+  **Used for:** Why the website check failed on and off.
+
+- npm. (2026, November 18). *npm* (Version 11.21.3) [Computer software]. npm. <https://www.npmjs.com/package/npm/v/11.21.3><br>
+  **Used for:** Checking the signatures of the website's packages.
+
 - Python Software Foundation. (n.d.). *zipfile: Work with ZIP archives*. Retrieved December 26, 2026, from <https://docs.python.org/3/library/zipfile.html><br>
   **Used for:** The same check with a second program.
 
