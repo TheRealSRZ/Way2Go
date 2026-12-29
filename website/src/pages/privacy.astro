@@ -21,7 +21,7 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
       share. They never pass through a server run by Way2Go or anyone else.
     </p>
     <p data-i18n="privacy.this-page-describes-version">
-      This page describes version 0.5.0. In 0.2.1 and older, the Android app read QR codes with
+      This page describes version 0.6.0. In 0.2.1 and older, the Android app read QR codes with
       Google's ML Kit library, which contains Google's own usage reporting and may contact Google
       when your phone is online. It never got your files. Version 0.3.0 no longer includes it.
     </p>
@@ -63,8 +63,8 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
       <li data-i18n="privacy.settings-device-name-where">
         <strong>Settings:</strong> device name, where received files go, whether a PIN is set (not
         the PIN), theme, language, history on or off and how long to keep it, receiving on or off,
-        "Only accept from trusted devices", "Check for new versions", and whether you have seen the
-        first-time guide. On Windows also what closing the window does, and notifications on or off.
+        "Only accept from trusted devices", "Hide this device", "Check for new versions", and whether
+        you have seen the first-time guide. On Windows also what closing the window does, and notifications on or off.
       </li>
       <li data-i18n="privacy.update-checks-only-after">
         <strong>Update checks,</strong> only after the first one: when Way2Go last asked, the version
@@ -72,8 +72,8 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
       </li>
       <li data-i18n="privacy.trusted-devices-for-each">
         <strong>Trusted devices:</strong> for each device you verified, its public fingerprint, the
-        name it last used, a nickname if you set one, its kind and when you verified it. At most
-        100. Verification codes are never stored.
+        name it last used, a nickname if you set one, its kind, when you verified it, and whether
+        its files are accepted automatically. At most 100. Verification codes are never stored.
       </li>
       <li data-i18n="privacy.groups-if-you-save">
         <strong>Groups,</strong> if you save any: the name of the group, and for each device in it its
@@ -83,7 +83,7 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
       <li data-i18n="privacy.history-if-turned-on">
         <strong>History,</strong> if turned on: for each finished transfer, the time, sent or
         received, the other device's name, the name of the first file or folder, the number of
-        files, the total size and how it ended. At most 200 entries, kept forever, for 30 days or
+        files, how many of them the receiving device already had, the total size and how it ended. At most 200 entries, kept forever, for 30 days or
         for 7 days, as you choose. Never file paths, IP addresses or fingerprints. For text, only that
         it was text. For someone who downloaded with a browser, the kind of browser as the name, such
         as "Safari (iPhone)".
@@ -155,11 +155,22 @@ const repo = 'https://github.com/TheRealSRZ/Way2Go';
         still uses these when looking for other devices, but marks itself as not receiving and
         accepts no connections.
       </li>
+      <li data-i18n="privacy.with-hide-this-device">
+        With <strong>Hide this device</strong> on, Way2Go announces nothing and tells only devices you
+        trust who it is, anyone while your QR code is on screen, and someone whose transfer is running or
+        ended in the last few minutes. Others can still see that some device uses this address. When you
+        send, the receiver learns who you are, as always.
+      </li>
       <li data-i18n="privacy.when-you-send-the">
-        When you send, the receiver sees the names, folders and sizes of the files on offer, then
+        When you send, the receiver gets the names, folders, sizes and dates of the files on offer, then
         the files, over post-quantum encrypted connections, and your PIN entry if it asked for one.
-        Nothing is saved until the receiver accepts. From version 0.2.1, a receiver you haven't
+        Nothing is saved until the receiver accepts, or if they chose to accept files from your device
+        automatically. From version 0.2.1, a receiver you haven't
         verified yet gets only your device's name and type until you confirm that the codes match.
+      </li>
+      <li data-i18n="privacy.if-two-devices-trust">
+        If two devices trust each other, the sender learns which of the files the receiver already has
+        once the transfer is accepted, because those are not sent again.
       </li>
       <li data-i18n="privacy.when-you-send-text">
         When you send text, it reaches the other device along with the request, over the same protected

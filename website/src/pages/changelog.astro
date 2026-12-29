@@ -19,16 +19,17 @@ const docs = `${repo}/blob/main/docs`;
     </p>
   </section>
 
-  <article class="release" id="v0.5.0">
+  <article class="release" id="v0.6.0">
     <div class="release-head">
-      <h2 data-i18n="changelog.version-0-5-0">Version 0.5.0</h2>
+      <h2 data-i18n="changelog.version-0-6-0">Version 0.6.0</h2>
       <span class="release-tag" data-i18n="changelog.latest">Latest</span>
       <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
     </div>
-    <p class="lead" data-i18n="changelog.version-0-5-0-sends">
-      Version 0.5.0 sends the same files or text to several devices at once, and remembers groups of
-      devices you often send to. Only the sending device needs it: it works with devices that have
-      0.2.1 to 0.4.1.
+    <p class="lead" data-i18n="changelog.version-0-6-0-keeps">
+      Version 0.6.0 keeps the dates of your files, skips files that are already there, can accept files
+      from devices you choose without asking, and can hide a device on public Wi-Fi. It works with devices
+      that have 0.2.1 to 0.5.0. Keeping dates, and skipping files before they are sent, need the new
+      version on both sides.
     </p>
 
     <div class="callout">
@@ -41,6 +42,69 @@ const docs = `${repo}/blob/main/docs`;
         </p>
       </div>
     </div>
+
+    <h3 data-i18n="changelog.everywhere">Everywhere</h3>
+    <ul>
+      <li data-i18n="changelog.accept-files-automatically">
+        <strong>Accept files automatically</strong> from a trusted device you choose, in Settings under
+        Trusted devices. It is off for every device until you turn it on. Way2Go still asks about text,
+        about programs, scripts and similar files, and when storage space is getting low. A PIN still
+        counts.
+      </li>
+      <li data-i18n="changelog.hide-this-device">
+        <strong>Hide this device,</strong> in Settings, for public Wi-Fi: nearby devices no longer see its
+        name or fingerprint. You can still send. Devices you trust can send to you if they know the
+        address, and others while your QR code is on screen. Hidden is not undetectable: others can still
+        see that some device uses this address.
+      </li>
+      <li data-i18n="changelog.files-keep-the-date">
+        Files keep the date they were last changed, so received photos sort by when they were taken or
+        edited and not by when they arrived. On Android this includes files you pick or share from other
+        apps, if that app tells the date.
+      </li>
+      <li data-i18n="changelog.a-file-that-is-already">
+        A file that is already in the save folder with the same name and content is not saved a second
+        time as <code>photo (1).jpg</code>, up to 1 GB per file, or 256 MB from a device you do not trust.
+        Between devices that trust each other, such files are not even sent.
+      </li>
+      <li data-i18n="changelog.a-sender-that-stopped">
+        A sender that stopped in the middle can start again at once, without hearing that the other device
+        is busy.
+      </li>
+      <li data-i18n="changelog.a-device-you-removed">
+        A device you removed from the trusted ones can no longer come back when its name changes at the
+        same moment.
+      </li>
+    </ul>
+
+    <h3 data-i18n="changelog.security">Security</h3>
+    <ul>
+      <li data-i18n="changelog.files-from-devices-you">
+        Windows: files from devices you do not trust are marked as downloaded, so that SmartScreen and
+        Office's Protected View check them when you open them. Drives formatted as FAT or exFAT cannot
+        store the mark.
+      </li>
+      <li data-i18n="changelog.every-connection-now-uses">
+        Every connection now uses a new throwaway certificate, so a device can no longer be recognised
+        by it.
+      </li>
+      <li data-i18n="changelog.if-the-settings-cannot">
+        If the settings cannot be read, Way2Go starts hidden and accepts nothing automatically until you
+        have checked them.
+      </li>
+    </ul>
+  </article>
+
+  <article class="release" id="v0.5.0">
+    <div class="release-head">
+      <h2 data-i18n="changelog.version-0-5-0">Version 0.5.0</h2>
+      <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
+    </div>
+    <p class="lead" data-i18n="changelog.version-0-5-0-sends">
+      Version 0.5.0 sends the same files or text to several devices at once, and remembers groups of
+      devices you often send to. Only the sending device needs it: it works with devices that have
+      0.2.1 to 0.4.1.
+    </p>
 
     <h3 data-i18n="changelog.everywhere">Everywhere</h3>
     <ul>
