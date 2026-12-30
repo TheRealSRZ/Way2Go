@@ -81,7 +81,8 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - run: flutter pub get
+      # Stops if a package's content is not what pubspec.lock says.
+      - run: flutter pub get --enforce-lockfile
       - run: dart format --output=none --set-exit-if-changed lib test integration_test
       - run: flutter analyze
       - run: flutter test
@@ -170,6 +171,9 @@ jobs:
       - name: Build Windows app
         working-directory: app
         run: flutter build windows --release
+      - name: Start the app
+        shell: pwsh
+        run: tool\smoke\windows-start.ps1 -Folder app\build\windows\x64\runner\Release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: way2go-windows-x64

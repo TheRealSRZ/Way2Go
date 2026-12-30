@@ -33,6 +33,10 @@ dependencies:
     path: "$BUILD_TOOL_PKG_DIR"
 EOF
 
+# Way2Go: pub ignores the lockfile of a path dependency, so without this copy it would pick the
+# newest version of every indirect dependency, which nobody has reviewed.
+cp "$BUILD_TOOL_PKG_DIR/pubspec.lock" pubspec.lock
+
 mkdir -p "bin"
 
 cat << EOF > "bin/build_tool_runner.dart"

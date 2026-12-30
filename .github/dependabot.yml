@@ -18,6 +18,16 @@ updates:
       interval: weekly
     cooldown:
       default-days: 5
+  # The Android build plugins and libraries, such as CameraX.
+  - package-ecosystem: gradle
+    directory: /app/android
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    groups:
+      android:
+        patterns: ["*"]
   - package-ecosystem: npm
     directory: /website
     schedule:

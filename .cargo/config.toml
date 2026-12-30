@@ -1,0 +1,5 @@
+# Control Flow Guard for the Windows builds, also for the C code of the crypto library: a corrupted
+# function pointer ends the program instead of running other code. It is set here so that the tests
+# run with it too. A RUSTFLAGS variable replaces this setting.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "control-flow-guard"]
