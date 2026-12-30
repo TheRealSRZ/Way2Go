@@ -14,8 +14,8 @@ as practical, and reporters are credited unless they prefer not to be.
 
 ## Scope
 
-In scope: the Rust core, the Flutter app, the protocol and crypto design in `docs/`, and the
-release pipeline. The design is documented in [docs/crypto.md](docs/crypto.md), and the
+In scope: the Rust core, the Flutter app, the protocol and crypto design in `docs/`, the release
+pipeline, and the website [way2go.fyi](https://way2go.fyi) (`website/`). The design is documented in [docs/crypto.md](docs/crypto.md), and the
 project's own threat model and security review, with known open findings, in
 [docs/threat-model.md](docs/threat-model.md). That review was done by the project itself; Way2Go
 has not had an independent security audit yet.
@@ -37,5 +37,6 @@ attestation. With the GitHub CLI you can check that a file was built by this rep
 workflow:
 
 ```
-gh attestation verify Way2Go-windows-x64-portable.zip --repo TheRealSRZ/Way2Go
+gh attestation verify Way2Go-windows-x64-portable.zip --repo TheRealSRZ/Way2Go \
+  --signer-workflow TheRealSRZ/Way2Go/.github/workflows/release.yml
 ```
