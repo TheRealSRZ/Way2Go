@@ -19,17 +19,16 @@ const docs = `${repo}/blob/main/docs`;
     </p>
   </section>
 
-  <article class="release" id="v0.6.0">
+  <article class="release" id="v0.6.1">
     <div class="release-head">
-      <h2 data-i18n="changelog.version-0-6-0">Version 0.6.0</h2>
+      <h2 data-i18n="changelog.version-0-6-1">Version 0.6.1</h2>
       <span class="release-tag" data-i18n="changelog.latest">Latest</span>
       <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
     </div>
-    <p class="lead" data-i18n="changelog.version-0-6-0-keeps">
-      Version 0.6.0 keeps the dates of your files, skips files that are already there, can accept files
-      from devices you choose without asking, and can hide a device on public Wi-Fi. It works with devices
-      that have 0.2.1 to 0.5.0. Keeping dates, and skipping files before they are sent, need the new
-      version on both sides.
+    <p class="lead" data-i18n="changelog.version-0-6-1-makes">
+      Version 0.6.1 makes Way2Go safer: it fixes nearly everything a security review of 0.6.0 found.
+      The review found nothing critical or high, but please update all your devices. Nothing changes in how you use
+      Way2Go, and it works with devices that have 0.2.1 to 0.6.0.
     </p>
 
     <div class="callout">
@@ -42,6 +41,60 @@ const docs = `${repo}/blob/main/docs`;
         </p>
       </div>
     </div>
+
+    <h3 data-i18n="changelog.everywhere">Everywhere</h3>
+    <ul>
+      <li data-i18n="changelog.nobody-on-the-same">
+        Nobody on the same Wi-Fi can fill your home screen any more with notices about devices that need
+        another version.
+      </li>
+      <li data-i18n="changelog.the-buttons-that-confirm">
+        The buttons that confirm a code ignore taps in the first half second, so a stray tap cannot trust
+        a device. A double click on Accept no longer cancels the transfer.
+      </li>
+      <li data-i18n="changelog.a-sender-can-no">
+        A sender can no longer leave your device busy by breaking off, or find out before you accept
+        whether a certain file is in your save folder.
+      </li>
+      <li data-i18n="changelog.way2go-points-out-more">Way2Go points out more kinds of files that can run programs.</li>
+      <li data-i18n="changelog.settings-changed-quickly">
+        Settings changed quickly one after the other all count, and Way2Go never replaces its identity
+        without asking you.
+      </li>
+    </ul>
+
+    <h3 data-i18n="changelog.windows">Windows</h3>
+    <ul>
+      <li data-i18n="changelog.way2go-loads-program-parts">
+        Way2Go loads program parts only from its own folder and from Windows, and stops if an attack
+        makes it run unexpected code.
+      </li>
+      <li data-i18n="changelog.sending-the-same-files">
+        Sending the same files again right after a broken transfer no longer fails now and then.
+      </li>
+    </ul>
+
+    <h3 data-i18n="changelog.android">Android</h3>
+    <ul>
+      <li data-i18n="changelog.other-apps-can-no">On Android 12 and newer, other apps can no longer draw over Way2Go.</li>
+      <li data-i18n="changelog.way2go-no-longer-writes">Way2Go no longer writes connection details to the phone's system log.</li>
+    </ul>
+    <p data-i18n="changelog.every-finding-and-what">
+      Every finding, and what is still open, is in the <a href={`${docs}/threat-model.md`}>threat model</a>.
+    </p>
+  </article>
+
+  <article class="release" id="v0.6.0">
+    <div class="release-head">
+      <h2 data-i18n="changelog.version-0-6-0">Version 0.6.0</h2>
+      <span class="release-date" data-i18n="changelog.december-2026">December 2026</span>
+    </div>
+    <p class="lead" data-i18n="changelog.version-0-6-0-keeps">
+      Version 0.6.0 keeps the dates of your files, skips files that are already there, can accept files
+      from devices you choose without asking, and can hide a device on public Wi-Fi. It works with devices
+      that have 0.2.1 to 0.5.0. Keeping dates, and skipping files before they are sent, need the new
+      version on both sides.
+    </p>
 
     <h3 data-i18n="changelog.everywhere">Everywhere</h3>
     <ul>
