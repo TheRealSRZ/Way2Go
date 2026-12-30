@@ -142,7 +142,7 @@ What has to happen in this repository first, in a later version:
 1. The release workflow also builds APKs with `--split-per-abi --dart-define=WAY2GO_UPDATE_CHECK=false`,
    signs them like the others and publishes them, for example as `Way2Go-android-fdroid-arm64-v8a.apk`.
    They are separate files because F-Droid's build has no update check.
-2. The workflow uses a fixed Rust version, the same as the recipe, instead of the newest one.
+2. Done after 0.6.0: the workflow uses a fixed Rust version, and the recipe reads it from there.
 3. The APKs are signed with `apksigner` from build-tools 34. F-Droid's documentation says that signatures
    made by version 35 and later cannot be compared.
 4. The recipe gets a `binary:` line for each build, and `AllowedAPKSigningKeys` (the value is in its
@@ -227,8 +227,8 @@ builds it in its next round, so F-Droid users get a release some days after GitH
 2. Add "what's new" texts of at most 500 characters: `changelogs/<version code>.txt` for the digits 1, 2
    and 3, in `en-US`, `ms-MY` and `zh-CN` (three copies of the same text). The release workflow stops if one is
    missing.
-3. If the Rust version changed, change it in the recipe on GitLab too. The Flutter version is read from
-   `release.yml`.
+
+The recipe reads the Flutter and Rust versions from `release.yml`.
 
 If F-Droid finds a problem, it opens an issue or skips the version; its build log shows why.
 

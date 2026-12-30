@@ -34,9 +34,12 @@ publishing.
 - Complete version information on `way2go.exe`, `way2go_bridge.dll` and the installer: product
   name, company, description, copyright and version, the same across all three. The release
   checks the product name and version before anything ships.
-- The app folder may hold only `way2go.exe`, DLLs and Flutter's `data` folder. Build leftovers
-  (debug symbols, import libraries) are removed, and anything else fails the build. The portable
+- The app folder may hold only `way2go.exe`, the six DLLs on the release workflow's list and Flutter's `data`
+  folder. Build leftovers (debug symbols, import libraries, a library only Android needs) are removed, and
+  anything else fails the build. The portable
   zip and the installer both ship exactly this folder.
+- Way2Go's own files are built with ASLR, DEP and Control Flow Guard. The build checks that, and starts the
+  finished app once: it must open its window, listen for devices and load no library from another folder.
 - The Visual C++ runtime DLLs are Microsoft's redistributable copies, and the build checks that
   they carry a valid Microsoft signature.
 - The installer (Inno Setup) names its publisher, shows the GPL licence, and has a normal
@@ -69,8 +72,9 @@ publishing.
   `CHANGE_WIFI_MULTICAST_STATE`, and `ACCESS_LOCAL_NETWORK`, which Android 17 and newer ask the user
   about), `CAMERA` (QR pairing, asked for when the scanner opens),
   `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_CONNECTED_DEVICE` with `WAKE_LOCK` (transfers keep
-  running with the screen off, only while a transfer is active) and `POST_NOTIFICATIONS`
-  (progress and incoming files). Way2Go asks for none of the permissions Play Protect treats as
+  running with the screen off, only while a transfer is active), `POST_NOTIFICATIONS`
+  (progress and incoming files) and `HIDE_OVERLAY_WINDOWS` (keeps other apps from drawing over Way2Go; granted
+  without asking). Way2Go asks for none of the permissions Play Protect treats as
   high-risk (SMS, accessibility, notification access).
 - The only components other apps can start are the launcher activity. The background-transfer
   service is not exported.
@@ -142,7 +146,8 @@ release, and check downloads as below.
    [GitHub CLI](https://cli.github.com/):
 
    ```
-   gh attestation verify Way2Go-windows-x64-portable.zip --repo TheRealSRZ/Way2Go
+   gh attestation verify Way2Go-windows-x64-portable.zip --repo TheRealSRZ/Way2Go \
+     --signer-workflow TheRealSRZ/Way2Go/.github/workflows/release.yml
    ```
 
    It prints the workflow, commit and tag that produced the file. Any change to the file makes

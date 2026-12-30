@@ -6,7 +6,7 @@
 > what we think the risks are, and tell us where it is wrong: see [SECURITY.md](../SECURITY.md).
 
 Last reviewed: December 2026, for v0.3.2 (the code and the published Windows and Android files) and for
-the changes in v0.6.0 (the code). Design details: [crypto.md](crypto.md) and
+v0.6.0 (the code, the published files, the libraries, the website and the release workflows). Design details: [crypto.md](crypto.md) and
 [protocol.md](protocol.md).
 
 ## Contents
@@ -183,6 +183,13 @@ to the table in section 5.
   *Residual risk:* whoever uses that device can put files here unasked, down to the last free GiB, and what is not
   recognised as risky (4.17), such as an archive, is saved like a photo. Removing trust does not stop a transfer
   that is already running.
+- **Review of v0.6.0:** a question to the user now ends by itself after 3 minutes. Accepted offers no longer
+  count towards the limit for everyone, which let someone with many addresses keep the user's own devices from
+  asking. A connection that broke right after a file with a wrong hash left the receiver "busy" until its user
+  cancelled (W2G-35). The PIN is left out of debug output. **Codes match**, on both sides, ignores taps in the
+  first half second like **Accept**, and a double click on **Accept** no longer cancels the transfer (W2G-33).
+  A trusted device that may send without asking can also learn which files are in the save folder, by offering
+  names and hashes, without anyone at the screen.
 
 ### 4.6 Discovery (`core/src/discovery.rs`, `core/src/scan.rs`)
 
@@ -231,6 +238,9 @@ to the table in section 5.
     everyone who connects gets an answer (not with "only trusted" on). For 3 minutes after its transfer ended, that
     sender can still learn how it ended. Sending is not hidden: whoever answers at the address learns this device's
     fingerprint. Lists of other devices keep it for up to 16 seconds.
+- **Review of v0.6.0:** a device that says it needs another version was listed and shown without a limit, so
+  one device on the network could fill the home screen and the memory with them. Now at most a few are kept, and
+  their texts are cleaned and cut (W2G-32).
 
 ### 4.7 Malformed input and resource exhaustion
 
@@ -282,10 +292,14 @@ to the table in section 5.
 - **v0.6.0, files that are already there** ([protocol.md](protocol.md), `server/same.rs`): a new request of at most
   128 entries and 32 KiB. Each file is compared once per session, lookups stop after 2 seconds, and reading stops
   when the transfer is cancelled, so a peer cannot make the other side read without end.
+- **Review of v0.6.0:** discovery is stricter than the receiver: it does not count 100.64.0.0/10 as nearby
+  unless the device itself is on such a network. Way2Go also does not connect *to* internet addresses any more,
+  which a pairing link could name. Text from the other device is cleaned and cut in every error message.
 
 ### 4.8 File system (`core/src/transfer/paths.rs`, server)
 
-- **Threats:** T/E (path traversal, overwriting, reserved names, symlinks), D (disk filling).
+- **Threats:** T/E (path traversal, overwriting, reserved names, symlinks), D (disk filling), I (finding out what
+  is in the save folder).
 - **Controls (v0.1):** names from the network are validated against Windows and Unix rules and
   rejected, never rewritten; unique names; data goes to a `.way2go-part` file and is renamed only
   after its SHA-256 matches.
@@ -324,6 +338,9 @@ to the table in section 5.
     answer comes after a time that depends only on the file's size, but load on the disk or processor can still leave
     small differences. Each try is a file in a transfer the user accepted. A receiver can falsely claim to have a
     file, as it could always claim to have saved one.
+- **Review of v0.6.0:** an offered folder with the name of a file that is already there was refused, which told
+  the sender, before anyone accepted, that the file exists. It now goes to a numbered folder (`pay (1).pdf`), and
+  links are still refused (W2G-36). Names that are too long for the disk are cut instead of failing.
 
 ### 4.9 Local storage of keys, settings and history
 
@@ -348,6 +365,15 @@ to the table in section 5.
   folder, without a MAC: accepted under A4 for now. The user's groups of devices (v0.5) are in `groups.json`
   next to it. Being in a group vouches for nobody: a device that is not trusted still has its code compared,
   one code at a time, and one that uses a trusted device's name with another identity can't be ticked.
+- **Review of v0.6.0:**
+  - If the record of the identity was damaged *and* secure storage came back empty, a new identity was made
+    without a word. The app now asks (W2G-37). **Reset identity** also works after Android has lost its key, and the
+    app overwrites its own copy of the secret after the start (part of W2G-12).
+  - Two settings changed quickly one after the other could undo each other, also **Only accept from trusted
+    devices** (W2G-37). A damaged settings file is kept as `.bak` when it is replaced.
+  - *Open, W2G-44:* on Windows the storage plugin writes its file in place. If the PC loses power or the disk is
+    full at that moment, the identity can be lost. This happens only when a PIN or the identity is saved, and the app
+    then says so and asks. A fix belongs in the plugin.
 
 ### 4.10 Files and text from other apps (`ShareReceiver.kt`, `drop_target.cpp`)
 
@@ -365,6 +391,10 @@ to the table in section 5.
   without invisible characters, before the user picks a device.
 - **Residual risk:** any app can bring Way2Go to the front with files of its choice; the user must
   notice that they did not share them.
+- **Review of v0.6.0 (Android):** an app that shares a file and never delivers it no longer holds up the shares
+  of others, very long names no longer keep the phone busy, and options for Flutter in an incoming intent are
+  ignored. On Android 12 and newer, other apps cannot draw over Way2Go (W2G-40). Older versions
+  have no way for an app to ask for that.
 
 ### 4.11 Notifications and running in the background (`notices.dart`, `tray_icon.cpp`, `single_instance.cpp`)
 
@@ -389,13 +419,17 @@ to the table in section 5.
 
 ### 4.12 Logging
 
-- **Controls:** the core does not log; history is minimal; `Debug` output of identities shows
+- **Controls:** the core does not log itself; history is minimal; `Debug` output of identities shows
   only the fingerprint and never secret keys; errors carry no tokens, PINs or keys.
 - **Residual risk:** rustls's `logging` feature is on; with a debug logger installed it logs
   handshake steps (no secrets; no key log file is configured). Error strings for invalid paths
   include the offending file name, which the sender chose.
 - **Status:** good; drop the rustls `logging` feature in release builds when convenient.
 - **Status after v0.2:** unchanged; the rustls `logging` feature is still on.
+- **Review of v0.6.0:** the published Android app did have a logger: the bridge library installs one by default,
+  at the most detailed level. TLS handshakes, with the certificates in them, went to the system log, which other
+  apps cannot read but a connected computer can. No keys, PINs, file names or contents (W2G-39). Released apps now
+  have no logger.
 
 ### 4.13 Supply chain and release integrity
 
@@ -422,6 +456,13 @@ to the table in section 5.
   (W2G-24). The Gradle download is checked against its published SHA-256, and Dart package
   updates wait 5 days like the others. Windows signing through SignPath is deliberately
   deferred by the maintainer, so SmartScreen and antivirus warnings remain likely until then.
+- **Review of v0.6.0:** the build tool for the Rust library ignored its lockfile, so seven of its packages were
+  whatever was newest on the day of the release (W2G-34). The compiler was not fixed either, a package with
+  other content than its lockfile says only gave a warning, and the Cloudflare token was in the same job as all of
+  the website's build code (W2G-41). All four are fixed. An unused library, `dartjni.dll`, is no longer in the
+  Windows zip, and its folder may hold only the DLLs on a list. Every Windows build is started once before it can be
+  published. Still open: Gradle's libraries come over HTTPS from Google and Maven without a list of checksums, and
+  the signing secrets are available to every tag that starts with `v` (W2G-45).
 
 ### 4.14 Text and links from other devices (`link.rs`, `plain_text.rs`, `TextTools.kt`)
 
@@ -517,7 +558,8 @@ while its screen is open. Why it is weaker than a transfer is explained in
   shared network, someone can still fill the connections meant for people without the code, or use up
   the 1,000 wrong codes a minute from many addresses, so that nobody new gets in. On Windows, closing
   the window can hide Way2Go in the notification area while the page stays open, until it is unused for
-  30 minutes.
+  30 minutes. Whoever has the code can also sign out other browsers by opening many sessions, as only 64 are
+  kept.
 - **Status:** good for what it is; use the app on both sides where it matters.
 
 ### 4.16 Android's local network permission (`LocalNetworkAccess.kt`, `local_network.dart`)
@@ -540,7 +582,8 @@ while its screen is open. Why it is weaker than a transfer is explained in
 - **Controls:** the receiver's own core looks at the last extension of each name, after the same Unicode
   normalisation as the path rules, and compares it with fixed lists of programs, scripts, shortcuts,
   Android apps, Office files with macros and disk images. The lists follow what Outlook, Defender,
-  Edge and Chromium block or warn about. Before accepting, the user sees how many there are, of what
+  Edge and Chromium block or warn about. The review of v0.6.0 added 21 endings, such as `.ppkg`, `.udl`, `.wcx`
+  and more kinds of Access files, and invisible characters can no longer hide that a name is disguised. Before accepting, the user sees how many there are, of what
   kind and what to do, and those files come first in the list, the deceptive ones on top. The marks
   stay after the transfer. Each new offer starts at the top of the screen, where the warning is, and
   for a deceptive name from an untrusted device **Accept** does not stand out. The sender has no say in it: nothing about this is on the network. The
@@ -558,7 +601,7 @@ while its screen is open. Why it is weaker than a transfer is explained in
 ## 5. Findings and their status
 
 Severity is for v0.1 for W2G-01 to W2G-15, and for v0.2.0 from W2G-16 on, which a second review
-found after that release. Check the [changelog](../CHANGELOG.md) for what shipped in which version.
+found after that release. W2G-32 and later are from the review of v0.6.0. Check the [changelog](../CHANGELOG.md) for what shipped in which version.
 
 | Id | Area | Finding | Severity | Status |
 | --- | --- | --- | --- | --- |
@@ -573,7 +616,7 @@ found after that release. Check the [changelog](../CHANGELOG.md) for what shippe
 | W2G-09 | Discovery | First hello for a fingerprint wins; squatting hides a device. | Low | Mostly fixed in v0.2 (contested fingerprints are checked over a secure connection) |
 | W2G-10 | Discovery | Weak reflection: reply limit per address and port, any source. | Low | Fixed in v0.2 (replies per IP, global cap, private addresses only) |
 | W2G-11 | Receiver | Authenticated idle keep-alive connections have no idle timeout. | Low | Fixed in v0.2 (20 s idle timeout) |
-| W2G-12 | Bridge | Identity secret crosses FFI as a plain byte list; not wiped. | Low | Open |
+| W2G-12 | Bridge | Identity secret crosses FFI as a plain byte list; not wiped. | Low | Partly fixed after v0.6.0 (the app overwrites its copy after the start; the bridge's own copies remain) |
 | W2G-13 | Release | Release and website workflows use tag-pinned actions near secrets. | Medium | Fixed in v0.2 (all workflows SHA-pinned) |
 | W2G-14 | TLS | Resumption/tickets on by default; any signature scheme accepted for the session certificate. | Info | Fixed in v0.2 |
 | W2G-15 | Parsing | Hex decoding accepted a leading `+`; bidi controls allowed in device names; pairing links could name broadcast, multicast or port 0. | Low | Fixed in v0.2 |
@@ -590,9 +633,23 @@ found after that release. Check the [changelog](../CHANGELOG.md) for what shippe
 | W2G-26 | App | The list of an offer cut long names off at the end, which could hide `.exe`. | Low | Fixed in v0.3.3 (the end always shows; invisible characters removed) |
 | W2G-27 | Receiver | Connections from internet addresses were accepted where the device is reachable from there. | Low | Fixed in v0.3.3 (closed before the handshake) |
 | W2G-28 | Windows | Received files do not carry the Mark of the Web, so SmartScreen and Protected View do not check them. | Low | Fixed in v0.6.0 for files from devices that are not trusted, on drives that can store it |
-| W2G-29 | Windows | The program's own files are built without Control Flow Guard and shadow stacks (ASLR, DEP and stack cookies are on). | Info | Open |
+| W2G-29 | Windows | The program's own files are built without Control Flow Guard and shadow stacks (ASLR, DEP and stack cookies are on). | Info | Control Flow Guard on after v0.6.0, also for the Rust and C code. Shadow stacks stay off: Flutter's engine does not support them yet |
 | W2G-30 | Privacy | On a shared network, everyone sees a device's name and a fingerprint that never changes. | Low | Fixed in v0.6.0 (hidden mode, off by default) |
 | W2G-31 | TLS | The throwaway certificate stayed the same while the receiver ran, so it could be recognised without its name. | Info | Fixed in v0.6.0 (new for each connection) |
+| W2G-32 | Discovery | Any device on the network could fill the home screen and memory with "needs another version" notices. | Medium | Fixed after v0.6.0 (few are kept, texts cut) |
+| W2G-33 | App | **Codes match** had no delay against a stray tap, so one could trust a device unseen. A double click on **Accept** cancelled the transfer. | Medium | Fixed after v0.6.0 |
+| W2G-34 | Release | The build tool for the Rust library ignored its lockfile, so unreviewed package versions ran while releases were built. | Medium | Fixed after v0.6.0 |
+| W2G-35 | Receiver | A sender could leave the receiver "busy" by dropping the connection after a file with a wrong hash. | Low | Fixed after v0.6.0 |
+| W2G-36 | Receiver | An offer could find out whether a file with a certain name is in the save folder, before anyone accepted. | Low | Fixed after v0.6.0 |
+| W2G-37 | App | The identity could be replaced without asking if its record was damaged and secure storage was empty; settings changed quickly could undo each other. | Low | Fixed after v0.6.0 |
+| W2G-38 | Windows | Way2Go looked for its library below the current folder before its own. Someone who gets the user to start it from a prepared folder could run code. | Low | Fixed after v0.6.0 (full path; no libraries from the current folder or `PATH`) |
+| W2G-39 | Android | Released apps wrote TLS handshakes, with certificates, to the system log. | Low | Fixed after v0.6.0 (no logger) |
+| W2G-40 | Android | Another app could draw over the accept and verify screens. | Low | Fixed after v0.6.0 on Android 12 and newer; not possible below |
+| W2G-41 | Release | The Rust compiler was not fixed; changed Dart packages gave only a warning; the Cloudflare token was in the job that runs the website's build code. | Low | Fixed after v0.6.0 |
+| W2G-42 | Website | Browsers were not told to use only https (HSTS), so the first request of each visit could be intercepted. | Low | Fixed after v0.6.0 (one year, `way2go.fyi` and `www`) |
+| W2G-43 | Command line | A fingerprint in a pairing link silently replaced the one given with `--expect`. | Low | Fixed after v0.6.0 (stops if they differ) |
+| W2G-44 | Windows | The secure storage plugin overwrites its file in place, so a power cut at that moment can lose the identity. | Low | Open (in the plugin) |
+| W2G-45 | Release | The signing and deployment secrets are not limited to a protected GitHub environment. | Low | Open (a setting of the GitHub repository) |
 
 ## 6. Assumptions and out of scope
 

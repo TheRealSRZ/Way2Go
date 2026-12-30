@@ -47,8 +47,8 @@ address finds a device when multicast is blocked. Implemented in
   `sig`, serialized as compact JSON with the fields in the order shown above.
 - `ed25519` lets a receiver check the signature. It cannot prove the fingerprint (that needs the
   ML-DSA-65 key too), so hellos are hints: nothing is trusted until the secure channel succeeds.
-  Once a fingerprint is heard with one key, hellos claiming it with another key are ignored until
-  it times out. Apps can also compare the key with a pinned device's stored identity.
+  If a fingerprint is heard with two keys, both are checked over a secure connection, and only the one that
+  proves the whole identity is listed. Apps can also compare the key with a pinned device's stored identity.
 - A device not heard from for 16 seconds is reported lost.
 - A hello with another `v` or `suite` is reported as "update needed" rather than ignored (at most
   once a minute per address).
@@ -76,8 +76,8 @@ answers with its signed identity and nonce, and the client reveals its nonce. Bo
 derive the per-session verification code. The messages, signatures and code are specified in
 [crypto.md](crypto.md#secure-channel). After that the connection carries HTTP/1.1. Every
 connection is authenticated separately; extra upload connections are pinned to the fingerprint
-the first one proved. The handshake and binding must finish within 15 seconds, and the binding
-exchange alone within 10 seconds.
+the first one proved. The client allows 10 seconds for all of it. The server allows 10 seconds for the
+handshake and 10 more for the binding.
 
 If the peer negotiates `way2go/1` (Way2Go 0.1), a 0.2 client stops before sending anything and
 reports that the other device must be updated; a 0.2 server answers the 0.1 hello with a suite of
