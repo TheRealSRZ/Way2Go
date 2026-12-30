@@ -142,7 +142,7 @@ What has to happen in this repository first, in a later version:
 1. The release workflow also builds APKs with `--split-per-abi --dart-define=WAY2GO_UPDATE_CHECK=false`,
    signs them like the others and publishes them, for example as `Way2Go-android-fdroid-arm64-v8a.apk`.
    They are separate files because F-Droid's build has no update check.
-2. Done after 0.6.0: the workflow uses a fixed Rust version, and the recipe reads it from there.
+2. Done in 0.6.1: the workflow uses a fixed Rust version, and the recipe reads it from there.
 3. The APKs are signed with `apksigner` from build-tools 34. F-Droid's documentation says that signatures
    made by version 35 and later cannot be compared.
 4. The recipe gets a `binary:` line for each build, and `AllowedAPKSigningKeys` (the value is in its
@@ -183,12 +183,12 @@ Android and F-Droid order versions by a number, the version code. From 0.3.0 it 
 **3000 + 10 x build number + a digit**, where the build number is the one after `+` in
 `app/pubspec.yaml`:
 
-| APK | Digit | For 0.6.0+11 |
+| APK | Digit | For 0.6.1+12 |
 | --- | --- | --- |
-| armeabi-v7a | 1 | 3111 |
-| arm64-v8a | 2 | 3112 |
-| x86_64 | 3 | 3113 |
-| universal | 4 | 3114 |
+| armeabi-v7a | 1 | 3121 |
+| arm64-v8a | 2 | 3122 |
+| x86_64 | 3 | 3123 |
+| universal | 4 | 3124 |
 
 This also fixes a trap on GitHub. In 0.2.1 the arm64 APK had code 2003 and the universal one 3, so
 moving from arm64 to a newer universal APK would have failed with "App not installed". Raise the build

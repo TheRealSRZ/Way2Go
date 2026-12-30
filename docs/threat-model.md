@@ -618,7 +618,7 @@ found after that release. W2G-32 and later are from the review of v0.6.0. Check 
 | W2G-09 | Discovery | First hello for a fingerprint wins; squatting hides a device. | Low | Mostly fixed in v0.2 (contested fingerprints are checked over a secure connection) |
 | W2G-10 | Discovery | Weak reflection: reply limit per address and port, any source. | Low | Fixed in v0.2 (replies per IP, global cap, private addresses only) |
 | W2G-11 | Receiver | Authenticated idle keep-alive connections have no idle timeout. | Low | Fixed in v0.2 (20 s idle timeout) |
-| W2G-12 | Bridge | Identity secret crosses FFI as a plain byte list; not wiped. | Low | Partly fixed after v0.6.0 (the app overwrites its copy after the start; the bridge's own copies remain) |
+| W2G-12 | Bridge | Identity secret crosses FFI as a plain byte list; not wiped. | Low | Partly fixed in v0.6.1 (the app overwrites its copy after the start; the bridge's own copies remain) |
 | W2G-13 | Release | Release and website workflows use tag-pinned actions near secrets. | Medium | Fixed in v0.2 (all workflows SHA-pinned) |
 | W2G-14 | TLS | Resumption/tickets on by default; any signature scheme accepted for the session certificate. | Info | Fixed in v0.2 |
 | W2G-15 | Parsing | Hex decoding accepted a leading `+`; bidi controls allowed in device names; pairing links could name broadcast, multicast or port 0. | Low | Fixed in v0.2 |
@@ -635,21 +635,21 @@ found after that release. W2G-32 and later are from the review of v0.6.0. Check 
 | W2G-26 | App | The list of an offer cut long names off at the end, which could hide `.exe`. | Low | Fixed in v0.3.3 (the end always shows; invisible characters removed) |
 | W2G-27 | Receiver | Connections from internet addresses were accepted where the device is reachable from there. | Low | Fixed in v0.3.3 (closed before the handshake) |
 | W2G-28 | Windows | Received files do not carry the Mark of the Web, so SmartScreen and Protected View do not check them. | Low | Fixed in v0.6.0 for files from devices that are not trusted, on drives that can store it |
-| W2G-29 | Windows | The program's own files are built without Control Flow Guard and shadow stacks (ASLR, DEP and stack cookies are on). | Info | Control Flow Guard on after v0.6.0, also for the Rust and C code. Shadow stacks stay off: Flutter's engine does not support them yet |
+| W2G-29 | Windows | The program's own files are built without Control Flow Guard and shadow stacks (ASLR, DEP and stack cookies are on). | Info | Control Flow Guard on since v0.6.1, also for the Rust and C code. Shadow stacks stay off: Flutter's engine does not support them yet |
 | W2G-30 | Privacy | On a shared network, everyone sees a device's name and a fingerprint that never changes. | Low | Fixed in v0.6.0 (hidden mode, off by default) |
 | W2G-31 | TLS | The throwaway certificate stayed the same while the receiver ran, so it could be recognised without its name. | Info | Fixed in v0.6.0 (new for each connection) |
-| W2G-32 | Discovery | Any device on the network could fill the home screen and memory with "needs another version" notices. | Medium | Fixed after v0.6.0 (few are kept, texts cut) |
-| W2G-33 | App | **Codes match** had no delay against a stray tap, so one could trust a device unseen. A double click on **Accept** cancelled the transfer. | Medium | Fixed after v0.6.0 |
-| W2G-34 | Release | The build tool for the Rust library ignored its lockfile, so unreviewed package versions ran while releases were built. | Medium | Fixed after v0.6.0 |
-| W2G-35 | Receiver | A sender could leave the receiver "busy" by dropping the connection after a file with a wrong hash. | Low | Fixed after v0.6.0 |
-| W2G-36 | Receiver | An offer could find out whether a file with a certain name is in the save folder, before anyone accepted. | Low | Fixed after v0.6.0 |
-| W2G-37 | App | The identity could be replaced without asking if its record was damaged and secure storage was empty; settings changed quickly could undo each other. | Low | Fixed after v0.6.0 |
-| W2G-38 | Windows | Way2Go looked for its library below the current folder before its own. Someone who gets the user to start it from a prepared folder could run code. | Low | Fixed after v0.6.0 (full path; no libraries from the current folder or `PATH`) |
-| W2G-39 | Android | Released apps wrote TLS handshakes, with certificates, to the system log. | Low | Fixed after v0.6.0 (no logger) |
-| W2G-40 | Android | Another app could draw over the accept and verify screens. | Low | Fixed after v0.6.0 on Android 12 and newer; not possible below |
-| W2G-41 | Release | The Rust compiler was not fixed; changed Dart packages gave only a warning; the Cloudflare token was in the job that runs the website's build code. | Low | Fixed after v0.6.0 |
-| W2G-42 | Website | Browsers were not told to use only https (HSTS), so the first request of each visit could be intercepted. | Low | Fixed after v0.6.0 (one year, `way2go.fyi` and `www`) |
-| W2G-43 | Command line | A fingerprint in a pairing link silently replaced the one given with `--expect`. | Low | Fixed after v0.6.0 (stops if they differ) |
+| W2G-32 | Discovery | Any device on the network could fill the home screen and memory with "needs another version" notices. | Medium | Fixed in v0.6.1 (few are kept, texts cut) |
+| W2G-33 | App | **Codes match** had no delay against a stray tap, so one could trust a device unseen. A double click on **Accept** cancelled the transfer. | Medium | Fixed in v0.6.1 |
+| W2G-34 | Release | The build tool for the Rust library ignored its lockfile, so unreviewed package versions ran while releases were built. | Medium | Fixed in v0.6.1 |
+| W2G-35 | Receiver | A sender could leave the receiver "busy" by dropping the connection after a file with a wrong hash. | Low | Fixed in v0.6.1 |
+| W2G-36 | Receiver | An offer could find out whether a file with a certain name is in the save folder, before anyone accepted. | Low | Fixed in v0.6.1 |
+| W2G-37 | App | The identity could be replaced without asking if its record was damaged and secure storage was empty; settings changed quickly could undo each other. | Low | Fixed in v0.6.1 |
+| W2G-38 | Windows | Way2Go looked for its library below the current folder before its own. Someone who gets the user to start it from a prepared folder could run code. | Low | Fixed in v0.6.1 (full path; no libraries from the current folder or `PATH`) |
+| W2G-39 | Android | Released apps wrote TLS handshakes, with certificates, to the system log. | Low | Fixed in v0.6.1 (no logger) |
+| W2G-40 | Android | Another app could draw over the accept and verify screens. | Low | Fixed in v0.6.1 on Android 12 and newer; not possible below |
+| W2G-41 | Release | The Rust compiler was not fixed; changed Dart packages gave only a warning; the Cloudflare token was in the job that runs the website's build code. | Low | Fixed in v0.6.1 |
+| W2G-42 | Website | Browsers were not told to use only https (HSTS), so the first request of each visit could be intercepted. | Low | Fixed in December 2026 (one year, `way2go.fyi` and `www`) |
+| W2G-43 | Command line | A fingerprint in a pairing link silently replaced the one given with `--expect`. | Low | Fixed in v0.6.1 (stops if they differ) |
 | W2G-44 | Windows | The secure storage plugin overwrites its file in place, so a power cut at that moment can lose the identity. | Low | Open (in the plugin) |
 | W2G-45 | Release | The signing and deployment secrets are not limited to a protected GitHub environment. | Low | Open (the workflows are ready; the secrets have to be moved in the GitHub settings) |
 
