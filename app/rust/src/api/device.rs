@@ -43,5 +43,11 @@ pub fn crypto_suite_summary() -> String {
 
 #[frb(init)]
 pub fn init_app() {
-    flutter_rust_bridge::setup_default_user_utils();
+    // The default logs everything, also in released apps. The TLS library then writes every
+    // handshake to Android's system log, certificates included.
+    if cfg!(debug_assertions) {
+        flutter_rust_bridge::setup_default_user_utils();
+    } else {
+        flutter_rust_bridge::setup_backtrace();
+    }
 }

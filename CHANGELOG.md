@@ -2,6 +2,43 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
+## Unreleased
+
+### Security
+
+Results of a review of 0.6.0: the apps, the website, the release workflows and all libraries. It found nothing
+critical or high. The numbers are those of the [threat model](docs/threat-model.md#5-findings-and-their-status).
+
+- A device on the same network can no longer fill the home screen with "needs another version" notices
+  (W2G-32).
+- **Codes match** ignores taps in the first half second, as **Accept** does, so a stray tap cannot trust a device.
+  A double click on **Accept** no longer cancels the transfer (W2G-33).
+- A sender can no longer leave this device "busy" by breaking off after a damaged file (W2G-35), or find out
+  before you accept whether a certain file is in the save folder (W2G-36).
+- Way2Go never replaces its identity without asking, and settings changed quickly one after the other all count
+  (W2G-37).
+- Windows: Way2Go loads its libraries only from its own folder and from Windows (W2G-38), and stops if an attack
+  makes it jump to unexpected code (Control Flow Guard, W2G-29).
+- Android: connections are no longer written to the system log (W2G-39). On Android 12 and newer, other apps cannot
+  draw over Way2Go (W2G-40). An app that shares a file and never delivers it no longer holds up others.
+- More kinds of files that can run code are pointed out, such as `.ppkg`, `.udl` and `.wcx`.
+- Pairing links to addresses on the internet are refused. Nobody waits longer than 3 minutes for an answer.
+- Command line: stops if a link names another fingerprint than `--expect` (W2G-43).
+- Releases are built with a fixed Rust version and only with packages that match the lockfiles (W2G-34, W2G-41).
+- [way2go.fyi](https://way2go.fyi) tells browsers to use only https (W2G-42), and says in
+  [`security.txt`](https://way2go.fyi/.well-known/security.txt) how to report problems.
+
+### Fixed
+
+- **Reset identity** works after Android has lost its key, and Windows' secure storage can no longer keep Way2Go
+  from starting.
+- File names of more than about 240 bytes are shortened instead of failing.
+
+### Changed
+
+- The Windows zip no longer holds `dartjni.dll`, which was never used.
+- Updated the Android build plugin to 9.5.3, Guava to 33.8.0 and the website's build tools.
+
 ## 0.6.0
 
 Version 0.6.0 keeps the dates of your files, skips files that are already there, can accept files from

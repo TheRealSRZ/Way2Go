@@ -99,4 +99,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
     implementation("com.google.zxing:core:3.6.0")
+    constraints {
+        // CameraX brings 33.3.1, which has CVE-2026-102554. Way2Go does not use the code in question.
+        implementation("com.google.guava:guava:33.8.0-android")
+    }
 }

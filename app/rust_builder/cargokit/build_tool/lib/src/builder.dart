@@ -147,7 +147,12 @@ class RustBuilder {
   CargoBuildOptions? get _buildOptions =>
       environment.crateOptions.cargo[environment.configuration];
 
-  String get _toolchain => _buildOptions?.toolchain.name ?? 'stable';
+  // Way2Go: the release workflow sets the variable, so that a release is built with a known compiler
+  // and not with whatever is newest that day. packaging/fdroid replaces 'stable'.
+  String get _toolchain =>
+      Platform.environment['CARGOKIT_RUST_TOOLCHAIN'] ??
+      _buildOptions?.toolchain.name ??
+      'stable';
   String get _effectiveToolchain => _resolvedToolchain ?? _toolchain;
 
   /// Returns the path of directory containing build artifacts.
@@ -168,7 +173,8 @@ class RustBuilder {
         manifestPath,
         '-p',
         environment.crateInfo.packageName,
-        if (!environment.configuration.isDebug) '--release',
+        // Way2Go: only what Cargo.lock says.
+        if (!environment.configuration.isDebug) ...['--release', '--locked'],
         '--target',
         target.rust +
             ((target.android == null && environment.glibcVersion != null)

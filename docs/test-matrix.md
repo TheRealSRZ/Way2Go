@@ -420,6 +420,16 @@ Needs three devices, such as a PC, a laptop and a phone.
 | HM5 NV | Choose **Show this device** | Back in the other list within a few seconds | | |
 | CO1 NV | One device with 0.5.0, one with 0.6.0, both directions | Files arrive as before | | |
 
+## 33. Hardening after the review of v0.6.0
+
+| Id | Test | Expected | Result | Notes |
+| --- | --- | --- | --- | --- |
+| SR1 NV | Windows: unzip over the old version, start `way2go.exe`, send and receive a 1 GB file, drop files on the window | Everything as before. The identity and trusted devices are still there | | |
+| SR2 NV | Android 12 or newer: open Way2Go with a floating app (chat bubble, screen filter) on screen | The floating app disappears while Way2Go is in front, and comes back after | | |
+| SR3 NV | Android: update from 0.6.0, then share a photo, a folder's worth of photos and a link to Way2Go | Same identity and trusted devices. All shares arrive | | |
+| SR4 | Both: when the code appears, tap **Codes match** as fast as possible, then double click **Accept** | The first tap within half a second does nothing. The transfer runs | | |
+| SR5 | Settings: turn **Receive files**, **Only accept from trusted devices** and **Keep history** off and on quickly | All three end as last tapped, also after a restart | | |
+
 ## Sign-off
 
 | Item | Result | Notes |

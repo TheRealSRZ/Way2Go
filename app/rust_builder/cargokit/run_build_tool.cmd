@@ -28,6 +28,10 @@ set BUILD_TOOL_PKG_DIR_POSIX=%BUILD_TOOL_PKG_DIR:\=/%
     echo     path: %BUILD_TOOL_PKG_DIR_POSIX%
 ) >pubspec.yaml
 
+REM Way2Go: pub ignores the lockfile of a path dependency, so without this copy it would pick the
+REM newest version of every indirect dependency, which nobody has reviewed.
+copy /Y "%BUILD_TOOL_PKG_DIR%\pubspec.lock" pubspec.lock > nul
+
 if not exist bin (
     mkdir bin
 )

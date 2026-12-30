@@ -8,12 +8,12 @@ use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpStream;
 use tokio::time::{Instant, timeout};
-use way2go_core::transfer::{Connection, connect};
-use way2go_core::{DeviceInfo, DeviceType, Identity, Receiver, ReceiverConfig};
+use way2go_core::transfer::{Connection, FileOffer, OfferRequest, connect};
+use way2go_core::{DeviceInfo, DeviceType, Identity, Receiver, ReceiverConfig, ReceiverEvent};
 
 struct Server {
     receiver: Receiver,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 async fn server(adjust: impl FnOnce(&mut ReceiverConfig)) -> Server {
@@ -30,10 +30,7 @@ async fn server(adjust: impl FnOnce(&mut ReceiverConfig)) -> Server {
     )
     .await
     .unwrap();
-    Server {
-        receiver,
-        _dir: dir,
-    }
+    Server { receiver, dir }
 }
 
 /// Connects and checks the connection works with one request.
@@ -125,4 +122,104 @@ async fn idle_kept_alive_connections_are_closed() {
     // Going quiet for longer closes it.
     tokio::time::sleep(Duration::from_millis(1200)).await;
     assert!(conn.info().await.is_err(), "an idle connection stayed open");
+}
+
+fn one_file(size: u64) -> OfferRequest {
+    OfferRequest {
+        sender: DeviceInfo::new("Sender", DeviceType::Phone),
+        files: vec![FileOffer {
+            id: "1".into(),
+            name: "a.bin".into(),
+            size,
+            mime: None,
+            path: None,
+            modified: None,
+        }],
+        text: None,
+        pin: None,
+        features: vec!["resume".into()],
+    }
+}
+
+/// A receiver whose user accepts everything.
+async fn accepting(adjust: impl FnOnce(&mut ReceiverConfig)) -> Server {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = ReceiverConfig::new(
+        DeviceInfo::new("Receiver PC", DeviceType::Desktop),
+        dir.path(),
+    );
+    adjust(&mut config);
+    let (receiver, mut events) = Receiver::bind(
+        Arc::new(Identity::generate().unwrap()),
+        config,
+        SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+    )
+    .await
+    .unwrap();
+    tokio::spawn(async move {
+        while let Some(event) = events.recv().await {
+            if let ReceiverEvent::Offer(offer) = event {
+                offer.accept();
+            }
+        }
+    });
+    Server { receiver, dir }
+}
+
+#[tokio::test]
+async fn accepted_offers_do_not_lock_anyone_out() {
+    let s = accepting(|_| {}).await;
+    let me = Identity::generate().unwrap();
+    let mut conn = connect(&me, s.receiver.local_addr(), None).await.unwrap();
+    // More than the 20 unanswered questions a minute that lock everyone out.
+    for n in 0..25 {
+        let answer = conn.offer(&one_file(5)).await;
+        let session = answer.unwrap_or_else(|e| panic!("offer {n}: {e}")).session;
+        conn.cancel(&session).await.unwrap();
+    }
+}
+
+/// A sender whose connection drops while a file with the wrong hash is being deleted must not leave
+/// the receiver busy.
+#[test]
+fn a_drop_after_a_wrong_hash_frees_the_receiver() {
+    // One thread for blocking work, so that the test can keep the disk busy.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let s = accepting(|_| {}).await;
+        let source = s.dir.path().join("source");
+        std::fs::write(&source, b"hello").unwrap();
+        let addr = s.receiver.local_addr();
+        let me = Identity::generate().unwrap();
+        let mut conn = connect(&me, addr, None).await.unwrap();
+        let answer = conn.offer(&one_file(5)).await.unwrap();
+        let (session, token) = (answer.session, answer.tokens["1"].clone());
+        conn.upload(&session, "1", &token, &source, 5, Arc::new(|_| {}))
+            .await
+            .unwrap();
+
+        tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_millis(500)));
+        let complete = conn.complete(&session, "1", [0; 32]);
+        let _ = timeout(Duration::from_millis(200), complete).await;
+        drop(conn);
+        tokio::time::sleep(Duration::from_millis(600)).await;
+
+        // The same device may start over, unless one of its files counts as busy.
+        let mut again = connect(&me, addr, None).await.unwrap();
+        again.offer(&one_file(5)).await.unwrap();
+    });
+}
+
+#[tokio::test]
+async fn internet_addresses_are_not_connected_to() {
+    let me = Identity::generate().unwrap();
+    let started = Instant::now();
+    let answer = connect(&me, "203.0.113.9:52020".parse().unwrap(), None).await;
+    assert!(answer.is_err());
+    assert!(started.elapsed() < Duration::from_secs(2));
 }

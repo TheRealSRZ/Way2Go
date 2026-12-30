@@ -39,6 +39,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio_rustls::{client, server};
 use zeroize::Zeroizing;
 
+use crate::device::{MAX_NAME_CHARS, clean_text};
 use crate::error::{Error, Result};
 use crate::identity::{Fingerprint, HybridSignature, Identity, PublicIdentity};
 use crate::sas;
@@ -320,7 +321,7 @@ fn check_suite(suite: &str) -> Result<()> {
     if suite == SUITE {
         Ok(())
     } else {
-        Err(Error::UnsupportedSuite(suite.to_owned()))
+        Err(Error::UnsupportedSuite(clean_text(suite, MAX_NAME_CHARS)))
     }
 }
 

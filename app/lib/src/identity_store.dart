@@ -104,7 +104,8 @@ class IdentityStore {
       throw const IdentityUnavailable(IdentityProblem.unreadable);
     }
     if (stored == null) {
-      if (await _recordedFingerprint() != null) {
+      // A record that cannot be read was not written on a first run either.
+      if (await _recordedFingerprint() != null || _record.damaged) {
         throw const IdentityUnavailable(IdentityProblem.missing);
       }
       return _createAndStore();
@@ -120,8 +121,13 @@ class IdentityStore {
       throw const IdentityUnavailable(IdentityProblem.damaged);
     }
     if (await _recordedFingerprint() != identity.fingerprint) {
-      // Installs from before the record existed, or a record that was lost: note it now.
-      await _writeRecord(identity.fingerprint);
+      // Installs from before the record existed, or a record that was lost: note it now. If that does
+      // not work, for example because the disk is full, it is no reason not to start.
+      try {
+        await _writeRecord(identity.fingerprint);
+      } on Object {
+        // Tried again at the next start.
+      }
     }
     return identity;
   }
@@ -132,8 +138,9 @@ class IdentityStore {
     try {
       await _secrets.delete(_key);
     } on Object {
-      // The store may be unreadable as a whole; writing the new value below still replaces
-      // the entry, or fails and is reported.
+      // The store is unreadable as a whole, as when Android lost the key it is encrypted with. Then
+      // nothing in it can be saved, and it would refuse the new identity too.
+      await _secrets.wipe();
     }
     await _record.write(null);
     return _createAndStore();

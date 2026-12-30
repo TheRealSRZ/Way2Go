@@ -362,11 +362,10 @@ void main() {
     ) async {
       final store = MemoryJsonStore();
       final backend = await pumpApp(tester, settingsStore: store);
-      final before = settingsOf(tester);
       await setHidden(tester, on: true);
       await containerOf(tester)
           .read(settingsProvider.notifier)
-          .apply(before.copyWith(keepHistory: false));
+          .apply((s) => s.copyWith(keepHistory: false));
       expect(settingsOf(tester).hidden, isTrue);
       expect(settingsOf(tester).keepHistory, isFalse);
       expect((store.value! as Map)['hidden'], isTrue);
@@ -380,11 +379,10 @@ void main() {
       await pumpApp(tester, settings: hiddenSettings, settingsStore: store);
       final settings = containerOf(tester).read(settingsProvider.notifier);
       for (final hideFirst in [false, true]) {
-        final change = settingsOf(tester).copyWith(keepHistory: hideFirst);
         final gate = store.gate = Completer();
         final both = [
           if (hideFirst) setHidden(tester, on: true),
-          settings.apply(change),
+          settings.apply((s) => s.copyWith(keepHistory: hideFirst)),
           if (!hideFirst) setHidden(tester, on: false),
         ].wait;
         await tester.pump();
@@ -483,9 +481,9 @@ void main() {
 
       // Turned off and on while the code is there.
       final settings = containerOf(tester).read(settingsProvider.notifier);
-      await settings.apply(settingsOf(tester).copyWith(onlyTrusted: false));
+      await settings.apply((s) => s.copyWith(onlyTrusted: false));
       expect(visibleTo(backend), isNull);
-      await settings.apply(settingsOf(tester).copyWith(onlyTrusted: true));
+      await settings.apply((s) => s.copyWith(onlyTrusted: true));
       expect(visibleTo(backend), [phoneFingerprint]);
       await tester.pageBack();
       await settle(tester);

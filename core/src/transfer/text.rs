@@ -6,7 +6,9 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use super::client::{Recipient, SendEvent, SendOptions, VERIFY_TIMEOUT, check_recipient, connect};
+use super::client::{
+    OFFER_TIMEOUT, Recipient, SendEvent, SendOptions, VERIFY_TIMEOUT, check_recipient, connect,
+};
 use super::protocol::{FEATURE_TEXT, OfferRequest, OfferText, has_feature};
 use crate::channel::Authenticated;
 use crate::error::{Error, Result};
@@ -64,7 +66,7 @@ pub async fn send_text(
     };
     let accepted = tokio::select! {
         () = cancel.cancelled() => return Err(Error::Cancelled),
-        accepted = conn.offer(&offer) => accepted?,
+        accepted = tokio::time::timeout(OFFER_TIMEOUT, conn.offer(&offer)) => accepted??,
     };
     let _ = events.send(SendEvent::Accepted {
         session: accepted.session,

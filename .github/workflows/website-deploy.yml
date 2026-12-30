@@ -23,7 +23,7 @@ env:
   WRANGLER_HIDE_BANNER: "true"
 
 jobs:
-  deploy:
+  build:
     name: Website deploy (Cloudflare)
     runs-on: ubuntu-latest
     defaults:
@@ -33,8 +33,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # No npm cache: this job holds the Cloudflare token, so it installs only from the lockfile
-      # and the registry, never from a cache another workflow run could have written.
+      # No npm cache: what this job builds goes online, so it installs only from the lockfile and
+      # the registry, never from a cache another workflow run could have written.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
@@ -44,8 +44,38 @@ jobs:
         run: |
           npx wrangler deploy --dry-run
           npx wrangler deploy --dry-run --config redirect-www/wrangler.jsonc
-      - name: Deploy to way2go.fyi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: website
+          path: website/dist
+          include-hidden-files: true # .well-known
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job that sees the Cloudflare token. It runs wrangler and nothing else: the site comes
+  # finished from the job above, and no package may run a script while it is installed.
+  deploy:
+    name: Publish to way2go.fyi
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: website
+          path: website/dist
+      - name: Deploy to way2go.fyi
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -150,7 +150,7 @@ impl std::fmt::Debug for OfferText {
 }
 
 /// `POST /api/v1/transfers` body. It offers either files or one text, never both.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OfferRequest {
     /// Who is sending, for the receiver's prompt.
     pub sender: DeviceInfo,
@@ -166,6 +166,19 @@ pub struct OfferRequest {
     /// ignored by v0.1 receivers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<String>,
+}
+
+/// Leaves the PIN out, so that no log can hold it.
+impl std::fmt::Debug for OfferRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OfferRequest")
+            .field("sender", &self.sender)
+            .field("files", &self.files)
+            .field("text", &self.text)
+            .field("pin_set", &self.pin.is_some())
+            .field("features", &self.features)
+            .finish()
+    }
 }
 
 /// `200` answer to an offer the receiver accepted.

@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart'
     show LicenseEntryWithLineBreaks, LicenseRegistry;
 import 'package:flutter/services.dart' show Uint8List, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show ExternalLibrary;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -66,6 +68,15 @@ Future<void> main() async {
 
 bool _rustReady = false;
 
+/// The Rust core next to `way2go.exe`, by its full path. By default flutter_rust_bridge first looks for
+/// `rust\\target\\release\\way2go_bridge.dll` in the folder the app was started from, which could be one
+/// with received files. Elsewhere the default is right: null.
+ExternalLibrary? _bundledLibrary() {
+  if (!Platform.isWindows) return null;
+  final folder = File(Platform.resolvedExecutable).parent.path;
+  return ExternalLibrary.open('$folder\\way2go_bridge.dll');
+}
+
 /// Opens secure storage and the saved files, starts the Rust core and shows the app.
 ///
 /// With `resetIdentity`, which only the user's explicit choice on [IdentityProblemApp] sets,
@@ -80,7 +91,7 @@ Future<void> _start({bool resetIdentity = false}) async {
     // First, so that whatever goes wrong next is explained in the user's language.
     language = await _loadLanguage(settingsStore);
     if (!_rustReady) {
-      await RustLib.init();
+      await RustLib.init(externalLibrary: _bundledLibrary());
       _rustReady = true;
     }
     final secrets = PlatformSecretStore();
@@ -128,6 +139,8 @@ Future<void> _start({bool resetIdentity = false}) async {
         trusted: trusted,
       ),
     );
+    // The core has its own copy now.
+    identity.secret.fillRange(0, identity.secret.length, 0);
     unawaited(const AndroidPlatform().acquireMulticastLock());
     runApp(
       ProviderScope(

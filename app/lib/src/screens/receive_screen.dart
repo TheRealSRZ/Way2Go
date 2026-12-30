@@ -261,9 +261,12 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
                 ],
               ],
               IncomingStatus.receiving => [
-                OutlinedButton(
+                // It takes the place of "Accept", where a double click would hit it.
+                CarefulButton(
+                  key: ValueKey(('cancel', t.session)),
+                  quiet: true,
                   onPressed: notifier.cancel,
-                  child: Text(l10n.cancelTransfer),
+                  label: l10n.cancelTransfer,
                 ),
               ],
               IncomingStatus.finished || IncomingStatus.cancelled => [

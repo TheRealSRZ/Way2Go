@@ -114,12 +114,13 @@ class AndroidEnvironment {
     final ccKey = 'CC_${target.rust}';
     final ccValue = path.join(toolchainPath, 'clang$exe');
     final cfFlagsKey = 'CFLAGS_${target.rust}';
-    final cFlagsValue = targetArg;
+    // Way2Go: stack canaries for the C code of the crypto library, which the NDK leaves out here.
+    final cFlagsValue = '$targetArg -fstack-protector-strong';
 
     final cxxKey = 'CXX_${target.rust}';
     final cxxValue = path.join(toolchainPath, 'clang++$exe');
     final cxxFlagsKey = 'CXXFLAGS_${target.rust}';
-    final cxxFlagsValue = targetArg;
+    final cxxFlagsValue = cFlagsValue;
 
     final linkerKey =
         'cargo_target_${target.rust.replaceAll('-', '_')}_linker'.toUpperCase();

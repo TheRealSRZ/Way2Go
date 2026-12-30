@@ -121,7 +121,7 @@ const AMPLE_SPACE: u64 = 1 << 30;
 const SPACE_PER_FILE: u64 = 64 << 10;
 
 /// Receiver settings.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ReceiverConfig {
     /// How this device describes itself.
     pub device: DeviceInfo,
@@ -170,6 +170,17 @@ pub struct ReceiverConfig {
     /// top of the time to read it. Such a sender always waits that long, so that the wait does not
     /// tell what is here. A disk that is slower gives the file a numbered copy.
     pub search_time: Duration,
+}
+
+/// Leaves the PIN out, so that no log can hold it.
+impl std::fmt::Debug for ReceiverConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReceiverConfig")
+            .field("device", &self.device)
+            .field("save_dir", &self.save_dir)
+            .field("pin_set", &self.pin.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl ReceiverConfig {
@@ -1547,10 +1558,19 @@ impl AttemptGuard {
         entry.1 = now;
     }
 
-    /// Clears `ip`'s count after a right PIN or an accepted offer. The global count stays: one
-    /// success among many failures does not make the others less suspicious.
+    /// Clears `ip`'s count after a right PIN. The global count stays: one success among many
+    /// failures does not make the others less suspicious.
     pub(crate) fn succeeded(&mut self, ip: IpAddr) {
         self.by_ip.remove(&ip);
+    }
+
+    /// Clears `ip`'s count after an offer the user accepted, and takes back that offer's part of the
+    /// global count: twenty welcome transfers in a minute must not lock everyone out.
+    fn accepted(&mut self, ip: IpAddr) {
+        self.by_ip.remove(&ip);
+        if let Some((count, _)) = &mut self.global {
+            *count = count.saturating_sub(1);
+        }
     }
 }
 
@@ -1686,7 +1706,7 @@ async fn checked_files(
 /// Hands the text the user just accepted to the app. Nothing more follows, so there is no session,
 /// and one that waits for its sender to come back can go on.
 fn deliver_text(state: &State, client: &Client, session: String, text: OfferText) -> Reply {
-    state.lock().prompts.succeeded(client.ip);
+    state.lock().prompts.accepted(client.ip);
     let reply = json(
         StatusCode::OK,
         &OfferResponse {
@@ -1885,7 +1905,7 @@ fn start_session(
         {
             return Err(error(StatusCode::CONFLICT, "busy with another transfer"));
         }
-        inner.prompts.succeeded(client.ip);
+        inner.prompts.accepted(client.ip);
         let old = inner.end_session(|_| true);
         inner.session = Some(Session {
             id: id.to_owned(),
@@ -2565,7 +2585,9 @@ async fn complete(
     };
 
     if !equal_secret_bytes(&file.sha256, &request.sha256) {
-        let _ = tokio::fs::remove_file(&part).await;
+        // Without an await: if the connection dropped meanwhile, the file would stay marked busy, and
+        // nobody else could send until this device's user cancelled.
+        let _ = std::fs::remove_file(&part);
         state.fail_file(session_id, file_id, &Error::HashMismatch);
         return error(StatusCode::UNPROCESSABLE_ENTITY, "hash mismatch");
     }

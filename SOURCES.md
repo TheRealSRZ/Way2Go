@@ -3,6 +3,7 @@
 The standards, research, documentation, software and other resources used to make Way2Go, in APA 7 style,
 with what each one was used for. Links were checked on 25 December 2026, and
 those added for 0.4.0 on 26 December 2026 and for 0.6.0 on 28 December 2026.
+Those for the security review of 0.6.0 were found through a web search on 30 December 2026.
 
 **What this list covers.** It was put together from this repository, its pull requests and the project's
 plan and notes. Pages that were read during development but never written down cannot be recovered, so
@@ -88,6 +89,15 @@ Used to design the encryption, device identity and verification code. The design
 
 - Zimmermann, P., Johnston, A. (Ed.), & Callas, J. (2011, April). *ZRTP: Media path key agreement for unicast secure RTP* (RFC 6189). RFC Editor. <https://www.rfc-editor.org/rfc/rfc6189><br>
   **Used for:** An example of committing to a value before revealing it, which the v0.2 verification code also does.
+
+- Foudil, E., & Shafranovich, Y. (2022, April). *A file format to aid in security vulnerability disclosure* (RFC 9116). RFC Editor. <https://www.rfc-editor.org/rfc/rfc9116><br>
+  **Used for:** The website's [`security.txt`](https://way2go.fyi/.well-known/security.txt).
+
+- GitLab. (n.d.). *CVE-2026-102554* (Guava). GitLab Advisory Database. Retrieved December 30, 2026, from <https://advisories.gitlab.com/maven/com.google.guava/guava/CVE-2026-102554/><br>
+  **Used for:** Raising Guava, which CameraX brings into the Android app, to 33.8.0. Way2Go does not use the affected code.
+
+- Hodges, J., Jackson, C., & Barth, A. (2012, November). *HTTP Strict Transport Security (HSTS)* (RFC 6797). RFC Editor. <https://www.rfc-editor.org/rfc/rfc6797> †<br>
+  **Used for:** Telling browsers to use only https for the website.
 
 ## 2. Networking
 
@@ -194,6 +204,9 @@ Used for finding devices and moving files. See [docs/networking.md](docs/network
 - Google for Developers. (2026, December 14). *Developer guidance for Google Play Protect warnings*. <https://developers.google.com/android/play-protect/warning-dev-guidance><br>
   **Used for:** The release checklist, in case Play Protect warns about an APK.
 
+- Google. (n.d.). *Tapjacking*. Android Developers. Retrieved December 30, 2026, from <https://developer.android.com/privacy-and-security/risks/tapjacking><br>
+  **Used for:** Keeping other apps from drawing over Way2Go on Android 12 and newer (`setHideOverlayWindows`).
+
 ## 4. Windows documentation
 
 - Microsoft. (2019, August 23). *About the Network List Manager API*. Microsoft Learn. <https://learn.microsoft.com/en-us/windows/win32/nla/about-the-network-list-manager-api> †<br>
@@ -255,6 +268,18 @@ Used for finding devices and moving files. See [docs/networking.md](docs/network
 
 - Microsoft. (n.d.). *Submit a file for malware analysis*. Microsoft Security Intelligence. Retrieved December 25, 2026, from <https://www.microsoft.com/wdsi/filesubmission><br>
   **Used for:** The release checklist, for reporting false alarms by Defender.
+
+- Microsoft. (n.d.). */guard (Enable Control Flow Guard)*. Microsoft Learn. Retrieved December 30, 2026, from <https://learn.microsoft.com/cpp/build/reference/guard-enable-control-flow-guard><br>
+  **Used for:** Building Way2Go's own Windows files with Control Flow Guard.
+
+- Microsoft. (n.d.). *SetDefaultDllDirectories function (libloaderapi.h)*. Microsoft Learn. Retrieved December 30, 2026, from <https://learn.microsoft.com/windows/win32/api/libloaderapi/nf-libloaderapi-setdefaultdlldirectories><br>
+  **Used for:** Loading libraries only from Way2Go's own folder and from Windows.
+
+- Microsoft. (n.d.). *Smart App Control has blocked an app with a dangerous file extension*. Microsoft Support. Retrieved December 30, 2026, from <https://support.microsoft.com/en-us/topic/smart-app-control-has-blocked-an-app-with-a-dangerous-file-extension-60343058-66f2-4548-b978-e484e13abe89><br>
+  **Used for:** The list of files that can run code (`core/src/transfer/risk.rs`).
+
+- Microsoft Security Response Center. (2020, August). *Control Flow Guard for Clang/LLVM and Rust*. <https://msrc.microsoft.com/blog/2020/08/control-flow-guard-for-clang-llvm-and-rust><br>
+  **Used for:** The same protection in the Rust library.
 
 ## 5. Rust libraries (core, bridge and command-line tool)
 
@@ -346,7 +371,7 @@ The author of a Dart package is its verified publisher on pub.dev.
   **Used for:** The camera library in the QR scanner (version 1.7.0).
 
 - Android Developers. (2026, December 24). *Android Gradle plugin 9.5.0 (October 2026)*. Google. <https://developer.android.com/build/releases/agp-9-5-0-release-notes><br>
-  **Used for:** Building the Android app.
+  **Used for:** Building the Android app. 9.5.3, a small update of the same version, since the review of 0.6.0.
 
 - Android Developers. (2026, March 6). *Get started with the NDK*. Google. <https://developer.android.com/ndk/guides><br>
   **Used for:** Compiling the Rust core for Android.
@@ -419,6 +444,9 @@ The author of a Dart package is its verified publisher on pub.dev.
 
 - ZXing Project. (2026, December 19). *ZXing* (Version 3.6.0) [Computer software]. GitHub. <https://github.com/zxing/zxing/tree/zxing-3.6.0><br>
   **Used for:** Reading QR codes on the phone, without Google services.
+
+- Google. (n.d.). *Guava* (Version 33.8.0) [Computer software]. GitHub. <https://github.com/google/guava/tree/v33.8.0><br>
+  **Used for:** Part of CameraX. Named directly only to have a version without a known vulnerability.
 
 ## 7. Website
 

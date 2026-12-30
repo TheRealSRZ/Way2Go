@@ -147,7 +147,11 @@ if (start && start !== 'en') {
   void choose(start).then(() => {
     root.classList.remove('language-pending');
     // The texts have other lengths now, so go to the linked section again.
-    if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    try {
+      if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    } catch {
+      // A broken link, such as #%: there is no section to go to.
+    }
   });
 } else {
   root.classList.remove('language-pending');

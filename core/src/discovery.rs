@@ -69,6 +69,11 @@ const REPLY_BURST: f64 = 32.0;
 const REPLY_RATE: f64 = 16.0;
 /// Minimum gap between two "incompatible device" events for the same IP address.
 const INCOMPATIBLE_GAP: Duration = Duration::from_secs(60);
+/// "Incompatible device" events in a burst, for all addresses together.
+const INCOMPATIBLE_BURST: f64 = 8.0;
+/// Such events per second once that burst is used. They need no signature, so anyone can make them up
+/// with a new source address each time; each one is a line on the user's screen.
+const INCOMPATIBLE_RATE: f64 = 0.1;
 /// Shortest gap between two secure checks of the same fingerprint's claimants.
 const VERIFY_GAP: Duration = Duration::from_secs(10);
 /// Most secure checks in flight at once.
@@ -612,7 +617,8 @@ impl Worker {
         let hello = match Hello::decode(datagram) {
             Ok(hello) => hello,
             Err(Error::UnsupportedSuite(_)) => {
-                if self.limiter.allow_incompatible(from.ip(), now)
+                if self.on_link(source)
+                    && self.limiter.allow_incompatible(from.ip(), now)
                     && let Ok(probe) = serde_json::from_slice::<VersionProbe>(datagram)
                 {
                     let _ = self.events.send(DiscoveryEvent::Incompatible {
@@ -969,6 +975,7 @@ struct Source {
 struct Limiter {
     sources: HashMap<IpAddr, Source>,
     replies: Bucket,
+    incompatible: Bucket,
 }
 
 impl Limiter {
@@ -976,6 +983,7 @@ impl Limiter {
         Self {
             sources: HashMap::new(),
             replies: Bucket::full(REPLY_BURST, now),
+            incompatible: Bucket::full(INCOMPATIBLE_BURST, now),
         }
     }
 
@@ -1026,6 +1034,12 @@ impl Limiter {
         if source
             .last_incompatible
             .is_some_and(|t| now.saturating_duration_since(t) < INCOMPATIBLE_GAP)
+        {
+            return false;
+        }
+        if !self
+            .incompatible
+            .take(INCOMPATIBLE_BURST, INCOMPATIBLE_RATE, now)
         {
             return false;
         }
@@ -1220,6 +1234,24 @@ mod tests {
         assert!(limiter.admit(v4(5), t0 + Duration::from_secs(30)));
         assert!(!limiter.allow_incompatible(v4(5), t0 + Duration::from_secs(30)));
         assert!(limiter.allow_incompatible(v4(5), t0 + INCOMPATIBLE_GAP + Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn incompatible_events_have_a_global_limit() {
+        let t0 = Instant::now();
+        let mut limiter = Limiter::new(t0);
+        let mut events = 0;
+        for minute in 0..10u32 {
+            for i in 0..600u32 {
+                let now = t0 + Duration::from_millis(u64::from(minute * 60_000 + i * 100));
+                // A new made-up address every time.
+                let ip = IpAddr::V4(Ipv4Addr::from(0x0a00_0000 + minute * 600 + i));
+                if limiter.admit(ip, now) && limiter.allow_incompatible(ip, now) {
+                    events += 1;
+                }
+            }
+        }
+        assert!((8..=70).contains(&events), "{events}");
     }
 
     #[test]

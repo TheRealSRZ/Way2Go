@@ -168,9 +168,11 @@ class SendScreen extends ConsumerWidget {
                   ),
                 ),
               if (t.status == SendStatus.confirming) ...[
-                FilledButton(
+                // It takes the place of "Cancel transfer" as soon as the other device answers.
+                CarefulButton(
+                  key: ValueKey((id, code)),
                   onPressed: () => notifier.confirmCode(id),
-                  child: Text(l10n.codesMatchSend),
+                  label: l10n.codesMatchSend,
                 ),
               ],
               if (t.status == SendStatus.failed) ...[

@@ -40,7 +40,9 @@ Skipped:
 - loopback and link-local (`169.254.x.x`) addresses, and interfaces that are down;
 - mobile data (`rmnet*`, `ccmni*`, `seth_*`, `wwan*`, `pdp*`, the `v4-*`/`clat*` translator and
   Windows "Cellular" adapters), VPNs and other point-to-point tunnels (`tun*`, `wg*`, `ppp*`,
-  `ipsec*`): nearby devices are never behind them, and hellos there could cost mobile data;
+  `ipsec*`): nearby devices are never behind them, and hellos there could cost mobile data. On Windows, some VPN
+  programs use an adapter that looks like an ordinary network card; Way2Go may then treat the VPN as one more
+  local network;
 - for pairing codes and the scan, virtual machine and container adapters (VirtualBox, Hyper-V,
   WSL, VMware, Parallels, Docker), unless they are all there is. Discovery still multicasts on
   them, so an emulator on the same PC can be found.

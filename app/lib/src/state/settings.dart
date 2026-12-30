@@ -378,12 +378,14 @@ class SettingsNotifier extends Notifier<AppSettings> {
   @override
   AppSettings build() => ref.watch(initialSettingsProvider);
 
-  /// Applies and saves `next`. Throws if the core cannot use it, for example when the save
-  /// folder cannot be created, or the PIN cannot be stored; the old settings then stay.
+  /// Applies and saves what `change` makes of the settings. Throws if the core cannot use it, for
+  /// example when the save folder cannot be created, or the PIN cannot be stored; the old settings
+  /// then stay.
   ///
-  /// Leaves [AppSettings.hidden] as it is, whatever `next` says: screens make `next` from the
-  /// settings they were built with, and an outdated copy must never show a hidden device.
-  Future<void> apply(AppSettings next) => _queued(() => _apply(next));
+  /// `change` gets the settings as they are when its turn comes, so that it cannot bring back what
+  /// another change just did. Leaves [AppSettings.hidden] as it is, which only [setHidden] changes.
+  Future<void> apply(AppSettings Function(AppSettings current) change) =>
+      _queued(() => _apply(change(state)));
 
   /// The change before the next one.
   Future<void> _last = Future.value();
