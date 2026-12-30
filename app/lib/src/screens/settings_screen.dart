@@ -122,7 +122,7 @@ class SettingsScreen extends ConsumerWidget {
           onChanged: (on) => _apply(
             context,
             ref,
-            settings.copyWith(receiving: on),
+            (s) => s.copyWith(receiving: on),
             error: l10n.receivingFailed,
           ),
         ),
@@ -142,7 +142,7 @@ class SettingsScreen extends ConsumerWidget {
           value: settings.pin.isNotEmpty,
           onChanged: (on) => on
               ? _setPin(context, ref)
-              : _apply(context, ref, settings.copyWith(pin: '')),
+              : _apply(context, ref, (s) => s.copyWith(pin: '')),
         ),
         if (settings.pin.isNotEmpty)
           Padding(
@@ -162,7 +162,7 @@ class SettingsScreen extends ConsumerWidget {
           subtitle: Text(l10n.onlyTrustedHelp),
           value: settings.onlyTrusted,
           onChanged: (on) =>
-              _apply(context, ref, settings.copyWith(onlyTrusted: on)),
+              _apply(context, ref, (s) => s.copyWith(onlyTrusted: on)),
         ),
         ListTile(
           leading: const Icon(Icons.devices_outlined),
@@ -222,7 +222,7 @@ class SettingsScreen extends ConsumerWidget {
             ],
             selected: settings.themeMode,
             onChanged: (mode) =>
-                _apply(context, ref, settings.copyWith(themeMode: mode)),
+                _apply(context, ref, (s) => s.copyWith(themeMode: mode)),
           ),
         ),
         ListTile(
@@ -244,7 +244,7 @@ class SettingsScreen extends ConsumerWidget {
           subtitle: Text(l10n.keepTransferHistoryHelp),
           value: settings.keepHistory,
           onChanged: (on) =>
-              _apply(context, ref, settings.copyWith(keepHistory: on)),
+              _apply(context, ref, (s) => s.copyWith(keepHistory: on)),
         ),
         if (settings.keepHistory)
           Padding(
@@ -278,7 +278,7 @@ class SettingsScreen extends ConsumerWidget {
                   onChanged: (choice) => _apply(
                     context,
                     ref,
-                    settings.copyWith(historyRetention: choice),
+                    (s) => s.copyWith(historyRetention: choice),
                   ),
                 ),
               ],
@@ -298,7 +298,7 @@ class SettingsScreen extends ConsumerWidget {
         if (ref.watch(updateCheckAvailableProvider))
           UpdateSettings(
             onChanged: (on) =>
-                _apply(context, ref, settings.copyWith(checkUpdates: on)),
+                _apply(context, ref, (s) => s.copyWith(checkUpdates: on)),
           ),
       ],
     );
@@ -396,7 +396,7 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     if (name != null && context.mounted) {
-      await _apply(context, ref, current.copyWith(deviceName: name.trim()));
+      await _apply(context, ref, (s) => s.copyWith(deviceName: name.trim()));
     }
   }
 
@@ -423,7 +423,7 @@ class SettingsScreen extends ConsumerWidget {
       await _apply(
         context,
         ref,
-        current.copyWith(pin: pin),
+        (s) => s.copyWith(pin: pin),
         error: context.l10n.pinNotSaved,
       );
     }
@@ -453,12 +453,11 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     if (language != null && context.mounted) {
-      await _apply(context, ref, current.copyWith(language: language));
+      await _apply(context, ref, (s) => s.copyWith(language: language));
     }
   }
 
   Future<void> _chooseFolder(BuildContext context, WidgetRef ref) async {
-    final current = ref.read(settingsProvider);
     final String? folder;
     try {
       folder = await ref.read(folderPickerProvider)();
@@ -474,18 +473,18 @@ class SettingsScreen extends ConsumerWidget {
       return;
     }
     if (folder != null && context.mounted) {
-      await _apply(context, ref, current.copyWith(saveDir: folder));
+      await _apply(context, ref, (s) => s.copyWith(saveDir: folder));
     }
   }
 
   Future<void> _apply(
     BuildContext context,
     WidgetRef ref,
-    AppSettings next, {
+    AppSettings Function(AppSettings current) change, {
     String? error,
   }) async {
     try {
-      await ref.read(settingsProvider.notifier).apply(next);
+      await ref.read(settingsProvider.notifier).apply(change);
     } on Object {
       if (context.mounted) {
         _tell(context, error ?? context.l10n.settingNotApplied);

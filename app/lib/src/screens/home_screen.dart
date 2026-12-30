@@ -498,7 +498,7 @@ class _ReceivingOffBanner extends ConsumerWidget {
         try {
           await ref
               .read(settingsProvider.notifier)
-              .apply(settings.copyWith(receiving: true));
+              .apply((settings) => settings.copyWith(receiving: true));
         } on Object {
           if (context.mounted) {
             ScaffoldMessenger.of(context)

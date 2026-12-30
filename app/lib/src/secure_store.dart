@@ -13,6 +13,9 @@ abstract interface class SecretStore {
 
   /// Removes `key`, if it is there.
   Future<void> delete(String key);
+
+  /// Removes everything, also if the store cannot be read any more, so that it can be used again.
+  Future<void> wipe();
 }
 
 /// Android: the plugin's standard scheme (flutter_secure_storage 11). Values are encrypted
@@ -29,6 +32,13 @@ abstract interface class SecretStore {
 /// one. Switching scheme would also migrate the existing identity, a needless risk.
 const secureAndroidOptions = AndroidOptions(
   resetOnError: false,
+  migrateOnAlgorithmChange: true,
+);
+
+/// For [PlatformSecretStore.wipe] only. With [secureAndroidOptions] the plugin refuses even to delete
+/// once the Keystore key is gone.
+const _wipeAndroidOptions = AndroidOptions(
+  resetOnError: true,
   migrateOnAlgorithmChange: true,
 );
 
@@ -51,15 +61,24 @@ class PlatformSecretStore implements SecretStore {
 
   final FlutterSecureStorage _storage;
 
+  /// On Windows the plugin tries forever to write its file, for example while the disk is full. The
+  /// app says that something is wrong instead.
+  static const _writeTime = Duration(seconds: 20);
+
   @override
   Future<String?> read(String key) => _storage.read(key: key);
 
   @override
   Future<void> write(String key, String value) =>
-      _storage.write(key: key, value: value);
+      _storage.write(key: key, value: value).timeout(_writeTime);
 
   @override
-  Future<void> delete(String key) => _storage.delete(key: key);
+  Future<void> delete(String key) =>
+      _storage.delete(key: key).timeout(_writeTime);
+
+  @override
+  Future<void> wipe() =>
+      _storage.deleteAll(aOptions: _wipeAndroidOptions).timeout(_writeTime);
 }
 
 /// A [SecretStore] in memory, for tests. Set [failReads] or [failWrites] to act like a store
@@ -87,6 +106,12 @@ class MemorySecretStore implements SecretStore {
   Future<void> delete(String key) async {
     if (failWrites) throw StateError('secure storage cannot be written');
     values.remove(key);
+  }
+
+  @override
+  Future<void> wipe() async {
+    values.clear();
+    failReads = failWrites = false;
   }
 }
 

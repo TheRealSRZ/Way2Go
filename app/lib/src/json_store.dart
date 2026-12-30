@@ -55,6 +55,15 @@ class FileJsonStore implements JsonStore {
 
   Future<void> _replace(String text) async {
     await file.parent.create(recursive: true);
+    if (damaged) {
+      // Perhaps something in it can still be rescued by hand.
+      try {
+        await file.copy('${file.path}.bak');
+      } on FileSystemException {
+        // Then not.
+      }
+      damaged = false;
+    }
     final temp = File('${file.path}.tmp');
     await temp.writeAsString(text, flush: true);
     await temp.rename(file.path);

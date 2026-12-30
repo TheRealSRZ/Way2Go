@@ -77,7 +77,7 @@ class _AndroidLanguageState extends ConsumerState<AndroidLanguage> {
       try {
         await ref
             .read(settingsProvider.notifier)
-            .apply(settings.copyWith(language: language));
+            .apply((settings) => settings.copyWith(language: language));
       } on Object {
         // Could not be saved; Android remembers it.
       }

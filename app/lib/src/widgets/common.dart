@@ -318,14 +318,19 @@ class CarefulButton extends StatefulWidget {
     required this.onPressed,
     required this.label,
     this.quiet = false,
+    this.icon,
     super.key,
   });
 
-  final VoidCallback onPressed;
+  /// Null while it cannot be pressed.
+  final VoidCallback? onPressed;
   final String label;
 
   /// Whether to look no more important than the buttons beside it.
   final bool quiet;
+
+  /// With an icon it is a button within the page rather than the page's main one.
+  final IconData? icon;
 
   @override
   State<CarefulButton> createState() => _CarefulButtonState();
@@ -362,6 +367,13 @@ class _CarefulButtonState extends State<CarefulButton> {
   Widget build(BuildContext context) {
     final onPressed = _ready ? widget.onPressed : null;
     final label = Text(widget.label);
+    if (widget.icon case final icon?) {
+      return FilledButton.tonalIcon(
+        icon: Icon(icon),
+        label: label,
+        onPressed: onPressed,
+      );
+    }
     return widget.quiet
         ? OutlinedButton(onPressed: onPressed, child: label)
         : FilledButton(onPressed: onPressed, child: label);

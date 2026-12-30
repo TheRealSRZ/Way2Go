@@ -18,7 +18,7 @@ class DesktopSettings extends ConsumerWidget {
   final bool compact;
 
   /// Applies and saves the new settings.
-  final ValueChanged<AppSettings> onChanged;
+  final void Function(AppSettings Function(AppSettings current)) onChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -50,7 +50,7 @@ class DesktopSettings extends ConsumerWidget {
               ],
               selected: settings.whenClosed,
               onChanged: (choice) =>
-                  onChanged(settings.copyWith(whenClosed: choice)),
+                  onChanged((s) => s.copyWith(whenClosed: choice)),
             ),
           ),
         ),
@@ -60,7 +60,7 @@ class DesktopSettings extends ConsumerWidget {
           title: Text(l10n.notifications),
           subtitle: Text(l10n.notificationsHelp),
           value: settings.notifications,
-          onChanged: (on) => onChanged(settings.copyWith(notifications: on)),
+          onChanged: (on) => onChanged((s) => s.copyWith(notifications: on)),
         ),
       ],
     );

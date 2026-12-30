@@ -183,12 +183,11 @@ class _DesktopWindowState extends ConsumerState<DesktopWindow> {
       ),
     );
     if (keep == null || !mounted) return;
-    final settings = ref.read(settingsProvider);
     try {
       await ref
           .read(settingsProvider.notifier)
           .apply(
-            settings.copyWith(
+            (settings) => settings.copyWith(
               whenClosed: keep ? WhenClosed.keep : WhenClosed.quit,
             ),
           );

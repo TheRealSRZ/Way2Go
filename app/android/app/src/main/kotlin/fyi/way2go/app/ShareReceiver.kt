@@ -14,6 +14,10 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Takes the files, or else the text, other apps share to Way2Go and hands them to
@@ -36,8 +40,13 @@ import java.util.concurrent.Executors
 class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, CHANNEL)
     private val main = Handler(Looper.getMainLooper())
+
+    /** Deletes copies. Never waits for another app, so that nothing keeps them from going away. */
     private val worker = Executors.newSingleThreadExecutor()
     private val root = File(context.cacheDir, "shared")
+
+    /** Whatever is in [root] belongs to an earlier run. New copies wait until it is gone. */
+    private val cleaned = worker.submit { root.deleteRecursively() }
 
     /** What Dart was last told, so that it can ask again once it is ready to listen. */
     private var current: Map<String, Any>? = null
@@ -47,8 +56,6 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
     private var currentId = 0
 
     init {
-        // Whatever is here belongs to an earlier run.
-        onWorker { root.deleteRecursively() }
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "current" -> result.success(current)
@@ -82,7 +89,11 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
             return true
         }
         report(id, "preparing", mapOf("count" to items.size))
-        onWorker { stage(id, items) }
+        try {
+            copiers.execute { stage(id, items) }
+        } catch (_: RejectedExecutionException) {
+            report(id, "failed", mapOf("reason" to "unreadable"))
+        }
         return true
     }
 
@@ -141,12 +152,13 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
         null
     }
 
-    /** Copies `items` into the share's own folder. Runs on [worker]. */
+    /** Copies `items` into the share's own folder. Runs on one of [copiers]. */
     private fun stage(id: Int, items: List<Uri>) {
         val dir = folder(id)
         val paths = ArrayList<String>()
         var skipped = 0
         try {
+            cleaned.get()
             if (!dir.isDirectory && !dir.mkdirs()) throw IOException("no staging folder")
             val taken = HashSet<String>()
             val questions = ProviderQuestions()
@@ -261,7 +273,7 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
         channel.invokeMethod("share", message)
     }
 
-    /** Reports the end of copying from [worker], unless the share was replaced or discarded. */
+    /** Reports the end of copying from another thread, unless the share was replaced or discarded. */
     private fun finish(id: Int, status: String, details: Map<String, Any>) {
         main.post {
             if (currentId == id) report(id, status, details) else discard(id)
@@ -292,6 +304,18 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
         /** Longest text one transfer may hold, as `MAX_TEXT_BYTES` in the core. */
         private const val MAX_TEXT_BYTES = 64 * 1024
 
+        /**
+         * A thread for each share. The app that shares can keep one waiting for its file forever, and
+         * that must not hold up the shares of others.
+         */
+        private val copiers = ThreadPoolExecutor(
+            0,
+            8,
+            30,
+            TimeUnit.SECONDS,
+            SynchronousQueue(),
+        ) { task -> Thread(task, "share-copier").apply { isDaemon = true } }
+
         /** Storage to leave free for the rest of the phone. */
         private const val SPACE_MARGIN = 200L * 1024 * 1024
 
@@ -321,7 +345,10 @@ class ShareReceiver(private val context: Context, messenger: BinaryMessenger) {
             if (name.isEmpty() || name.all { it == '.' || it == '_' }) return "file"
             val dot = name.lastIndexOf('.')
             val extension = if (dot > 0 && name.length - dot <= 16) name.substring(dot) else ""
-            var stem = name.dropLast(extension.length)
+            // Every character takes at least one byte. Cut first, because the loop is slow for the very
+            // long names that another app could make up.
+            var stem = name.dropLast(extension.length).take(MAX_NAME_BYTES)
+            if (stem.lastOrNull()?.isHighSurrogate() == true) stem = stem.dropLast(1)
             while ((stem + extension).toByteArray().size > MAX_NAME_BYTES) {
                 stem = stem.dropLast(1)
                 // Never leave half an emoji.

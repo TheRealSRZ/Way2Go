@@ -248,9 +248,11 @@ class _VerificationPanelState extends ConsumerState<VerificationPanel> {
           ),
           const SizedBox(height: 8),
           Center(
-            child: FilledButton.tonalIcon(
-              icon: const Icon(Icons.verified_user_outlined),
-              label: Text(l10n.codesMatchTrust),
+            // An offer can put this page on screen at any moment, right under a finger.
+            child: CarefulButton(
+              key: ValueKey((widget.fingerprint, widget.code)),
+              icon: Icons.verified_user_outlined,
+              label: l10n.codesMatchTrust,
               onPressed: _saving ? null : _trust,
             ),
           ),

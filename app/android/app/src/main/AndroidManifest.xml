@@ -23,6 +23,9 @@
     <!-- Android 13+: transfer progress and incoming-offer notifications. Asked for only when
          the first transfer starts. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 12+: hides other apps' windows while Way2Go is on screen, so that none can cover what
+         a button is about to accept or trust (MainActivity.kt). Granted without asking. -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <!-- Hardening:
          - no backups or device-to-device copies of app data (it holds the identity keys);
          - plain HTTP off and only system certificate authorities for Android's own networking

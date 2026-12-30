@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -123,13 +124,27 @@ class NearbyNotifier extends Notifier<NearbyState> {
         if (state.discovered[device.fingerprint] == device) return;
         state = state.copyWith(
           discovered: {...state.discovered, device.fingerprint: device},
+          // It was updated.
+          incompatible: state.incompatible.containsKey(device.ip)
+              ? ({...state.incompatible}..remove(device.ip))
+              : null,
         );
       case NodeEvent_DeviceLost(:final fingerprint):
         state = state.copyWith(
           discovered: {...state.discovered}..remove(fingerprint),
         );
       case NodeEvent_DeviceIncompatible(:final ip, :final name):
-        state = state.copyWith(incompatible: {...state.incompatible, ip: name});
+        if (state.incompatible[ip] == name) return;
+        // The newest few: anyone on the network can make these up.
+        final others = state.incompatible.entries.where((e) => e.key != ip);
+        state = state.copyWith(
+          incompatible: {
+            ...Map.fromEntries(
+              others.skip(max(0, others.length - maxIncompatible + 1)),
+            ),
+            ip: name,
+          },
+        );
       default:
         break;
     }
@@ -166,6 +181,9 @@ class NearbyNotifier extends Notifier<NearbyState> {
       state = state.copyWith(scanning: false, scannedOnce: true);
     }
   }
+
+  /// Most devices listed as needing another version.
+  static const maxIncompatible = 5;
 
   final Set<String> _manual = {};
 

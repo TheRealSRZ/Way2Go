@@ -58,14 +58,17 @@ class ReceivedTextScreen extends ConsumerWidget {
             overflowSpacing: 8,
             children: [
               CopyButton(text: text.text),
-              FilledButton(
+              // It takes the place of "Accept", where a double click would hit it, and the text is
+              // gone after this.
+              CarefulButton(
+                key: ValueKey(message.session),
                 onPressed: () {
                   Navigator.of(context).pop();
                   ref
                       .read(receivedTextsProvider.notifier)
                       .remove(message.session);
                 },
-                child: Text(l10n.done),
+                label: l10n.done,
               ),
             ],
           ),

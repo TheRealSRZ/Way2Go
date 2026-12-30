@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -119,6 +120,9 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Creates the Flutter engine, and with it [shares].
         super.onCreate(savedInstanceState)
+        // Keeps other apps from drawing over Way2Go, for example to change what a button seems to
+        // accept or trust. Android itself blocks only taps that go through such a window.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) window.setHideOverlayWindows(true)
         useFastestRefreshRate()
         // Android repeats the original intent when it rebuilds the activity; that share is over.
         if (savedInstanceState == null) takeShare(intent)
@@ -146,6 +150,11 @@ class MainActivity : FlutterActivity() {
         if (fastest.refreshRate <= current.refreshRate + 1) return
         window.attributes = window.attributes.apply { preferredDisplayModeId = fastest.modeId }
     }
+
+    // Flutter reads these from the intent, which any app can send. Way2Go only ever uses the defaults.
+    override fun getBackgroundMode() = BackgroundMode.opaque
+
+    override fun shouldDestroyEngineWithHost() = true
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
