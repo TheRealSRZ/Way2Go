@@ -461,10 +461,10 @@ to the table in section 5.
   other content than its lockfile says only gave a warning, and the Cloudflare token was in the same job as all of
   the website's build code (W2G-41). All four are fixed. An unused library, `dartjni.dll`, is no longer in the
   Windows zip, and its folder may hold only the DLLs on a list. Every Windows build is started once before it can be
-  published. The signing secrets are now in a GitHub environment that only tags named `v*` may use,
-  and the Cloudflare ones in another that only `main` may use, so no other workflow run can read them (W2G-45,
-  [release-safety.md](release-safety.md#where-the-secrets-are)). Whoever can push to `main` or push a tag can still
-  use them. Still open: Gradle's libraries come over HTTPS from Google and Maven without a list of checksums.
+  published. Still open: Gradle's libraries come over HTTPS from Google and Maven without a list of checksums, and
+  the signing and Cloudflare secrets are repository secrets, which every workflow run of a branch can read (W2G-45).
+  The workflows are ready for two protected GitHub environments; the secrets have to be moved there by hand
+  ([release-safety.md](release-safety.md#where-the-secrets-belong)).
 
 ### 4.14 Text and links from other devices (`link.rs`, `plain_text.rs`, `TextTools.kt`)
 
@@ -651,7 +651,7 @@ found after that release. W2G-32 and later are from the review of v0.6.0. Check 
 | W2G-42 | Website | Browsers were not told to use only https (HSTS), so the first request of each visit could be intercepted. | Low | Fixed after v0.6.0 (one year, `way2go.fyi` and `www`) |
 | W2G-43 | Command line | A fingerprint in a pairing link silently replaced the one given with `--expect`. | Low | Fixed after v0.6.0 (stops if they differ) |
 | W2G-44 | Windows | The secure storage plugin overwrites its file in place, so a power cut at that moment can lose the identity. | Low | Open (in the plugin) |
-| W2G-45 | Release | The signing and deployment secrets are not limited to a protected GitHub environment. | Low | Fixed after v0.6.0 (environments `release`, for tags `v*`, and `website`, for `main`) |
+| W2G-45 | Release | The signing and deployment secrets are not limited to a protected GitHub environment. | Low | Open (the workflows are ready; the secrets have to be moved in the GitHub settings) |
 
 ## 6. Assumptions and out of scope
 

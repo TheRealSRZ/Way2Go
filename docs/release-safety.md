@@ -161,10 +161,12 @@ release, and check downloads as below.
 If a check fails, do not install the file, and please
 [open an issue](https://github.com/TheRealSRZ/Way2Go/issues).
 
-## Where the secrets are
+## Where the secrets belong
 
-Not under the repository's secrets, where every workflow run of a branch could read them, but in two GitHub
-environments (**Settings > Environments**):
+As of December 2026 they are still repository secrets, which every workflow run of a branch can read (W2G-45 in the
+[threat model](threat-model.md#5-findings-and-their-status)). The workflows work with those, and are ready for a
+safer place: two GitHub environments (**Settings > Environments**). A secret in an environment counts before
+one of the same name in the repository, so they can be moved one at a time.
 
 | Environment | Deployment branches and tags | Secrets | Used by |
 | --- | --- | --- | --- |
@@ -172,7 +174,9 @@ environments (**Settings > Environments**):
 | `website` | Branch `main` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | "Publish to way2go.fyi" in `website-deploy.yml` |
 
 GitHub does not show a secret again, so moving one means entering it again from its original. Delete the old
-copy under **Settings > Secrets and variables > Actions** only after a run with the new one has worked.
+copy under **Settings > Secrets and variables > Actions** only after a run with the new one has worked: for
+`website` that is the next website update, for `release` the next version tag. Then update this section and
+W2G-45.
 
 ## Maintainer checklist for each release
 

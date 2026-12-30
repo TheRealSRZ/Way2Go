@@ -547,7 +547,7 @@ For [way2go.fyi](https://way2go.fyi).
   **Used for:** Keeping build results.
 
 - GitHub. (n.d.). *Deployments and environments*. GitHub Docs. Retrieved December 30, 2026, from <https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments><br>
-  **Used for:** Keeping the signing keys and the website's access token available to version tags and `main` only.
+  **Used for:** Preparing the workflows for signing and website secrets that only version tags and `main` can use.
 
 - GitHub. (n.d.). *GitHub CLI*. Retrieved December 25, 2026, from <https://cli.github.com/><br>
   **Used for:** Checking where a download was built.

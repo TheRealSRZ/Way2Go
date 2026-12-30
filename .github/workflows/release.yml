@@ -170,8 +170,8 @@ jobs:
     name: Sign and check the APKs
     needs: [version, android]
     runs-on: ubuntu-latest
-    # The signing secrets are in this GitHub environment, which only tags named v* may use. Every other
-    # build runs without an environment, and so without the secrets.
+    # The GitHub environment for the signing secrets, meant only for tags named v*. Secrets that are still
+    # under the repository work here too (docs/release-safety.md). Other builds use no environment.
     environment: ${{ github.ref_type == 'tag' && 'release' || '' }}
     permissions:
       contents: read
@@ -191,7 +191,7 @@ jobs:
         run: |
           for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!name}" ]; then
-              echo "::error::Add the $name secret to the release environment (docs/release-safety.md)."
+              echo "::error::The $name secret is not set (docs/release-safety.md says where it belongs)."
               exit 1
             fi
           done
