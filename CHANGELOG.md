@@ -4,8 +4,8 @@ All notable changes are documented here. This file is updated from Conventional 
 
 ## 0.6.1
 
-Version 0.6.1 makes Way2Go safer: it fixes what a security review of 0.6.0 found. The review found nothing
-critical or high, but please update all your devices. Nothing changes in how you use Way2Go, and it works with
+Version 0.6.1 makes Way2Go safer: it fixes nearly everything a security review of 0.6.0 found. The review
+found nothing critical or high, but please update all your devices. Nothing changes in how you use Way2Go, and it works with
 devices that have 0.6.0 down to 0.2.1.
 
 **Windows:** quit Way2Go, unzip this version into the folder of the old one, replacing its files, and
