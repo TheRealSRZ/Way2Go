@@ -77,6 +77,9 @@ const KEEPALIVE_STEP: u64 = 16 << 20;
 const VERIFY_POLL: Duration = Duration::from_secs(2);
 /// Longest wait for the answer to one such question.
 pub(super) const VERIFY_TIMEOUT: Duration = Duration::from_secs(10);
+/// Longest wait for the answer to an offer. Receivers give their user two minutes; one that has not
+/// answered well after that is gone.
+pub(super) const OFFER_TIMEOUT: Duration = Duration::from_secs(180);
 /// Longest wait for the receiver to confirm a file's hash and save it.
 const COMPLETE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Default for [`SendOptions::retries`]. With the backoff below, retries span about two
@@ -112,11 +115,22 @@ impl Drop for Connection {
 
 /// Connects to the receiver at `addr` over post-quantum TLS and proves both identities.
 /// With `expected`, the receiver must prove exactly that fingerprint.
+///
+/// Fails without connecting if `addr` is not [nearby](crate::net::is_nearby). A pairing link could
+/// name any address, and connecting tells the other side who this device is. Receivers turn away
+/// connections from such addresses too.
 pub async fn connect(
     identity: &Identity,
     addr: SocketAddr,
     expected: Option<Fingerprint>,
 ) -> Result<Connection> {
+    if !crate::net::is_nearby(addr.ip()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::HostUnreachable,
+            "this address is not on a local network",
+        )
+        .into());
+    }
     tokio::time::timeout(CONNECT_TIMEOUT, async {
         let tcp = TcpStream::connect(addr).await?;
         tcp.set_nodelay(true)?;
@@ -602,7 +616,9 @@ async fn read_json<T: DeserializeOwned>(response: Response<Incoming>) -> Result<
     if !is_json {
         return Err(Error::Protocol("expected a JSON response".into()));
     }
-    Ok(serde_json::from_slice(&body)?)
+    // The parser's messages quote what the other device sent, and this one can end up on screen.
+    serde_json::from_slice(&body)
+        .map_err(|e| Error::Protocol(clean_text(&e.to_string(), MAX_ERROR_CHARS)))
 }
 
 async fn expect_success(response: Response<Incoming>) -> Result<()> {
@@ -682,7 +698,7 @@ fn utf8_name(path: &Path) -> Result<String> {
 }
 
 /// Options for [`send_files`] and [`super::send_text`], which uses only the first two.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SendOptions {
     /// How this device describes itself to the receiver.
     pub sender: DeviceInfo,
@@ -700,6 +716,16 @@ pub struct SendOptions {
     pub batch: bool,
     /// Do not send files that the receiver has already, if it says which. On by default.
     pub skip: bool,
+}
+
+/// Leaves the PIN out, so that no log can hold it.
+impl std::fmt::Debug for SendOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SendOptions")
+            .field("sender", &self.sender)
+            .field("pin_set", &self.pin.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl SendOptions {
@@ -920,7 +946,7 @@ pub async fn send_files(
     };
     let accepted = tokio::select! {
         () = cancel.cancelled() => return Err(Error::Cancelled),
-        accepted = first.offer(&offer) => accepted?,
+        accepted = tokio::time::timeout(OFFER_TIMEOUT, first.offer(&offer)) => accepted??,
     };
     let session = accepted.session.clone();
     let _ = events.send(SendEvent::Accepted {

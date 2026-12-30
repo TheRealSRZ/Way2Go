@@ -21,6 +21,8 @@ use crate::error::{Error, Result};
 
 /// Longest single file or folder name, in bytes (the common file system limit).
 const MAX_COMPONENT_BYTES: usize = 255;
+/// Longest ending of a name that is kept when the name has to be shortened.
+const MAX_EXTENSION_BYTES: usize = 64;
 /// Deepest folder nesting accepted in an offer.
 pub const MAX_DEPTH: usize = 32;
 /// Longest folder and file name of one entry together, in bytes: Linux and Android refuse longer
@@ -152,7 +154,19 @@ fn path_key(hash: digest::Context) -> PathKey {
 /// This is broader than what NTFS, APFS or Android's case-folding storage merge, so it may refuse
 /// a few offers that would have been fine, but never misses a real clash.
 pub(crate) fn fold(part: &str) -> String {
-    part.nfkc().collect::<String>().to_lowercase()
+    part.nfkc().flat_map(fold_case).collect()
+}
+
+/// Lower case by way of upper case, because some letters differ in only one of them: `σ` and `ς` are
+/// both `Σ`. Letters without a single upper case one stay (`ß`), and so does the dotless `ı`: file
+/// systems tell these from `SS` and `i`, and real folders have both.
+fn fold_case(c: char) -> impl Iterator<Item = char> {
+    let mut upper = c.to_uppercase();
+    let upper = match (upper.next(), upper.next()) {
+        (Some(upper), None) if c != 'ı' => upper,
+        _ => c,
+    };
+    upper.to_lowercase()
 }
 
 /// Checks that no two entries of one offer could end up on the same name, and that no file has
@@ -262,34 +276,67 @@ fn looks_like_short_name(name: &str) -> bool {
 /// Creates the folders of `dirs` under `root`, one at a time, and returns the innermost one.
 ///
 /// A folder that already exists is used only if it is a real folder: a symbolic link, a Windows
-/// junction (or any other reparse point that redirects to another path) or a file in its place
-/// is refused, so received data can never be written through a link that another program
-/// planted in the save folder. `root` itself is created if it is missing and may be a link: it
-/// is the user's own choice.
+/// junction or any other reparse point that redirects to another path is refused, so received data
+/// can never be written through a link that another program planted in the save folder. `root` itself
+/// is created if it is missing and may be a link: it is the user's own choice.
+///
+/// Where a file has the name of a folder, the folder gets a number, as a file would: `Trip (1)`.
+/// Refusing it would tell the sender which files are here.
 ///
 /// Refuses folders that are one of `protected` or inside one.
 pub fn create_dirs(root: &Path, dirs: &[String], protected: &[PathBuf]) -> Result<PathBuf> {
     fs::create_dir_all(root)?;
     refuse_protected(root, dirs, protected)?;
     let mut dir = root.to_path_buf();
+    // The folders as they are really called.
+    let mut made: Vec<String> = Vec::with_capacity(dirs.len());
     for part in dirs {
-        dir.push(part);
-        match fs::create_dir(&dir) {
+        let name = free_folder(root, &dir, part, dirs, &made, protected)?;
+        dir.push(&name);
+        made.push(name);
+    }
+    Ok(dir)
+}
+
+/// Creates the folder `part` in `dir`, or finds it, and returns its name: `part`, or a numbered one
+/// if that is a file. `dirs` are the folders asked for, `parents` those made so far. See
+/// [`create_dirs`].
+fn free_folder(
+    root: &Path,
+    dir: &Path,
+    part: &str,
+    dirs: &[String],
+    parents: &[String],
+    protected: &[PathBuf],
+) -> Result<String> {
+    let renamed = !dirs.starts_with(parents);
+    for name in unique_names(part, "") {
+        // The names given have been checked, but one with a number could be a protected folder.
+        if renamed || name != part {
+            let mut real = parents.to_vec();
+            real.push(name.clone());
+            refuse_protected(root, &real, protected)?;
+        }
+        let path = dir.join(&name);
+        match fs::create_dir(&path) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e.into()),
         }
         // Checked even after creating it, to narrow the window for a swap.
-        let meta = fs::symlink_metadata(&dir)?;
+        let kind = fs::symlink_metadata(&path)?.file_type();
         // On Windows `is_symlink` covers junctions and every other name-surrogate reparse point;
         // cloud-file placeholders (OneDrive) are not name surrogates and stay usable.
-        if meta.file_type().is_symlink() || !meta.is_dir() {
+        if kind.is_symlink() {
             return Err(Error::InvalidPath(format!(
-                "{part:?}: exists and is a link or a file, not a folder"
+                "{part:?}: exists and is a link, not a folder"
             )));
         }
+        if kind.is_dir() {
+            return Ok(name);
+        }
     }
-    Ok(dir)
+    Err(too_many(part))
 }
 
 /// The folder that [`create_dirs`] would return, if it is there already. `None` if any part of it
@@ -359,7 +406,8 @@ fn real_path(path: &Path) -> PathBuf {
         .unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// `name`, then `name (1)`, `name (2)`, ... with the extension kept last and `suffix` appended.
+/// `name`, then `name (1)`, `name (2)`, ... with the extension kept last and `suffix` appended. What
+/// is added takes the place of the end of a very long name, because file systems allow only 255 bytes.
 pub(super) fn unique_names<'a>(
     name: &'a str,
     suffix: &'a str,
@@ -368,13 +416,31 @@ pub(super) fn unique_names<'a>(
         Some(i) if i > 0 => name.split_at(i),
         _ => (name, ""),
     };
+    // An "extension" this long is none, and there would be no room for the rest of the name.
+    let (stem, ext) = if ext.len() > MAX_EXTENSION_BYTES {
+        (name, "")
+    } else {
+        (stem, ext)
+    };
     (0..MAX_UNIQUE).map(move |n| {
-        if n == 0 {
-            format!("{name}{suffix}")
+        let number = if n == 0 {
+            String::new()
         } else {
-            format!("{stem} ({n}){ext}{suffix}")
-        }
+            format!(" ({n})")
+        };
+        let added = number.len() + ext.len() + suffix.len();
+        let stem = shorten(stem, MAX_COMPONENT_BYTES.saturating_sub(added));
+        format!("{stem}{number}{ext}{suffix}")
     })
+}
+
+/// The start of `text`, at most `max` bytes of it and only whole characters.
+fn shorten(text: &str, max: usize) -> &str {
+    let mut end = max.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
 }
 
 fn too_many(name: &str) -> Error {
@@ -800,10 +866,62 @@ mod tests {
     }
 
     #[test]
-    fn create_dirs_refuses_a_file_in_place_of_a_folder() {
+    fn a_folder_with_the_name_of_a_file_gets_a_number() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("Trip"), b"").unwrap();
-        assert!(create_dirs(dir.path(), &["Trip".into(), "x".into()], &[]).is_err());
+        let root = dir.path();
+        fs::write(root.join("pay.pdf"), b"mine").unwrap();
+        // The same one every time, so the files of a folder stay together.
+        for sub in ["x", "y"] {
+            let made = create_dirs(root, &["pay.pdf".into(), sub.into()], &[]).unwrap();
+            assert_eq!(made, root.join("pay (1).pdf").join(sub));
+        }
+        assert_eq!(fs::read(root.join("pay.pdf")).unwrap(), b"mine");
+        // Not if that is where the program is.
+        let app = root.join("pay (1).pdf");
+        for dirs in [vec!["pay.pdf".into()], vec!["pay.pdf".into(), "z".into()]] {
+            assert!(create_dirs(root, &dirs, std::slice::from_ref(&app)).is_err());
+        }
+        assert!(!app.join("z").exists());
+        // Nor through a link that has the number.
+        #[cfg(unix)]
+        {
+            fs::write(root.join("Trip"), b"").unwrap();
+            std::os::unix::fs::symlink(&app, root.join("Trip (1)")).unwrap();
+            assert!(create_dirs(root, &["Trip".into()], &[]).is_err());
+        }
+    }
+
+    #[test]
+    fn long_names_leave_room_for_what_is_added() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            format!("{}.jpg", "\u{5199}".repeat(83)),
+            "a".repeat(255),
+            format!("a.{}", "b".repeat(253)),
+            format!("{}.jpg", "\u{1F600}".repeat(62)),
+        ] {
+            SafePath::new(&name, None).unwrap();
+            let (part, _) = create_unique(dir.path(), &name, ".way2go-part").unwrap();
+            assert!(part.to_str().unwrap().ends_with(".way2go-part"));
+            let first = persist_no_replace(&part, dir.path(), &name).unwrap();
+            assert_eq!(first.file_name().unwrap().to_str(), Some(name.as_str()));
+            let (part, _) = create_unique(dir.path(), &name, ".way2go-part").unwrap();
+            let second = persist_no_replace(&part, dir.path(), &name).unwrap();
+            let second = second.file_name().unwrap().to_str().unwrap();
+            assert!(second.len() <= 255 && second.contains(" (1)"), "{second}");
+        }
+        let names: Vec<_> = unique_names("report.pdf", ".x").take(2).collect();
+        assert_eq!(names, ["report.pdf.x", "report (1).pdf.x"]);
+    }
+
+    #[test]
+    fn letters_that_share_a_capital_are_the_same() {
+        assert_eq!(fold("ΟΔΟΣ"), fold("οδος"));
+        assert_eq!(fold("οδος"), fold("οδοσ"));
+        assert_eq!(fold("É.TXT"), fold("e\u{301}.txt"));
+        // Real folders have both, and so do file systems.
+        assert_ne!(fold("Straße"), fold("Strasse"));
+        assert_ne!(fold("kır"), fold("kir"));
     }
 
     #[cfg(unix)]

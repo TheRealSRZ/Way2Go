@@ -448,6 +448,9 @@ async fn find(
     let mut verified = expect.map(Fingerprint::from_hex).transpose()?;
     let mut listed = None;
     let addr = if let Ok(link) = target.parse::<PairingUri>() {
+        if verified.is_some_and(|expected| expected != link.fingerprint) {
+            bail!("the link is for another device than --expect says");
+        }
         verified = Some(link.fingerprint);
         link.socket_addr()
     } else if let Ok(addr) = target.parse::<SocketAddr>() {

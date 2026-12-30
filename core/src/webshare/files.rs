@@ -7,6 +7,8 @@ use std::io;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
+use unicode_normalization::UnicodeNormalization;
+
 use crate::device::is_invisible_format;
 use crate::error::{Error, Result};
 use crate::transfer::OutgoingFile;
@@ -180,7 +182,13 @@ pub(super) fn clean_file_name(name: &str) -> String {
         .chars()
         .filter(|c| !c.is_control() && !is_invisible_format(*c))
         .map(|c| {
-            if FORBIDDEN.contains(&c) || SEPARATOR_LOOKALIKES.contains(&c) {
+            // Fullwidth and small forms become real separators in tools that turn names into an old
+            // code page.
+            let mut plain = std::iter::once(c).nfkc();
+            if FORBIDDEN.contains(&c)
+                || SEPARATOR_LOOKALIKES.contains(&c)
+                || plain.any(|c| matches!(c, '/' | '\\'))
+            {
                 '_'
             } else {
                 c
@@ -188,7 +196,7 @@ pub(super) fn clean_file_name(name: &str) -> String {
         })
         .collect();
     let cleaned = cleaned.trim().trim_end_matches(['.', ' ']);
-    if cleaned.is_empty() {
+    if cleaned.nfkc().all(|c| c == '.' || c.is_whitespace()) {
         // Also what is left of "." and "..".
         "_".to_owned()
     } else if is_reserved(cleaned) {
@@ -217,6 +225,9 @@ mod tests {
             ("..\\..\\evil.dll", ".._.._evil.dll"),
             ("../../etc/passwd", ".._.._etc_passwd"),
             ("a\u{2215}b\u{29F8}c", "a_b_c"),
+            ("．．／..＼evil.dll", "．．_.._evil.dll"),
+            ("．．", "_"),
+            ("第1章：はじめに.txt", "第1章：はじめに.txt"),
             ("CON", "_CON"),
             ("nul.txt", "_nul.txt"),
             ("setup.exe. . ", "setup.exe"),

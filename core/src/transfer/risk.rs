@@ -10,18 +10,22 @@
 //! - Microsoft, "Blocked attachments in Outlook" and "Information about the Unsafe File List";
 //! - Microsoft, "Anti-malware protection" (the common attachments filter of Defender for Office 365);
 //! - Microsoft, "Macros from the internet are blocked by default in Office";
-//! - Microsoft, "Identify and interrupt downloads of potentially dangerous files" (Edge and Chromium).
+//! - Microsoft, "Identify and interrupt downloads of potentially dangerous files" (Edge and Chromium);
+//! - Microsoft, "Smart App Control has blocked an app with a dangerous file extension".
 //!
 //! Left out on purpose, because a warning on everyday files teaches people to ignore it:
 //!
 //! - `html`, `svg`, `xml`: they open in the browser, which gives them no more than any web page;
-//! - `zip`, `rar`, `7z` and other archives: opening one runs nothing;
+//! - `zip`, `rar`, `7z`, `cab` and other archives: opening one runs nothing;
+//! - `mht`: a saved web page, which a browser shows without running its scripts;
 //! - `doc`, `xls`, `ppt`: the old Office formats can hold macros but seldom do, and Office asks
 //!   before it runs any;
-//! - `cer`, `mdt`, `tmp` and other entries that need more than opening them, or a program that is
-//!   long gone.
+//! - `mat`, which is a table of numbers from MATLAB far more often than a shortcut to an Access table;
+//! - `cer`, `mdt`, `tmp`, `bas`, `grp`, `pcd` and other entries that need more than opening them, or a
+//!   program that is long gone.
 
 use super::paths::fold;
+use crate::plain_text::is_hidden;
 
 /// The kind of file that can run code when it is opened, most deceptive first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -60,6 +64,7 @@ const PROGRAMS: &[&str] = &[
     "ax",
     "bash",
     "bat",
+    "bgi",
     "cdxml",
     "chm",
     "cmd",
@@ -84,6 +89,7 @@ const PROGRAMS: &[&str] = &[
     "fish",
     "flatpak",
     "flatpakref",
+    "fxp",
     "gadget",
     "hlp",
     "hta",
@@ -116,11 +122,15 @@ const PROGRAMS: &[&str] = &[
     "mst",
     "msu",
     "ocx",
+    "osd",
     "oxt",
     "pif",
     "pkg",
     "pl",
+    "ppkg",
+    "prf",
     "prg",
+    "printerexport",
     "ps1",
     "ps1xml",
     "ps2",
@@ -162,13 +172,17 @@ const PROGRAMS: &[&str] = &[
     "theme",
     "themepack",
     "tool",
+    "udl",
     "url",
     "vb",
     "vbe",
     "vbs",
     "vbscript",
     "vsix",
+    "vsmacros",
+    "vsto",
     "vxd",
+    "wcx",
     "webpnp",
     "website",
     "workflow",
@@ -191,9 +205,10 @@ const ANDROID_APPS: &[&str] = &["aab", "apk", "apkm", "apks", "xapk"];
 /// Office files that can hold macros, add-ins, queries that run commands, and `OneNote` notebooks,
 /// which can hold programs to click on.
 const MACROS: &[&str] = &[
-    "accda", "accde", "accdr", "ade", "adp", "docm", "dot", "dotm", "iqy", "mam", "maq", "mda",
-    "mdb", "mde", "one", "onepkg", "oqy", "pot", "potm", "ppa", "ppam", "ppsm", "pptm", "sldm",
-    "slk", "vsdm", "vssm", "vstm", "wll", "xla", "xlam", "xlm", "xlsb", "xlsm", "xlt", "xltm",
+    "accda", "accdb", "accde", "accdr", "ade", "adp", "docm", "dot", "dotm", "iqy", "mad", "maf",
+    "mag", "mam", "maq", "mar", "mas", "mau", "mav", "maw", "mda", "mdb", "mde", "mdw", "mdz",
+    "one", "onepkg", "oqy", "pot", "potm", "ppa", "ppam", "ppsm", "pptm", "sldm", "slk", "vsdm",
+    "vssm", "vstm", "wll", "xla", "xlam", "xlm", "xlsb", "xlsm", "xlt", "xltm",
 ];
 
 /// Disk images that open like a drive.
@@ -217,9 +232,16 @@ pub fn classify(name: &str) -> Option<FileRisk> {
     if name.is_ascii() {
         by_extension(name)
     } else {
-        // Fullwidth letters and dots, as the path rules read them: `ｅｘｅ` counts as `exe`.
-        by_extension(&fold(name))
+        // Fullwidth letters and dots, as the path rules read them: `ｅｘｅ` counts as `exe`. And without
+        // what nobody sees, such as a zero-width space between the two endings of `invoice.pdf.exe`.
+        let seen: String = name.chars().filter(|&c| !is_unseen(c)).collect();
+        by_extension(&fold(&seen))
     }
+}
+
+/// Not drawn, or only as a space (the empty Braille pattern).
+fn is_unseen(c: char) -> bool {
+    is_hidden(c) || c == '\u{2800}'
 }
 
 fn by_extension(name: &str) -> Option<FileRisk> {
@@ -317,6 +339,9 @@ mod tests {
                 "pkg.deb",
                 "Notes.desktop",
                 "Start.command",
+                "Report.vsto",
+                "Settings.ppkg",
+                "x.ex\u{200B}e",
             ],
             Some(FileRisk::Program),
         );
@@ -325,7 +350,13 @@ mod tests {
             Some(FileRisk::AndroidApp),
         );
         all(
-            &["budget.xlsm", "letter.docm", "talk.pptm", "notes.one"],
+            &[
+                "budget.xlsm",
+                "letter.docm",
+                "talk.pptm",
+                "notes.one",
+                "stock.accdb",
+            ],
             Some(FileRisk::Macros),
         );
         all(
@@ -383,6 +414,9 @@ mod tests {
                 "invoice.pdf                                          .exe",
                 "invoice.pdf...exe",
                 "table.xlsx .js",
+                "invoice.pdf\u{200B}.exe",
+                "invoice.pd\u{200E}f.exe",
+                "invoice.pdf\u{2800}\u{2800}.exe",
             ],
             Some(FileRisk::Disguised),
         );
