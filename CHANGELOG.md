@@ -25,6 +25,7 @@ critical or high. The numbers are those of the [threat model](docs/threat-model.
 - Pairing links to addresses on the internet are refused. Nobody waits longer than 3 minutes for an answer.
 - Command line: stops if a link names another fingerprint than `--expect` (W2G-43).
 - Releases are built with a fixed Rust version and only with packages that match the lockfiles (W2G-34, W2G-41).
+- The signing keys and the website's access token can be used only for version tags and the main branch (W2G-45).
 - [way2go.fyi](https://way2go.fyi) tells browsers to use only https (W2G-42), and says in
   [`security.txt`](https://way2go.fyi/.well-known/security.txt) how to report problems.
 

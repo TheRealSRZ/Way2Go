@@ -161,6 +161,19 @@ release, and check downloads as below.
 If a check fails, do not install the file, and please
 [open an issue](https://github.com/TheRealSRZ/Way2Go/issues).
 
+## Where the secrets are
+
+Not under the repository's secrets, where every workflow run of a branch could read them, but in two GitHub
+environments (**Settings > Environments**):
+
+| Environment | Deployment branches and tags | Secrets | Used by |
+| --- | --- | --- | --- |
+| `release` | Tag `v*` | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | "Sign and check the APKs" in `release.yml`, for tags only |
+| `website` | Branch `main` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | "Publish to way2go.fyi" in `website-deploy.yml` |
+
+GitHub does not show a secret again, so moving one means entering it again from its original. Delete the old
+copy under **Settings > Secrets and variables > Actions** only after a run with the new one has worked.
+
 ## Maintainer checklist for each release
 
 Before publishing the draft release:
