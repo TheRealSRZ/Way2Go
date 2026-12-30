@@ -104,15 +104,6 @@ jobs:
               done
             done
           fi
-      - name: Require the Android signing key for tagged releases
-        if: github.ref_type == 'tag'
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "::error::Add the ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets."
-            exit 1
-          fi
 
   android:
     name: Android APKs
@@ -179,6 +170,9 @@ jobs:
     name: Sign and check the APKs
     needs: [version, android]
     runs-on: ubuntu-latest
+    # The GitHub environment for the signing secrets, meant only for tags named v*. Secrets that are still
+    # under the repository work here too (docs/release-safety.md). Other builds use no environment.
+    environment: ${{ github.ref_type == 'tag' && 'release' || '' }}
     permissions:
       contents: read
     steps:
@@ -195,8 +189,11 @@ jobs:
         # APK Signature Scheme v2 and v3 (v3 allows rotating the key later). Android 7+ (the
         # minimum, API 24) checks these, so the old JAR-based v1 scheme is off.
         run: |
-          for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then echo "::error::The $name secret is not set."; exit 1; fi
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The $name secret is not set (docs/release-safety.md says where it belongs)."
+              exit 1
+            fi
           done
           tools=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           umask 077

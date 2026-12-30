@@ -60,6 +60,11 @@ jobs:
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # The GitHub environment for the Cloudflare secrets, meant only for the main branch. Secrets that are
+    # still under the repository work here too (docs/release-safety.md).
+    environment:
+      name: website
+      url: https://way2go.fyi
     defaults:
       run:
         working-directory: website
@@ -81,7 +86,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::error::Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets, then re-run this workflow."
+            echo "::error::The CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret is not set (docs/release-safety.md says where they belong). Add it, then re-run this workflow."
             exit 1
           fi
           npx wrangler deploy

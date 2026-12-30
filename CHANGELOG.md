@@ -33,6 +33,8 @@ critical or high. The numbers are those of the [threat model](docs/threat-model.
 - **Reset identity** works after Android has lost its key, and Windows' secure storage can no longer keep Way2Go
   from starting.
 - File names of more than about 240 bytes are shortened instead of failing.
+- Windows: sending the same files again right after a broken transfer no longer fails now and then with "Access is
+  denied".
 
 ### Changed
 

@@ -451,12 +451,31 @@ fn too_many(name: &str) -> Error {
 ///
 /// An exclusive create (`O_CREAT | O_EXCL`, `CREATE_NEW`) fails on any existing name, including a
 /// symbolic link, dangling or not, so it never follows one.
+///
+/// Windows denies access to a name for the moment in which its file is being deleted, as when an
+/// earlier transfer of the same files is still tidying up. So that answer has to come more than once.
 fn create_new(path: &Path) -> io::Result<File> {
-    OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .open(path)
+    const TRIES: u32 = 10;
+    const PAUSE: Duration = Duration::from_millis(20);
+    let mut tries = 0;
+    loop {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(path);
+        tries += 1;
+        match file {
+            Err(e)
+                if cfg!(windows)
+                    && e.kind() == io::ErrorKind::PermissionDenied
+                    && tries < TRIES =>
+            {
+                std::thread::sleep(PAUSE);
+            }
+            done => return done,
+        }
+    }
 }
 
 /// Creates a new, empty file in `dir` whose name starts as `name` and never replaces an
@@ -764,6 +783,25 @@ mod tests {
         // Different files in one folder spelled two ways merge harmlessly.
         let ok = paths(&[("a", Some("Trip/")), ("b", Some("TRIP/")), ("a", None)]);
         assert!(check_collisions(&ok).is_ok());
+    }
+
+    /// On Windows, a name whose file is just being deleted is neither free nor taken.
+    #[test]
+    fn names_that_are_being_deleted_are_waited_for() {
+        let dir = tempfile::tempdir().unwrap();
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for _ in 0..500 {
+                        let (part, file) =
+                            create_unique(dir.path(), "a.bin", ".way2go-part").unwrap();
+                        drop(file);
+                        fs::remove_file(part).unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
     #[test]

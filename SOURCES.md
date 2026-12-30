@@ -546,6 +546,9 @@ For [way2go.fyi](https://way2go.fyi).
 - GitHub. (2026, October 7). *actions/upload-artifact* (Version 7.0.2) [Computer software]. GitHub. <https://github.com/actions/upload-artifact/tree/v7.0.2><br>
   **Used for:** Keeping build results.
 
+- GitHub. (n.d.). *Deployments and environments*. GitHub Docs. Retrieved December 30, 2026, from <https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments><br>
+  **Used for:** Preparing the workflows for signing and website secrets that only version tags and `main` can use.
+
 - GitHub. (n.d.). *GitHub CLI*. Retrieved December 25, 2026, from <https://cli.github.com/><br>
   **Used for:** Checking where a download was built.
 
