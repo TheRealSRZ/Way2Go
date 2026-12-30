@@ -2,12 +2,20 @@
 
 All notable changes are documented here. This file is updated from Conventional Commit titles.
 
-## Unreleased
+## 0.6.1
+
+Version 0.6.1 makes Way2Go safer: it fixes what a security review of 0.6.0 found. The review found nothing
+critical or high, but please update all your devices. Nothing changes in how you use Way2Go, and it works with
+devices that have 0.6.0 down to 0.2.1.
+
+**Windows:** quit Way2Go, unzip this version into the folder of the old one, replacing its files, and
+open `way2go.exe`. In the same folder, Windows Firewall does not ask again. You can delete `dartjni.dll` there,
+which is no longer needed.
 
 ### Security
 
-Results of a review of 0.6.0: the apps, the website, the release workflows and all libraries. It found nothing
-critical or high. The numbers are those of the [threat model](docs/threat-model.md#5-findings-and-their-status).
+The numbers are those of the
+[threat model](https://github.com/TheRealSRZ/Way2Go/blob/main/docs/threat-model.md#5-findings-and-their-status).
 
 - A device on the same network can no longer fill the home screen with "needs another version" notices
   (W2G-32).

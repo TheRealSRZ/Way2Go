@@ -1,6 +1,6 @@
 # DRAFT recipe for F-Droid. It becomes metadata/fyi.way2go.app.yml in a fork of
 # https://gitlab.com/fdroid/fdroiddata. Read docs/distribution.md first, then:
-#   1. put the full commit hash of the v0.6.0 tag in the three `commit` lines below,
+#   1. put the full commit hash of the v0.6.1 tag in the three `commit` lines below,
 #      and check that versionCode is 3000 + 10 * build number + 1, 2 or 3;
 #   2. delete every comment, as F-Droid asks.
 # Not test-built yet: F-Droid's own pipeline does that in the fork.
@@ -26,8 +26,8 @@ RepoType: git
 Repo: https://github.com/TheRealSRZ/Way2Go.git
 
 Builds:
-  - versionName: 0.6.0
-    versionCode: 3111
+  - versionName: 0.6.1
+    versionCode: 3121
     commit: PUT-THE-FULL-COMMIT-HASH-OF-THE-TAG-HERE
     subdir: app
     sudo:
@@ -75,8 +75,8 @@ Builds:
       - mv $repo fyi.way2go.app
     ndk: r28c
 
-  - versionName: 0.6.0
-    versionCode: 3112
+  - versionName: 0.6.1
+    versionCode: 3122
     commit: PUT-THE-FULL-COMMIT-HASH-OF-THE-TAG-HERE
     subdir: app
     sudo:
@@ -124,8 +124,8 @@ Builds:
       - mv $repo fyi.way2go.app
     ndk: r28c
 
-  - versionName: 0.6.0
-    versionCode: 3113
+  - versionName: 0.6.1
+    versionCode: 3123
     commit: PUT-THE-FULL-COMMIT-HASH-OF-THE-TAG-HERE
     subdir: app
     sudo:
@@ -180,5 +180,5 @@ VercodeOperation:
   - 3000 + 10 * %c + 2
   - 3000 + 10 * %c + 3
 UpdateCheckData: app/pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
-CurrentVersion: 0.6.0
-CurrentVersionCode: 3113
+CurrentVersion: 0.6.1
+CurrentVersionCode: 3123

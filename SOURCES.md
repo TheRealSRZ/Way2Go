@@ -743,4 +743,4 @@ Read on 28 December 2026 to choose what 0.6.0 improves.
 ## Keeping this list up to date
 
 When you add a library, or rely on a new standard, article or documentation page, add it here in the same
-pull request with a sentence on what it was used for. Version numbers are those of the code for Way2Go 0.6.0.
+pull request with a sentence on what it was used for. Version numbers are those of the code for Way2Go 0.6.1.

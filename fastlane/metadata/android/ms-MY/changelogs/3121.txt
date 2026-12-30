@@ -1,0 +1,3 @@
+- Lebih selamat: pembaikan daripada semakan keselamatan 0.6.0. Sila kemas kini semua peranti anda.
+- "Kod sepadan" mengabaikan ketikan tidak sengaja, dan aplikasi lain tidak lagi boleh memaparkan sesuatu di atas Way2Go (Android 12 dan lebih baharu).
+- Lebih banyak jenis fail berisiko ditunjukkan sebelum anda menerima.

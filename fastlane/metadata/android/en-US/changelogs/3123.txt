@@ -1,0 +1,3 @@
+- Safer: fixes from a security review of 0.6.0. Please update all your devices.
+- "Codes match" ignores a stray tap, and other apps can no longer draw over Way2Go (Android 12 and newer).
+- More kinds of risky files are pointed out before you accept.

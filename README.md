@@ -214,6 +214,7 @@ cd app && flutter_rust_bridge_codegen generate
 | 11. v0.4.1 | A Windows app that uses the whole window, with facts for power users (done) |
 | 12. v0.5 | Sending to several devices at once, with saved groups (done) |
 | 13. v0.6 | File dates, no second copies, automatic accepting from chosen devices, hidden mode, Windows checks for files from others (done) |
+| 14. v0.6.1 | Security fixes from a review of the apps, the website and the releases (done) |
 
 ## Contributing
 

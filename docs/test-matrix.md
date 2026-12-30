@@ -420,7 +420,7 @@ Needs three devices, such as a PC, a laptop and a phone.
 | HM5 NV | Choose **Show this device** | Back in the other list within a few seconds | | |
 | CO1 NV | One device with 0.5.0, one with 0.6.0, both directions | Files arrive as before | | |
 
-## 33. Hardening after the review of v0.6.0
+## 33. Hardening after the review of v0.6.0 (v0.6.1)
 
 | Id | Test | Expected | Result | Notes |
 | --- | --- | --- | --- | --- |
